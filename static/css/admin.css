@@ -78,9 +78,9 @@ body.admin-body { display: flex; min-height: 100vh; align-items: stretch; }
 /* The toggle behaves oppositely by default on desktop vs. mobile, but both
    just flip the same .nav-toggled class — desktop starts expanded (nav +
    greeting visible) and toggling collapses down to just the hamburger
-   button; mobile starts collapsed (hamburger only) and toggling reveals
-   the nav as a vertical list. The greeting only ever hides on desktop —
-   on mobile it stays put regardless of nav state. */
+   button; mobile starts collapsed (hamburger only) and toggling slides
+   the nav in over the page as a drawer. The greeting only ever hides on
+   desktop — on mobile it stays put regardless of nav state. */
 .admin-sidebar {
   flex-shrink: 0;
   background: var(--navy);
@@ -105,6 +105,7 @@ body.admin-body { display: flex; min-height: 100vh; align-items: stretch; }
   padding: 0.25rem;
 }
 .admin-sidebar nav { display: none; flex-direction: column; gap: 0.3rem; margin-top: 1.5rem; }
+.admin-nav-close, .admin-nav-overlay { display: none; }
 @media (min-width: 861px) {
   .admin-sidebar { width: 220px; }
   .admin-sidebar nav { display: flex; }
@@ -123,9 +124,17 @@ body.admin-body { display: flex; min-height: 100vh; align-items: stretch; }
   white-space: nowrap;
 }
 .admin-sidebar nav a svg { flex-shrink: 0; width: 18px; height: 18px; }
-.admin-sidebar nav a:hover, .admin-sidebar nav a.active {
+.admin-sidebar nav a:hover {
   background: rgba(255, 255, 255, 0.12);
   color: #fff;
+  text-decoration: none;
+}
+.admin-sidebar nav a.active {
+  background: var(--teal);
+  border-left: 4px solid #085454;
+  padding-left: calc(0.6rem - 4px); /* the border takes 4px: keeps icons lined up */
+  color: #fff;
+  font-weight: 700;
   text-decoration: none;
 }
 .admin-sidebar hr { border: none; border-top: 1px solid rgba(255, 255, 255, 0.15); margin: 0.75rem 0; }
@@ -153,8 +162,58 @@ body.admin-body { display: flex; min-height: 100vh; align-items: stretch; }
 @media (max-width: 860px) {
   body.admin-body { flex-direction: column; }
   .admin-sidebar { width: 100%; padding: 1rem 1.25rem; }
-  .admin-sidebar.nav-toggled nav { display: flex; }
+  /* The menu is a drawer over the page. visibility keeps its links out of
+     reach of the keyboard and screen readers while it's off-screen. */
+  .admin-sidebar nav {
+    display: flex;
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 20;
+    width: 280px;
+    max-width: 82vw;
+    margin: 0;
+    padding: 0 1rem 1.5rem;
+    background: var(--navy);
+    overflow-y: auto;
+    visibility: hidden;
+    transform: translateX(-100%);
+    transition: transform .22s ease, visibility 0s .22s;
+  }
+  .admin-sidebar.nav-toggled nav {
+    visibility: visible;
+    transform: translateX(0);
+    transition: transform .22s ease;
+  }
+  /* Stays at the top while the links scroll under it. */
+  .admin-nav-close {
+    display: flex;
+    justify-content: flex-end;
+    flex-shrink: 0;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 1rem 0.25rem 0.75rem;
+    border: none;
+    background: var(--navy);
+    color: #fff;
+    cursor: pointer;
+  }
+  .admin-nav-close:focus-visible { outline: none; }
+  .admin-nav-close:focus-visible svg { outline: 2px solid #fff; outline-offset: 2px; border-radius: 4px; }
+  .admin-drawer-open .admin-nav-overlay {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 15;
+    background: rgba(0, 0, 0, .45);
+  }
+  body.admin-drawer-open { overflow: hidden; }
   .admin-main .container { padding: 1.5rem 1rem; }
+}
+@media (max-width: 860px) and (prefers-reduced-motion: reduce) {
+  .admin-sidebar nav, .admin-sidebar.nav-toggled nav { transition: none; }
 }
 
 .admin-page-header {
@@ -526,7 +585,7 @@ body.admin-body { display: flex; min-height: 100vh; align-items: stretch; }
   color: rgba(255, 255, 255, 0.45);
   padding: 0.9rem 0.6rem 0.2rem;
 }
-.admin-nav-group:first-child { padding-top: 0; }
+.admin-nav-close + .admin-nav-group { padding-top: 0; }
 
 /* Check-in v2 ------------------------------------------------------------- */
 .checkin-save-state { font-size: 0.8rem; color: rgba(var(--navy-rgb), 0.55); align-self: center; }

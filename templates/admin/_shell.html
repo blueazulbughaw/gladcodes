@@ -33,6 +33,10 @@
     </button>
   </div>
   <nav>
+    {# Phones only: the menu is a drawer there (admin.css, admin.js). #}
+    <button type="button" class="admin-nav-close" aria-label="Close menu">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"></line><line x1="18" y1="6" x2="6" y2="18"></line></svg>
+    </button>
     {% set res = request.view_args.get('resource') if request.view_args else None %}
     <span class="admin-nav-group">Personal</span>
     <a href="{{ url_for('admin.personal_dashboard') }}" class="{{ 'active' if request.endpoint == 'admin.personal_dashboard' }}"><i data-lucide="layout-dashboard"></i><span>My dashboard</span></a>
@@ -84,4 +88,5 @@
     <a href="{{ url_for('admin.logout') }}"><i data-lucide="log-out"></i><span>Log out</span></a>
   </nav>
 </aside>
+<div class="admin-nav-overlay"></div>
 {% endblock %}
