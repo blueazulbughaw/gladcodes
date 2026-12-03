@@ -164,6 +164,7 @@ class PersonalDashboardTests(unittest.TestCase):
              patch("blueprints.admin.personal.configured_username", return_value="glad"), \
              patch("blueprints.admin.personal.get_weekly_activity", return_value={"labels": ["Oct 12"], "data": [2]}), \
              patch("blueprints.admin.personal.devotion.bible_progress", return_value=self.BIBLE), \
+             patch("blueprints.admin.personal.trivia.get_trivia", return_value=[{"category": "Space"}]), \
              patch("blueprints.admin.personal.tracking") as t:
             t.sleep_by_day.return_value = {TODAY: 420}
             t.app_minutes_by_day.return_value = {TODAY: 30}
@@ -202,6 +203,7 @@ class PersonalDashboardTests(unittest.TestCase):
         self.assertIn(">6/8<", strip)   # water
         self.assertIn(">2/4<", strip)   # meals
         self.assertIn('href="/gc-admin/learnings"', strip)
+        self.assertIn('today-item--done" href="/gc-admin/trivia" title="Trivia"', strip)
 
     def test_weekly_grids_start_sunday_and_show_only_emojis_and_checks(self):
         body = self.render("/gc-admin/me")  # TODAY is Friday Oct 16

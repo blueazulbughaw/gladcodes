@@ -46,6 +46,7 @@ class Config:
     # Local hours (24h clock) when the reminder tick nudges (services/reminders.py).
     CHECKIN_MORNING_HOUR = int(os.environ.get("CHECKIN_MORNING_HOUR") or 6)
     CHECKIN_EVENING_HOUR = int(os.environ.get("CHECKIN_EVENING_HOUR") or 21)
+    CHECKIN_TRIVIA_HOUR = int(os.environ.get("CHECKIN_TRIVIA_HOUR") or 7)
 
     # The Claude connector (/gc-admin/mcp + its OAuth token/register
     # endpoints) only answers these networks: Anthropic's published outbound

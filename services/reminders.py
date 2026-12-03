@@ -30,14 +30,18 @@ def reminder_text(kind, entry):
     return "Night prayer time 🌙", "Close the day: how you felt, what you're thankful for, and today's Bible passage."
 
 
-def claim_reminder(marker: str) -> bool:
+TRIVIA_TEXT = ("Today's trivia is ready 🧠", "Guess the answers before you peek.")
+
+
+def claim_reminder(marker: str, column: str = "reminder_last_sent") -> bool:
     """Atomically record that `marker` (e.g. "2026-10-16:morning") is being
-    sent. False if some earlier tick already sent it."""
+    sent. False if some earlier tick already sent it. `column` is a fixed name
+    from the caller, never input: the trivia nudge keeps its own marker."""
     with transaction() as cursor:
         cursor.execute(
-            """
-            UPDATE checkin_app_state SET reminder_last_sent = %s
-            WHERE id = 1 AND (reminder_last_sent IS NULL OR reminder_last_sent <> %s)
+            f"""
+            UPDATE checkin_app_state SET {column} = %s
+            WHERE id = 1 AND ({column} IS NULL OR {column} <> %s)
             """,
             (marker, marker),
         )

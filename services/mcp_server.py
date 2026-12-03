@@ -3,14 +3,15 @@
 the official MCP SDK needs Python 3.10+ and the server runs 3.9.
 
 Devotion tools (services/devotion.py): save_prayer, save_devotion, get_day,
-get_bible_progress. Job search tools (services/jobs.py): list_applications,
+get_bible_progress. Trivia tools (services/trivia.py, only the daily_trivia
+table): save_trivia, get_trivia. Job search tools (services/jobs.py): list_applications,
 add_application, update_application. None of them can delete anything or
 reach Medicine, Body, Food, Learnings, Emotions or Financial.
 """
 import json
 from datetime import date
 
-from services import devotion, jobs
+from services import devotion, jobs, trivia
 
 SERVER_NAME = "glad-codes-devotions"
 SERVER_VERSION = "1.0.0"
@@ -22,6 +23,7 @@ INSTRUCTIONS = (
     "words, repeated words and Tagalog; never clean up or translate). If a save returns "
     "needs_choice, ask Glad whether to replace what is there or add below it, then call "
     "the same tool again with if_exists set to her answer. "
+    "It also keeps her daily trivia: save_trivia saves a day's 3 cards, get_trivia reads them back. "
     "It also holds Glad's job search tracker: list_applications to see roles, add_application "
     "for a new role (if it says duplicate, update the existing one instead), update_application "
     "to change a status or next step. Use only facts Glad or the job posting gave; never invent them."
@@ -129,6 +131,40 @@ TOOLS = [
                        "and which chapters by book.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
         "annotations": {"title": "Get Bible progress", "readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "save_trivia",
+        "title": "Save daily trivia",
+        "description": "Save a day's trivia: exactly 3 cards, each with a category, a question, its answer and a "
+                       "fun fact. Plain text only. The answer stays hidden until Glad taps it, so don't give it "
+                       "away in the question or category.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "date": _DATE,
+                "cards": {
+                    "type": "array", "minItems": trivia.CARDS_PER_SAVE, "maxItems": trivia.CARDS_PER_SAVE,
+                    "items": {
+                        "type": "object",
+                        "properties": {name: {"type": "string", "maxLength": limit}
+                                       for name, limit in trivia.CARD_FIELDS.items()},
+                        "required": list(trivia.CARD_FIELDS),
+                    },
+                },
+                "if_exists": _IF_EXISTS,
+            },
+            "required": ["cards"],
+            "additionalProperties": False,
+        },
+        "annotations": {"title": "Save daily trivia", "readOnlyHint": False, "destructiveHint": False,
+                        "idempotentHint": False, "openWorldHint": False},
+    },
+    {
+        "name": "get_trivia",
+        "title": "Get a day's trivia",
+        "description": "Read one day's trivia cards. Useful to avoid repeating recent questions.",
+        "inputSchema": {"type": "object", "properties": {"date": _DATE}, "additionalProperties": False},
+        "annotations": {"title": "Get a day's trivia", "readOnlyHint": True, "openWorldHint": False},
     },
 ]
 
@@ -261,6 +297,17 @@ def call_tool(name, args, today: date) -> dict:
         return {"chapters_covered": progress["covered"], "total_chapters": progress["total"],
                 "percent": progress["percent"], "books_started": progress["books_started"],
                 "books_finished": progress["books_finished"], "chapters_by_book": progress["by_book"]}
+    if name == "save_trivia":
+        day = _day(args, today)
+        result = trivia.save_trivia(day, args.get("cards"), args.get("if_exists") or "ask")
+        if result.get("needs_choice"):
+            return {"saved": False, "needs_choice": True, "date": day.isoformat(),
+                    "existing_cards": result["existing"], "message": _needs_choice_message("trivia")}
+        return {"saved": True, "date": day.isoformat(), "cards_that_day": result["cards"],
+                "added_below_existing": result["added"]}
+    if name == "get_trivia":
+        day = _day(args, today)
+        return {"date": day.isoformat(), "cards": trivia.get_trivia(day)}
     if name == "list_applications":
         rows = jobs.list_applications(args.get("status"), args.get("company"), args.get("limit") or 200)
         return {"counts": jobs.status_counts(), "returned": len(rows),
@@ -309,7 +356,7 @@ def _dispatch(method, params, today_fn):
         name = params.get("name")
         try:
             return _tool_result(call_tool(name, params.get("arguments") or {}, today_fn()))
-        except (devotion.DevotionError, jobs.JobError) as err:
+        except (devotion.DevotionError, trivia.TriviaError, jobs.JobError) as err:
             return _tool_result(str(err), is_error=True)
     raise RpcError(-32601, f"Method not found: {method}")
 

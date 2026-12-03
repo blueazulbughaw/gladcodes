@@ -493,3 +493,13 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   (it's rendered as a link); `resume` is free text (usually a .docx file
   name) and is only linked when it's an http(s) URL. Phones show each role as
   a card instead of a sideways table.
+- **Daily trivia** (Growth nav, `/gc-admin/trivia?date=…`, by request Dec
+  2026): 3 cards a day that Claude Duet saves through the connector
+  (`save_trivia`, `get_trivia`; same ask/replace/add rule as devotions). Data
+  access is `services/trivia.py`, which only touches `daily_trivia`; never
+  log trivia text. Read-only page; answers hide in plain `<details>`, no
+  script. A push nudge goes out in the `CHECKIN_TRIVIA_HOUR` hour (default 7)
+  only if today's trivia exists. Its sent marker is `trivia_last_sent`, not
+  `reminder_last_sent`, which holds one marker and would resend if two
+  reminders shared an hour. My dashboard's Today strip shows 🧠 ✓ once it's
+  saved. The day arrows are `_day_nav.html`, shared with the check-in pages.

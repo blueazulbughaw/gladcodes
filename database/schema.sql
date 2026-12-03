@@ -861,3 +861,17 @@ CREATE TABLE IF NOT EXISTS job_applications (
     INDEX idx_job_applications_status (status),
     INDEX idx_job_applications_company (company)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Daily trivia (services/trivia.py, /gc-admin/trivia, connector trivia
+-- tools). cards is JSON text: a list of {category, question, answer,
+-- fun_fact}, 3 per save. Private: nothing public reads it.
+CREATE TABLE IF NOT EXISTS daily_trivia (
+    trivia_date DATE PRIMARY KEY,
+    cards MEDIUMTEXT NULL,
+    updated_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- The trivia nudge's own "already sent" marker ("YYYY-MM-DD:trivia"). Not
+-- shared with reminder_last_sent, which only remembers one marker: two
+-- reminders due in the same hour would keep resending each other.
+ALTER TABLE checkin_app_state ADD COLUMN IF NOT EXISTS trivia_last_sent VARCHAR(32);

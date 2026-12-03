@@ -311,6 +311,7 @@ class McpEndpointTests(Base):
         self.assertEqual(self.rpc("notifications/initialized", msg_id=None).status_code, 202)
         tools = self.rpc("tools/list").get_json()["result"]["tools"]
         self.assertEqual([t["name"] for t in tools], ["save_prayer", "save_devotion", "get_day", "get_bible_progress",
+                                                   "save_trivia", "get_trivia",
                                                    "list_applications", "add_application", "update_application"])
         self.assertNotIn("delete", json.dumps(tools).lower().replace("can't delete", ""))
 

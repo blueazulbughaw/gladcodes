@@ -1,0 +1,17 @@
+{# Day arrows + date picker, shared by the check-in pages and Daily trivia.
+   Needs: endpoint, day, today_date, prev_day, next_day. Future days aren't
+   allowed (the server clamps ?date= to today). #}
+{% macro day_url(d) %}{{ url_for(endpoint) if d == today_date else url_for(endpoint, date=d.isoformat()) }}{% endmacro %}
+<nav class="checkin-daynav" aria-label="Choose a day">
+  <a class="checkin-daynav-step" href="{{ day_url(prev_day) }}" aria-label="Previous day"><i data-lucide="chevron-left"></i><span>{{ prev_day.strftime('%a %b') }} {{ prev_day.day }}</span></a>
+  <form class="checkin-daynav-pick" method="get" action="{{ url_for(endpoint) }}">
+    <label class="visually-hidden" for="dayPicker">Go to day</label>
+    <input type="date" id="dayPicker" name="date" value="{{ day.isoformat() }}" max="{{ today_date.isoformat() }}" onchange="this.form.submit()">
+    <noscript><button type="submit" class="btn-secondary-admin">Go</button></noscript>
+  </form>
+  {% if next_day %}
+  <a class="checkin-daynav-step" href="{{ day_url(next_day) }}" aria-label="Next day"><span>{{ 'Today' if next_day == today_date else next_day.strftime('%a %b') ~ ' ' ~ next_day.day }}</span><i data-lucide="chevron-right"></i></a>
+  {% else %}
+  <span class="checkin-daynav-step is-disabled" aria-hidden="true"><span>Today</span><i data-lucide="chevron-right"></i></span>
+  {% endif %}
+</nav>

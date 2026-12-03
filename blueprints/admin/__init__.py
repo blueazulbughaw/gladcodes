@@ -27,3 +27,4 @@ from . import personal  # noqa: E402,F401
 from . import money  # noqa: E402,F401
 from . import connector  # noqa: E402,F401
 from . import jobs  # noqa: E402,F401
+from . import trivia  # noqa: E402,F401

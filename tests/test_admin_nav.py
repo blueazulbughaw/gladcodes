@@ -35,7 +35,7 @@ class BackButtonTests(unittest.TestCase):
     def test_personal_pages_go_back_to_my_dashboard(self):
         for path in ("/gc-admin/prayer", "/gc-admin/emotions", "/gc-admin/body", "/gc-admin/medicine",
                      "/gc-admin/learnings", "/gc-admin/medications", "/gc-admin/app_ideas",
-                     "/gc-admin/connectors/claude", "/gc-admin/connectors/phone"):
+                     "/gc-admin/connectors/claude", "/gc-admin/connectors/phone", "/gc-admin/trivia"):
             self.assertEqual(self.back_for(path), "/gc-admin/me", path)
 
     def test_site_pages_go_back_to_site_dashboard(self):

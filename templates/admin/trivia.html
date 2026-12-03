@@ -1,0 +1,35 @@
+{% extends "admin/_shell.html" %}
+
+{% block title %}Daily trivia{% endblock %}
+
+{% block content %}
+<div class="container checkin trivia">
+  <div class="admin-page-header">
+    <div>
+      <h1><i data-lucide="sparkles" class="checkin-title-icon"></i> Daily trivia</h1>
+      <span class="admin-meta">{{ day.strftime('%A') }}, {{ day|human_date }}</span>
+    </div>
+  </div>
+
+  {% include "admin/_day_nav.html" %}
+
+  {% if cards %}
+  <div class="trivia-grid">
+    {% for card in cards %}
+    <article class="card trivia-card">
+      <span class="trivia-category">{{ card.category }}</span>
+      <h2>{{ card.question }}</h2>
+      {# <details> is the browser's own show/hide: no script needed. #}
+      <details class="trivia-answer">
+        <summary><span class="trivia-show">Show answer</span><span class="trivia-hide">Hide answer</span></summary>
+        <p class="trivia-answer-text">{{ card.answer }}</p>
+        <p class="trivia-fact">{{ card.fun_fact }}</p>
+      </details>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="card trivia-empty">{{ 'No trivia yet today.' if day == today_date else 'No trivia for this day.' }}</p>
+  {% endif %}
+</div>
+{% endblock %}

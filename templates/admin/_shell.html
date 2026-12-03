@@ -49,6 +49,7 @@
     <a href="{{ url_for('admin.checkin_learnings') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_learnings' }}"><i data-lucide="graduation-cap"></i><span>Learnings</span></a>
     <a href="{{ url_for('admin.simple_list', resource='app_ideas') }}" class="{{ 'active' if res == 'app_ideas' }}"><i data-lucide="lightbulb"></i><span>App ideas</span></a>
     <a href="{{ url_for('admin.jobs_index') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('admin.jobs') }}"><i data-lucide="briefcase"></i><span>Job search</span></a>
+    <a href="{{ url_for('admin.trivia_page') }}" class="{{ 'active' if request.endpoint == 'admin.trivia_page' }}"><i data-lucide="sparkles"></i><span>Daily trivia</span></a>
     <span class="admin-nav-group">Connectors</span>
     <a href="{{ url_for('admin.connector_claude') }}" class="{{ 'active' if request.endpoint == 'admin.connector_claude' }}"><i data-lucide="plug"></i><span>Claude connector</span></a>
     <a href="{{ url_for('admin.connector_phone') }}" class="{{ 'active' if request.endpoint == 'admin.connector_phone' }}"><i data-lucide="radio"></i><span>Phone tracking</span></a>

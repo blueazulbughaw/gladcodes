@@ -17,7 +17,7 @@ from flask import abort, current_app, jsonify, redirect, render_template, reques
 import pymysql
 
 from database.db import execute, query, query_one
-from services import devotion, tracking
+from services import devotion, tracking, trivia
 from services.github import configured_username, get_weekly_activity
 
 from . import admin_bp
@@ -151,7 +151,7 @@ def build_grid(days, by_day, meds, taken, today):
     }
 
 
-def today_strip(entry, meds, taken, today):
+def today_strip(entry, meds, taken, today, has_trivia):
     """What's done today, one tappable item per thing (emoji + check/count)."""
     e = entry
     mood = {value: emoji for value, emoji, _ in MOODS}.get(e["mood"]) if e and e["mood"] else None
@@ -178,6 +178,7 @@ def today_strip(entry, meds, taken, today):
         item("💧", "Water", "admin.checkin_body", *count(water, 8)),
         item("🍽️", "Meals", "admin.checkin_body", *count(meals, 4)),
         item("📚", "Learnings", "admin.checkin_learnings", *done(e and (e["reading"] or e["learnings"] or e["win"]))),
+        item("🧠", "Trivia", "admin.trivia_page", *done(has_trivia)),
         item("🌙", "Evening prayer", "admin.checkin_prayer", *done(e and (e["night_prayer_note"] or e["night_prayer"]))),
     ]
 
@@ -224,7 +225,7 @@ def personal_dashboard():
         prev_anchor=prev_anchor,
         next_anchor=next_anchor if next_anchor <= today else None,
         grid=grid,
-        today_items=today_strip(by_day.get(today), meds, taken, today),
+        today_items=today_strip(by_day.get(today), meds, taken, today, bool(trivia.get_trivia(today))),
         streak=checkin_streak(today),
         bible=devotion.bible_progress(),
         # GitHub pushes this week (Monday-start buckets from services/github);

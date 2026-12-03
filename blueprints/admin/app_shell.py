@@ -10,7 +10,8 @@ contains anything beyond the app's name and start URL.
 from flask import Response, current_app, jsonify, request, url_for
 
 from database.db import query_one
-from services.reminders import claim_reminder, due_reminder, reminder_text
+from services import trivia
+from services.reminders import TRIVIA_TEXT, claim_reminder, due_reminder, reminder_text
 
 from services.push import delete_subscription, enabled, save_subscription, send_to_all
 
@@ -136,4 +137,7 @@ def reminders_tick():
         if kind and claim_reminder(f"{now.date().isoformat()}:{kind}"):
             title, body = reminder_text(kind, entry)
             send_to_all(title, body, url_for("admin.personal_dashboard"), tag=f"checkin-{kind}")
+        if (now.hour == current_app.config["CHECKIN_TRIVIA_HOUR"] and trivia.get_trivia(now.date())
+                and claim_reminder(f"{now.date().isoformat()}:trivia", "trivia_last_sent")):
+            send_to_all(*TRIVIA_TEXT, url_for("admin.trivia_page"), tag="checkin-trivia")
     return "", 204
