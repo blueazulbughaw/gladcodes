@@ -497,8 +497,9 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   2026): 3 cards a day that Claude Duet saves through the connector
   (`save_trivia`, `get_trivia`; same ask/replace/add rule as devotions). Data
   access is `services/trivia.py`, which only touches `daily_trivia`; never
-  log trivia text. Read-only page; answers hide in plain `<details>`, no
-  script. A push nudge goes out in the `CHECKIN_TRIVIA_HOUR` hour (default 7)
+  log trivia text. Each card is a `title` and a Markdown `body` (max 3,000
+  characters), rendered through `render_markdown` like the written
+  devotion. A push nudge goes out in the `CHECKIN_TRIVIA_HOUR` hour (default 7)
   only if today's trivia exists. Its sent marker is `trivia_last_sent`, not
   `reminder_last_sent`, which holds one marker and would resend if two
   reminders shared an hour. My dashboard's Today strip shows 🧠 ✓ once it's

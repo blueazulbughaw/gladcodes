@@ -1,6 +1,6 @@
 """Daily trivia saved from Claude Duet (via the connector): 3 cards a day,
-each a question with a hidden answer and a fun fact, read on
-/gc-admin/trivia. This module only ever touches the daily_trivia table.
+each a title and a Markdown post, read on /gc-admin/trivia. This module
+only ever touches the daily_trivia table.
 
 Private like everything under /gc-admin: nothing in blueprints/public reads
 it. Never log the trivia text.
@@ -13,7 +13,7 @@ from services.devotion import IF_EXISTS
 
 CARDS_PER_SAVE = 3
 # Every card has exactly these fields, all required. Value = max characters.
-CARD_FIELDS = {"category": 60, "question": 300, "answer": 300, "fun_fact": 500}
+CARD_FIELDS = {"title": 200, "body": 3000}
 
 
 class TriviaError(ValueError):

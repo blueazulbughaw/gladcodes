@@ -863,8 +863,8 @@ CREATE TABLE IF NOT EXISTS job_applications (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- Daily trivia (services/trivia.py, /gc-admin/trivia, connector trivia
--- tools). cards is JSON text: a list of {category, question, answer,
--- fun_fact}, 3 per save. Private: nothing public reads it.
+-- tools). cards is JSON text: a list of {title, body (Markdown)},
+-- 3 per save. Private: nothing public reads it.
 CREATE TABLE IF NOT EXISTS daily_trivia (
     trivia_date DATE PRIMARY KEY,
     cards MEDIUMTEXT NULL,

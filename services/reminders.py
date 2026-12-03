@@ -30,7 +30,7 @@ def reminder_text(kind, entry):
     return "Night prayer time 🌙", "Close the day: how you felt, what you're thankful for, and today's Bible passage."
 
 
-TRIVIA_TEXT = ("Today's trivia is ready 🧠", "Guess the answers before you peek.")
+TRIVIA_TEXT = ("Today's trivia is ready 🧠", "Three new things to read this morning.")
 
 
 def claim_reminder(marker: str, column: str = "reminder_last_sent") -> bool:

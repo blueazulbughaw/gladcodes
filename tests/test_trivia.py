@@ -13,12 +13,9 @@ from services import mcp_server, trivia
 
 DAY = date(2026, 12, 3)
 CARDS = [
-    {"category": "Space", "question": "Which planet spins on its side?", "answer": "Uranus",
-     "fun_fact": "Its poles get 42 years of sunlight at a time."},
-    {"category": "Oceans", "question": "How many hearts does an octopus have?", "answer": "Three",
-     "fun_fact": "Two of them only serve the gills."},
-    {"category": "Computing", "question": "What was the first computer bug?", "answer": "A moth",
-     "fun_fact": "It was taped into the logbook in 1947."},
+    {"title": "The sideways planet", "body": "Uranus spins **on its side**.\n\n## Why?\n\nProbably a collision."},
+    {"title": "Three hearts", "body": "An octopus has three hearts."},
+    {"title": "The first bug", "body": "A moth, taped into a logbook in 1947."},
 ]
 
 
@@ -49,9 +46,9 @@ class FakeCursor:
 
 class CleanCardsTests(unittest.TestCase):
     def test_keeps_known_fields_only_and_strips(self):
-        cards = [dict(CARDS[0], question="  Padded?  ", colour="ignored")] + CARDS[1:]
+        cards = [dict(CARDS[0], title="  Padded  ", colour="ignored")] + CARDS[1:]
         clean = trivia.clean_cards(cards)
-        self.assertEqual(clean[0]["question"], "Padded?")
+        self.assertEqual(clean[0]["title"], "Padded")
         self.assertEqual(set(clean[0]), set(trivia.CARD_FIELDS))
 
     def test_accepts_json_text(self):
@@ -59,8 +56,8 @@ class CleanCardsTests(unittest.TestCase):
 
     def test_rejects_bad_input(self):
         for bad in (None, "not json", {}, [], CARDS[:2], CARDS + CARDS[:1], CARDS[:2] + ["text"],
-                    CARDS[:2] + [dict(CARDS[2], answer="  ")], CARDS[:2] + [dict(CARDS[2], answer=3)],
-                    CARDS[:2] + [dict(CARDS[2], category="x" * 61)]):
+                    CARDS[:2] + [dict(CARDS[2], body="  ")], CARDS[:2] + [dict(CARDS[2], body=3)],
+                    CARDS[:2] + [dict(CARDS[2], body="x" * 3001)]):
             with self.assertRaises(trivia.TriviaError):
                 trivia.clean_cards(bad)
 
@@ -91,7 +88,7 @@ class SaveTriviaTests(unittest.TestCase):
         self.assertEqual(cursor.sql("UPDATE"), [])
 
     def test_replace_and_add(self):
-        old = [dict(card, category="Old") for card in CARDS]
+        old = [dict(card, title="Old") for card in CARDS]
         _, cursor = self.run_save(old, if_exists="replace")
         self.assertEqual(self.saved_cards(cursor), CARDS)
         result, cursor = self.run_save(old, if_exists="add")
@@ -150,17 +147,17 @@ class PageTests(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         return resp.get_data(as_text=True), get
 
-    def test_cards_hide_their_answers(self):
+    def test_body_is_rendered_as_markdown(self):
         body, _ = self.render("/gc-admin/trivia", CARDS)
-        self.assertEqual(body.count('<details class="trivia-answer">'), 3)  # closed: no "open" attribute
-        before_answer = body.split('<details class="trivia-answer">')[0]
-        self.assertIn("Which planet spins on its side?", before_answer)
-        self.assertNotIn("Uranus", before_answer)
+        self.assertIn("<h2>The sideways planet</h2>", body)
+        self.assertIn("<strong>on its side</strong>", body)
+        self.assertNotIn("Show answer", body)
         self.assertIn('class="admin-back" href="/gc-admin/me"', body)
         self.assertIn('href="/gc-admin/trivia?date=2026-12-02"', body)  # previous day
 
-    def test_card_text_is_escaped(self):
-        body, _ = self.render("/gc-admin/trivia", [dict(CARDS[0], question="<script>bad()</script>")])
+    def test_no_outside_scripts(self):
+        bad = "<script>bad()</script>"
+        body, _ = self.render("/gc-admin/trivia", [{"title": bad, "body": bad}])
         self.assertNotIn("<script>bad()", body)
 
     def test_empty_past_and_future_days(self):

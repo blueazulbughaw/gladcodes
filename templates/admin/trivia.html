@@ -17,14 +17,8 @@
   <div class="trivia-grid">
     {% for card in cards %}
     <article class="card trivia-card">
-      <span class="trivia-category">{{ card.category }}</span>
-      <h2>{{ card.question }}</h2>
-      {# <details> is the browser's own show/hide: no script needed. #}
-      <details class="trivia-answer">
-        <summary><span class="trivia-show">Show answer</span><span class="trivia-hide">Hide answer</span></summary>
-        <p class="trivia-answer-text">{{ card.answer }}</p>
-        <p class="trivia-fact">{{ card.fun_fact }}</p>
-      </details>
+      <h2>{{ card.title }}</h2>
+      <div class="devo-prose">{{ card.html|safe }}</div>
     </article>
     {% endfor %}
   </div>

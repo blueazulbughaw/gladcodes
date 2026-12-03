@@ -164,7 +164,7 @@ class PersonalDashboardTests(unittest.TestCase):
              patch("blueprints.admin.personal.configured_username", return_value="glad"), \
              patch("blueprints.admin.personal.get_weekly_activity", return_value={"labels": ["Oct 12"], "data": [2]}), \
              patch("blueprints.admin.personal.devotion.bible_progress", return_value=self.BIBLE), \
-             patch("blueprints.admin.personal.trivia.get_trivia", return_value=[{"category": "Space"}]), \
+             patch("blueprints.admin.personal.trivia.get_trivia", return_value=[{"title": "Space"}]), \
              patch("blueprints.admin.personal.tracking") as t:
             t.sleep_by_day.return_value = {TODAY: 420}
             t.app_minutes_by_day.return_value = {TODAY: 30}

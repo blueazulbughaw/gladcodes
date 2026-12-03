@@ -1049,14 +1049,8 @@ a.overview-card { text-decoration: none; color: inherit; }
 
 /* Daily trivia (/gc-admin/trivia) -------------------------------------------- */
 .trivia-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; align-items: start; }
-.trivia-card { display: flex; flex-direction: column; align-items: flex-start; gap: 0.8rem; overflow-wrap: anywhere; }
-.trivia-card h2 { margin: 0; font-size: 1.15rem; line-height: 1.35; }
-.trivia-category { padding: 0.2rem 0.7rem; border-radius: var(--radius-pill); background: rgba(var(--teal-rgb), 0.12); color: var(--teal); font-size: 0.78rem; font-weight: 600; }
-.trivia-answer { width: 100%; }
-.trivia-answer summary { cursor: pointer; padding: 0.4rem 0; color: var(--teal); font-weight: 600; font-size: 0.9rem; }
-.trivia-answer:not([open]) .trivia-hide, .trivia-answer[open] .trivia-show { display: none; }
-.trivia-answer p { margin: 0.5rem 0 0; }
-.trivia-answer-text { font-weight: 600; }
-.trivia-fact { font-size: 0.9rem; line-height: 1.5; color: rgba(var(--navy-rgb), 0.75); }
+.trivia-card { min-width: 0; overflow-wrap: anywhere; }
+.trivia-card > h2 { margin: 0; font-size: 1.15rem; line-height: 1.35; }
+.trivia-card .devo-prose { padding: 0; }
 .trivia-empty { margin: 0; }
 @media (max-width: 860px) { .trivia-grid { grid-template-columns: minmax(0, 1fr); } }

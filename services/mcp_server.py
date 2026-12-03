@@ -135,9 +135,9 @@ TOOLS = [
     {
         "name": "save_trivia",
         "title": "Save daily trivia",
-        "description": "Save a day's trivia: exactly 3 cards, each with a category, a question, its answer and a "
-                       "fun fact. Plain text only. The answer stays hidden until Glad taps it, so don't give it "
-                       "away in the question or category.",
+        "description": "Save a day's trivia: exactly 3 cards, each with a title and a body. The body is the full "
+                       "post in Markdown (the whole thing, not a summary), up to 3000 characters. Don't repeat "
+                       "the title in the body.",
         "inputSchema": {
             "type": "object",
             "properties": {

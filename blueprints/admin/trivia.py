@@ -5,6 +5,7 @@ from datetime import timedelta
 from flask import render_template, request
 
 from services import trivia
+from services.content import render_markdown
 
 from . import admin_bp
 from .checkin import local_today, parse_day
@@ -16,7 +17,9 @@ def trivia_page():
     day = parse_day(request.args.get("date"), today)
     return render_template(
         "trivia.html",
-        cards=trivia.get_trivia(day),
+        # Markdown sanitized by bleach, same as the written devotion.
+        cards=[{"title": card.get("title"), "html": render_markdown(card.get("body"))}
+               for card in trivia.get_trivia(day)],
         # For the shared day arrows (_day_nav.html).
         endpoint="admin.trivia_page",
         day=day,
