@@ -836,3 +836,28 @@ CREATE TABLE IF NOT EXISTS trusted_devices (
     expires_at DATETIME NOT NULL,
     INDEX idx_trusted_devices_user (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Job search tracker (services/jobs.py, /gc-admin/jobs, connector job
+-- tools). Private: nothing public reads it. status is one of
+-- jobs.STATUSES; pay is yearly dollars; fit is 1-10.
+CREATE TABLE IF NOT EXISTS job_applications (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    company VARCHAR(200) NOT NULL,
+    role VARCHAR(300) NOT NULL,
+    location VARCHAR(200) NULL,
+    pay_min INT NULL,
+    pay_max INT NULL,
+    fit TINYINT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'To apply',
+    applied_on DATE NULL,
+    posted_on DATE NULL,
+    last_update DATE NULL,
+    next_step TEXT NULL,
+    job_url VARCHAR(1000) NULL,
+    resume VARCHAR(1000) NULL,
+    source VARCHAR(100) NULL,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL,
+    INDEX idx_job_applications_status (status),
+    INDEX idx_job_applications_company (company)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

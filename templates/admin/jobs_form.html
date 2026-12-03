@@ -1,0 +1,49 @@
+{% extends "admin/_shell.html" %}
+
+{% block title %}{{ 'Edit job' if job_id else 'Add a job' }}{% endblock %}
+
+{% macro val(name) %}{% set v = row.get(name) %}{{ v.isoformat() if v and v.isoformat is defined else (v if v is not none else '') }}{% endmacro %}
+
+{% block content %}
+<div class="container jobs">
+  <div class="admin-page-header"><h1>{{ 'Edit job' if job_id else 'Add a job' }}</h1></div>
+  {% if error %}<p class="admin-error">{{ error }}</p>{% endif %}
+  {% if duplicate %}
+  <div class="admin-error">
+    {{ duplicate.company }} – {{ duplicate.role }} is already in your tracker ({{ duplicate.status }}).
+    <a href="{{ url_for('admin.jobs_edit', job_id=duplicate.id) }}">Open that one</a>, or save again below if this really is a second opening.
+  </div>
+  {% endif %}
+  <form method="post" class="admin-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if duplicate %}<input type="hidden" name="allow_duplicate" value="1">{% endif %}
+    <label class="admin-field"><span>Company</span><input type="text" name="company" value="{{ val('company') }}" required maxlength="200"></label>
+    <label class="admin-field"><span>Role</span><input type="text" name="role" value="{{ val('role') }}" required maxlength="300"></label>
+    <div class="jobs-form-row">
+      <label class="admin-field"><span>Status</span>
+        <select name="status">{% for s in statuses %}<option value="{{ s }}" {{ 'selected' if s == row.get('status') }}>{{ s }}</option>{% endfor %}</select></label>
+      <label class="admin-field"><span>Fit (1–10)</span><input type="number" name="fit" min="1" max="10" value="{{ val('fit') }}"></label>
+    </div>
+    <label class="admin-field"><span>Location</span><input type="text" name="location" value="{{ val('location') }}" maxlength="200" placeholder="Los Angeles, CA (hybrid) or Remote"></label>
+    <div class="jobs-form-row">
+      <label class="admin-field"><span>Pay from ($/year)</span><input type="number" name="pay_min" min="0" step="1000" value="{{ val('pay_min') }}"></label>
+      <label class="admin-field"><span>Pay to ($/year)</span><input type="number" name="pay_max" min="0" step="1000" value="{{ val('pay_max') }}"></label>
+    </div>
+    <div class="jobs-form-row">
+      <label class="admin-field"><span>Date applied</span><input type="date" name="applied_on" value="{{ val('applied_on') }}"></label>
+      <label class="admin-field"><span>Date posted</span><input type="date" name="posted_on" value="{{ val('posted_on') }}"></label>
+    </div>
+    <label class="admin-field"><span>Latest update / next step</span><textarea name="next_step" rows="3" maxlength="2000">{{ val('next_step') }}</textarea></label>
+    <label class="admin-field"><span>Job posting link</span><input type="url" name="job_url" value="{{ val('job_url') }}" maxlength="1000" placeholder="https://"></label>
+    <label class="admin-field"><span>Tailored resume</span><input type="text" name="resume" value="{{ val('resume') }}" maxlength="1000" placeholder="A link or the file name"></label>
+    <label class="admin-field"><span>Found on</span><input type="text" name="source" value="{{ val('source') }}" maxlength="100" placeholder="Indeed, LinkedIn, company site…"></label>
+    <button type="submit" class="btn btn-primary">Save</button>
+  </form>
+  {% if job_id %}
+  <form method="post" action="{{ url_for('admin.jobs_delete', job_id=job_id) }}" class="jobs-delete" onsubmit="return confirm('Delete this job from your tracker?');">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn-link btn-link-danger">Delete this job</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

@@ -447,8 +447,8 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   remote MCP server at `/gc-admin/mcp` (`blueprints/admin/connector.py`,
   `services/mcp_server.py`), hand-written JSON-RPC over Streamable HTTP
   (plain JSON replies, no SSE, no sessions) because the MCP SDK needs
-  Python 3.10+ and the server is 3.9. Four tools only: `save_prayer`,
-  `save_devotion`, `get_day`, `get_bible_progress`; all data access is in
+  Python 3.10+ and the server is 3.9. Devotion tools: `save_prayer`,
+  `save_devotion`, `get_day`, `get_bible_progress`; all their data access is in
   `services/devotion.py`, which only touches the prayer notes/flags,
   `bible_passage`, `devotion_markdown`, `devotion_infographic` and
   `bible_chapters_read`. It must never reach medicine/body/food/learnings/
@@ -476,3 +476,20 @@ yet to gate access to (`blueprints/api/` is still just stubs).
 - The prayer page sends `loaded_<box>` for the boxes Duet can fill
   (`checkin.DUET_BOXES`); autosave only writes a box you changed, so a
   page left open can't blank a prayer Duet saved meanwhile.
+- **Job search** (Growth nav, `/gc-admin/jobs`, by request Dec 2026): Glad's
+  job application tracker, `job_applications` table, all data access in
+  `services/jobs.py`. Statuses are `jobs.STATUSES` (To apply, Applied,
+  Interviewing, Offer, Rejected, Withdrawn). The page lists roles with status
+  filter chips + counts, a per-row status dropdown, add/edit/delete, and an
+  "Import from the old tracker (.json)" upload (read in memory, never written
+  to disk; skips same company+role, so re-importing is safe). The seed data
+  is NOT in the repo (the repo is public): Glad uploads it. The connector got
+  three job tools (deliberate scope change, by request, so daily job-search
+  tasks can keep it current): `list_applications`, `add_application`
+  (refuses a duplicate company+role and returns the existing row unless
+  `allow_duplicate`), `update_application` (by id; last_update defaults to
+  today; moving to Applied fills an empty applied_on). The connector can
+  never delete a job; only the admin page can. `job_url` must be http(s)
+  (it's rendered as a link); `resume` is free text (usually a .docx file
+  name) and is only linked when it's an http(s) URL. Phones show each role as
+  a card instead of a sideways table.
