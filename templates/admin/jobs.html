@@ -1,0 +1,81 @@
+{% extends "admin/_shell.html" %}
+
+{% block title %}Job search{% endblock %}
+
+{% block content %}
+<div class="container jobs">
+  <div class="admin-page-header">
+    <div>
+      <h1>Job search</h1>
+      <span class="admin-meta">Private: just you. Claude can add and update roles through your connector.</span>
+    </div>
+    <a class="btn btn-primary" href="{{ url_for('admin.jobs_new') }}"><i data-lucide="plus"></i> Add a job</a>
+  </div>
+
+  {% if error %}<p class="admin-error">{{ error }}</p>{% endif %}
+  {% if import_result %}
+  <p class="jobs-notice">Imported {{ import_result.added }} new role{{ '' if import_result.added == 1 else 's' }}{% if import_result.skipped %}, skipped {{ import_result.skipped }} already here{% endif %}.</p>
+  {% if import_result.errors %}
+  <ul class="admin-error jobs-import-errors">{% for e in import_result.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% endif %}
+
+  <nav class="jobs-filters" aria-label="Filter by status">
+    <a href="{{ url_for('admin.jobs_index') }}" class="jobs-filter{{ ' active' if not status }}">All <b>{{ total }}</b></a>
+    {% for s in statuses %}
+    <a href="{{ url_for('admin.jobs_index', status=s) }}" class="jobs-filter jobs-filter--{{ status_keys[s] }}{{ ' active' if status == s }}">{{ s }} <b>{{ counts[s] }}</b></a>
+    {% endfor %}
+  </nav>
+
+  <table class="admin-table admin-table-compact jobs-table">
+    <thead>
+      <tr><th>Company</th><th>Role</th><th>Status</th><th>Fit</th><th>Applied</th><th>Latest</th><th>Next step</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td><strong>{{ r.company }}</strong>{% if r.location %}<div class="jobs-sub">{{ r.location }}</div>{% endif %}</td>
+        <td>{% if r.job_url %}<a href="{{ r.job_url }}" target="_blank" rel="noopener noreferrer">{{ r.role }}</a>{% else %}{{ r.role }}{% endif %}
+          {% if r.pay_min or r.pay_max %}<div class="jobs-sub">${{ '{:,}'.format(r.pay_min) if r.pay_min else '?' }}{% if r.pay_max %} – ${{ '{:,}'.format(r.pay_max) }}{% endif %}</div>{% endif %}
+        </td>
+        <td>
+          <form method="post" action="{{ url_for('admin.jobs_status', job_id=r.id) }}" class="jobs-status-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="filter" value="{{ status or '' }}">
+            <select name="status" class="job-status job-status--{{ status_keys.get(r.status, 'to-apply') }}" aria-label="Status for {{ r.company }}">
+              {% for s in statuses %}<option value="{{ s }}" {{ 'selected' if s == r.status }}>{{ s }}</option>{% endfor %}
+            </select>
+            <noscript><button type="submit" class="btn-link">Save</button></noscript>
+          </form>
+        </td>
+        <td data-label="Fit">{{ r.fit or '' }}</td>
+        <td data-label="Applied">{% if r.applied_on %}{{ r.applied_on.strftime('%b') }} {{ r.applied_on.day }}{% endif %}</td>
+        <td data-label="Latest">{% if r.last_update %}{{ r.last_update.strftime('%b') }} {{ r.last_update.day }}{% endif %}</td>
+        <td class="jobs-next" data-label="Next">{{ r.next_step or '' }}</td>
+        <td><div class="admin-table-actions">
+          {% if r.resume %}{% if r.resume.lower().startswith(('https://', 'http://')) %}<a href="{{ r.resume }}" target="_blank" rel="noopener noreferrer" title="Tailored resume"><i data-lucide="file-text"></i></a>{% else %}<span class="jobs-resume" title="{{ r.resume }}"><i data-lucide="file-text"></i></span>{% endif %}{% endif %}
+          <a href="{{ url_for('admin.jobs_edit', job_id=r.id) }}">Edit</a>
+        </div></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" class="admin-empty">{% if status %}No roles with status “{{ status }}”.{% else %}No roles yet. Add one, or import your old tracker below.{% endif %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <details class="jobs-import">
+    <summary>Import from the old tracker (.json)</summary>
+    <form method="post" action="{{ url_for('admin.jobs_import') }}" enctype="multipart/form-data" class="admin-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label class="admin-field"><span>applications.json</span><input type="file" name="file" accept=".json,application/json" required>
+        <small>Roles already here (same company and role) are skipped, so importing twice is safe.</small></label>
+      <button type="submit" class="btn btn-primary">Import</button>
+    </form>
+  </details>
+</div>
+<script>
+  document.querySelectorAll(".jobs-status-form select").forEach(function (select) {
+    select.addEventListener("change", function () { select.form.submit(); });
+  });
+</script>
+{% endblock %}

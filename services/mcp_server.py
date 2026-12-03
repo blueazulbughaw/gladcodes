@@ -2,14 +2,15 @@
 (plain JSON responses, no SSE stream, no sessions), hand-written because
 the official MCP SDK needs Python 3.10+ and the server runs 3.9.
 
-Four tools, all limited to devotional data (services/devotion.py):
-save_prayer, save_devotion, get_day, get_bible_progress. None of them can
-delete anything or reach Medicine, Body, Food, Learnings or Emotions.
+Devotion tools (services/devotion.py): save_prayer, save_devotion, get_day,
+get_bible_progress. Job search tools (services/jobs.py): list_applications,
+add_application, update_application. None of them can delete anything or
+reach Medicine, Body, Food, Learnings, Emotions or Financial.
 """
 import json
 from datetime import date
 
-from services import devotion
+from services import devotion, jobs
 
 SERVER_NAME = "glad-codes-devotions"
 SERVER_VERSION = "1.0.0"
@@ -20,7 +21,10 @@ INSTRUCTIONS = (
     "and reads them back. Save prayers exactly as spoken, word for word (keep filler "
     "words, repeated words and Tagalog; never clean up or translate). If a save returns "
     "needs_choice, ask Glad whether to replace what is there or add below it, then call "
-    "the same tool again with if_exists set to her answer."
+    "the same tool again with if_exists set to her answer. "
+    "It also holds Glad's job search tracker: list_applications to see roles, add_application "
+    "for a new role (if it says duplicate, update the existing one instead), update_application "
+    "to change a status or next step. Use only facts Glad or the job posting gave; never invent them."
 )
 
 _DATE = {"type": "string", "format": "date",
@@ -129,6 +133,76 @@ TOOLS = [
 ]
 
 
+_JOB_PROPS = {
+    "company": {"type": "string"},
+    "role": {"type": "string", "description": "Job title as posted."},
+    "location": {"type": "string", "description": "e.g. 'Los Angeles, CA (hybrid, 3 days)' or 'Remote'."},
+    "pay_min": {"type": "integer", "description": "Yearly pay in dollars, low end."},
+    "pay_max": {"type": "integer", "description": "Yearly pay in dollars, high end."},
+    "fit": {"type": "integer", "minimum": 1, "maximum": 10, "description": "Fit score 1-10."},
+    "status": {"type": "string", "enum": list(jobs.STATUSES)},
+    "applied_on": {"type": "string", "format": "date", "description": "YYYY-MM-DD."},
+    "posted_on": {"type": "string", "format": "date", "description": "When the job was posted, YYYY-MM-DD."},
+    "last_update": {"type": "string", "format": "date",
+                    "description": "Date of the latest news, YYYY-MM-DD. Defaults to today."},
+    "next_step": {"type": "string", "description": "Latest update or what to do next, one or two sentences."},
+    "job_url": {"type": "string", "description": "A real, working link to the posting (https://)."},
+    "resume": {"type": "string", "description": "The tailored resume used: a link or its file name."},
+    "source": {"type": "string", "description": "Where it was found, e.g. 'Indeed', 'LinkedIn', 'Company site'."},
+}
+
+TOOLS += [
+    {
+        "name": "list_applications",
+        "title": "List job applications",
+        "description": "Read Glad's job search tracker, newest activity first, with counts per status. "
+                       "Filter by status and/or part of a company name. Check this before adding a role.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "status": {"type": "string", "enum": list(jobs.STATUSES)},
+                "company": {"type": "string", "description": "Part of a company name, e.g. 'Google'."},
+                "limit": {"type": "integer", "minimum": 1, "maximum": jobs.MAX_LIST, "default": 200},
+            },
+            "additionalProperties": False,
+        },
+        "annotations": {"title": "List job applications", "readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "add_application",
+        "title": "Add a job",
+        "description": "Add a new role to Glad's job search tracker (status defaults to 'To apply'). If the same "
+                       "company and role is already there, nothing is saved and the existing row comes back: "
+                       "update that one instead, or call again with allow_duplicate true only if it really is "
+                       "a second opening.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {**_JOB_PROPS, "allow_duplicate": {"type": "boolean", "default": False}},
+            "required": ["company", "role"],
+            "additionalProperties": False,
+        },
+        "annotations": {"title": "Add a job", "readOnlyHint": False, "destructiveHint": False,
+                        "idempotentHint": False, "openWorldHint": False},
+    },
+    {
+        "name": "update_application",
+        "title": "Update a job",
+        "description": "Change fields of one role in the tracker by its id (from list_applications), e.g. a new "
+                       "status and next_step after a rejection email. Only the fields you send change. "
+                       "last_update becomes today unless you send it; moving to Applied fills applied_on "
+                       "with today if it was empty. Can't delete a role.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"id": {"type": "integer"}, **_JOB_PROPS},
+            "required": ["id"],
+            "additionalProperties": False,
+        },
+        "annotations": {"title": "Update a job", "readOnlyHint": False, "destructiveHint": False,
+                        "idempotentHint": True, "openWorldHint": False},
+    },
+]
+
+
 class RpcError(Exception):
     def __init__(self, code, message):
         super().__init__(message)
@@ -187,6 +261,26 @@ def call_tool(name, args, today: date) -> dict:
         return {"chapters_covered": progress["covered"], "total_chapters": progress["total"],
                 "percent": progress["percent"], "books_started": progress["books_started"],
                 "books_finished": progress["books_finished"], "chapters_by_book": progress["by_book"]}
+    if name == "list_applications":
+        rows = jobs.list_applications(args.get("status"), args.get("company"), args.get("limit") or 200)
+        return {"counts": jobs.status_counts(), "returned": len(rows),
+                "applications": [jobs.serialize(r) for r in rows]}
+    if name == "add_application":
+        data = {k: v for k, v in args.items() if k != "allow_duplicate"}
+        result = jobs.add_application(data, today, bool(args.get("allow_duplicate")))
+        if result.get("duplicate"):
+            return {"saved": False, "duplicate": True, "existing": jobs.serialize(result["existing"]),
+                    "message": "This company and role is already in the tracker. Nothing was added. "
+                               "Use update_application with this id instead."}
+        return {"saved": True, "id": result["id"]}
+    if name == "update_application":
+        job_id = args.get("id")
+        if not isinstance(job_id, int) or isinstance(job_id, bool):
+            raise jobs.JobError("id must be a number from list_applications")
+        row = jobs.update_application(job_id, {k: v for k, v in args.items() if k != "id"}, today)
+        if row is None:
+            raise jobs.JobError(f"No application with id {job_id}")
+        return {"saved": True, "application": jobs.serialize(row)}
     raise RpcError(-32602, f"Unknown tool: {name}")
 
 
@@ -215,7 +309,7 @@ def _dispatch(method, params, today_fn):
         name = params.get("name")
         try:
             return _tool_result(call_tool(name, params.get("arguments") or {}, today_fn()))
-        except devotion.DevotionError as err:
+        except (devotion.DevotionError, jobs.JobError) as err:
             return _tool_result(str(err), is_error=True)
     raise RpcError(-32601, f"Method not found: {method}")
 
