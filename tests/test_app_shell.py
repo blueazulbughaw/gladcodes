@@ -42,6 +42,7 @@ class InstallableAppTests(unittest.TestCase):
         body = self.anon.get("/gc-admin/login").get_data(as_text=True)
         self.assertNotIn("manifest", body)
         self.assertNotIn("serviceWorker", body)
+        self.assertNotIn("installBanner", body)
 
     def test_push_endpoints_still_require_login(self):
         resp = self.anon.post("/gc-admin/push/subscribe", data={"endpoint": "https://x"})

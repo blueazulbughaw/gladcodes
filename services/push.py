@@ -69,6 +69,11 @@ def save_subscription(endpoint: str, p256dh: str, auth: str, user_agent: str) ->
     )
 
 
+def subscription_count() -> int:
+    row = query_one("SELECT COUNT(*) AS n FROM push_subscriptions")
+    return row["n"] if row else 0
+
+
 def delete_subscription(endpoint: str) -> None:
     execute("DELETE FROM push_subscriptions WHERE endpoint = %s", (endpoint,))
 

@@ -886,3 +886,7 @@ CREATE TABLE IF NOT EXISTS daily_trivia (
 -- shared with reminder_last_sent, which only remembers one marker: two
 -- reminders due in the same hour would keep resending each other.
 ALTER TABLE checkin_app_state ADD COLUMN IF NOT EXISTS trivia_last_sent VARCHAR(32);
+
+-- "Sign out of all devices" (Sign-in & devices): sessions issued before this
+-- UTC time are refused; the device that pressed it gets a fresh one.
+ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS sessions_valid_after DATETIME NULL;

@@ -36,6 +36,20 @@ class TotpTests(unittest.TestCase):
 class SessionStateTests(unittest.TestCase):
     ENABLED = datetime(2026, 11, 16, 12, 0)
 
+    def setUp(self):
+        cutoff = patch.object(gate.mfa_service, "sessions_valid_after", return_value=None)
+        self.cutoff = cutoff.start()
+        self.addCleanup(cutoff.stop)
+
+    def test_sign_out_of_all_devices_ends_older_sessions(self):
+        self.cutoff.return_value = self.ENABLED
+        with patch.object(gate.mfa_service, "enabled_at", return_value=None):
+            self.assertEqual(gate.session_state(self.payload(self.ENABLED - timedelta(seconds=1)), None), "deny")
+            self.assertEqual(gate.session_state(self.payload(self.ENABLED), None), "ok")  # the fresh one, same second
+        with patch.object(gate.mfa_service, "enabled_at", return_value=self.ENABLED - timedelta(days=9)),              patch.object(gate.mfa_service, "device_trusted", return_value=True):
+            # a trusted device still needs a new sign-in
+            self.assertEqual(gate.session_state(self.payload(self.ENABLED - timedelta(days=1)), "good"), "deny")
+
     def payload(self, issued):
         return {"sub": "glad", "iat": int(issued.replace(tzinfo=timezone.utc).timestamp())}
 
@@ -214,6 +228,59 @@ class ServiceTests(unittest.TestCase):
                          "Samsung Internet on Android")
         self.assertEqual(gate.device_label(""), "Browser")
 
+
+
+class SecurityPageButtonsTests(unittest.TestCase):
+    """Sign-in & devices: Send test notification + Sign out of all devices."""
+
+    def setUp(self):
+        self.app = create_app()
+        self.app.config["TESTING"] = True
+        self.client = self.app.test_client()
+        self.client.set_cookie(CSRF_COOKIE_NAME, "t")
+        for target, value in (("session_state", "ok"), ("mfa_service.enabled_at", None),
+                              ("mfa_service.pending_secret", "JBSWY3DPEHPK3PXP"),
+                              ("push.enabled", True), ("push.subscription_count", 1)):
+            p = patch(f"blueprints.admin.mfa.{target}", return_value=value)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def sign_in(self, remember):
+        with self.app.app_context():
+            self.client.set_cookie(COOKIE_NAME, issue_token("glad", remember))
+
+    def test_page_shows_both_buttons(self):
+        self.sign_in(False)
+        body = self.client.get("/gc-admin/security").get_data(as_text=True)
+        self.assertIn('value="test_push"', body)
+        self.assertIn('value="sign_out_all"', body)
+        self.assertIn("Reminders are on for 1 device.", body)
+
+    @patch("blueprints.admin.mfa.push.send_to_all", return_value=2)
+    def test_send_test_notification(self, send):
+        self.sign_in(False)
+        body = self.client.post("/gc-admin/security", data={"csrf_token": "t", "action": "test_push"}).get_data(as_text=True)
+        self.assertIn("Test sent to 2 devices.", body)
+        self.assertEqual(send.call_args.kwargs["tag"], "test")
+        send.return_value = 0
+        body = self.client.post("/gc-admin/security", data={"csrf_token": "t", "action": "test_push"}).get_data(as_text=True)
+        self.assertIn("No device has reminders on.", body)
+
+    @patch("blueprints.admin.mfa.mfa_service.end_all_sessions")
+    def test_sign_out_all_keeps_this_device_signed_in(self, end_all):
+        self.sign_in(True)
+        resp = self.client.post("/gc-admin/security", data={"csrf_token": "t", "action": "sign_out_all"})
+        end_all.assert_called_once_with("glad")
+        self.assertIn("signed out everywhere except here", resp.get_data(as_text=True))
+        cookie = [h for h in resp.headers.getlist("Set-Cookie") if h.startswith(COOKIE_NAME + "=")][0]
+        self.assertIn("HttpOnly", cookie)
+        self.assertIn(f"Max-Age={30 * 24 * 3600}", cookie)  # still a remembered session
+
+    @patch("blueprints.admin.mfa.mfa_service.end_all_sessions")
+    def test_sign_out_all_needs_csrf(self, end_all):
+        self.sign_in(False)
+        self.assertEqual(self.client.post("/gc-admin/security", data={"action": "sign_out_all"}).status_code, 400)
+        end_all.assert_not_called()
 
 if __name__ == "__main__":
     unittest.main()

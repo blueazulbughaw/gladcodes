@@ -10,6 +10,24 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Today">
 <script>
+  // Chrome fires beforeinstallprompt once per page load, often before the
+  // body exists, so catch it here in <head>. The banner below (and My
+  // dashboard's Install button) use window.gcInstall.prompt().
+  window.gcInstall = { event: null, prompt: function () {
+    var e = window.gcInstall.event;
+    if (!e) return Promise.resolve(null);
+    window.gcInstall.event = null;  // each prompt() works only once
+    e.prompt();
+    return e.userChoice.then(function (choice) {
+      document.dispatchEvent(new Event("gc-install-done"));
+      return choice;
+    });
+  } };
+  window.addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault();  // our banner instead of Chrome's mini-bar
+    window.gcInstall.event = e;
+    document.dispatchEvent(new Event("gc-installable"));
+  });
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () {
       navigator.serviceWorker.register("{{ url_for('admin.service_worker') }}").catch(function () {});
@@ -132,4 +150,42 @@
   </script>
 </aside>
 <div class="admin-nav-overlay"></div>
+
+{# "Install Today" pop-up, like Secret Santa's: shows when Chrome says the
+   app can be installed; iPhone gets the Share hint. "Not now" hides it for
+   two weeks on this device. Never on the login page (it doesn't use _shell). #}
+<div class="install-banner" id="installBanner" role="dialog" aria-labelledby="installBannerText" hidden>
+  <img src="{{ url_for('static', filename='icons/app-192.png') }}" alt="" width="44" height="44">
+  <p id="installBannerText">Install <strong>Today</strong> on your phone: one tap to your check-in, plus reminders.</p>
+  <div class="install-banner-actions">
+    <button type="button" class="btn btn-primary" id="installBannerBtn">Install</button>
+    <button type="button" class="btn-secondary-admin" id="installBannerLater">Not now</button>
+  </div>
+</div>
+<script>
+  (function () {
+    var KEY = "gc-install-later", banner = document.getElementById("installBanner");
+    var standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+    var snoozed = false;
+    try { snoozed = Date.now() < Number(localStorage.getItem(KEY) || 0); } catch (_) {}
+    if (standalone || snoozed) return;
+    function show() { banner.hidden = false; }
+    function hide() { banner.hidden = true; }
+    document.getElementById("installBannerLater").addEventListener("click", function () {
+      try { localStorage.setItem(KEY, String(Date.now() + 14 * 24 * 3600 * 1000)); } catch (_) {}
+      hide();
+    });
+    var bannerBtn = document.getElementById("installBannerBtn");
+    bannerBtn.addEventListener("click", function () { window.gcInstall.prompt().then(hide); });
+    if (window.gcInstall.event) show();
+    document.addEventListener("gc-installable", show);
+    document.addEventListener("gc-install-done", hide);
+    window.addEventListener("appinstalled", hide);
+    if (/iphone|ipad|ipod/i.test(navigator.userAgent)) {  // Safari has no install prompt to call
+      document.getElementById("installBannerText").innerHTML = "Install <strong>Today</strong>: tap Share, then <strong>Add to Home Screen</strong>.";
+      bannerBtn.hidden = true;
+      show();
+    }
+  })();
+</script>
 {% endblock %}

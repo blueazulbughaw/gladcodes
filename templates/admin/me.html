@@ -263,18 +263,12 @@
       return { endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth, tz: TZ };
     }
 
-    // Install: Chrome/Edge (desktop + Android) fire beforeinstallprompt.
-    var deferred = null;
-    window.addEventListener("beforeinstallprompt", function (e) {
-      e.preventDefault();
-      deferred = e;
-      installBtn.hidden = false;
-    });
-    installBtn.addEventListener("click", function () {
-      if (!deferred) return;
-      deferred.prompt();
-      deferred.userChoice.finally(function () { deferred = null; installBtn.hidden = true; });
-    });
+    // Install: Chrome/Edge (desktop + Android) fire beforeinstallprompt,
+    // caught once in _shell.html and shared with the install banner.
+    if (window.gcInstall.event) installBtn.hidden = false;
+    document.addEventListener("gc-installable", function () { installBtn.hidden = false; });
+    document.addEventListener("gc-install-done", function () { installBtn.hidden = true; });
+    installBtn.addEventListener("click", function () { window.gcInstall.prompt(); });
     window.addEventListener("appinstalled", function () {
       installBtn.hidden = true;
       say("Installed. Open Today from your taskbar, Start menu, or home screen.");

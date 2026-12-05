@@ -30,6 +30,18 @@ def _user(username):
         "FROM admin_users WHERE username = %s", (username,))
 
 
+def sessions_valid_after(username):
+    """UTC time before which this user's sessions no longer count (None = all count)."""
+    row = query_one("SELECT sessions_valid_after FROM admin_users WHERE username = %s", (username,))
+    return row["sessions_valid_after"] if row else None
+
+
+def end_all_sessions(username):
+    """Every session issued before now stops working (whole seconds, like a JWT's iat)."""
+    execute("UPDATE admin_users SET sessions_valid_after = %s WHERE username = %s",
+            (utc_now().replace(microsecond=0), username))
+
+
 def enabled_at(username):
     """When MFA was switched on for this user, or None if it's off."""
     user = _user(username)

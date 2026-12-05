@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from flask import current_app, g, redirect, render_template, request, url_for
 
 from services import mfa as mfa_service
-from services import totp
+from services import push, totp
 
 from . import admin_bp
 from .auth import (
@@ -31,13 +31,17 @@ DEVICE_COOKIE = mfa_service.DEVICE_COOKIE
 def session_state(payload, device_token) -> str:
     """"ok", "trust" (signed in before MFA was switched on: register this
     device now, so devices already signed in are never asked) or "deny"
-    (a removed device, or a newer session that skipped the code step)."""
+    (a removed device, a newer session that skipped the code step, or one
+    from before "Sign out of all devices")."""
+    issued = datetime.fromtimestamp(payload["iat"], timezone.utc).replace(tzinfo=None)
+    cutoff = mfa_service.sessions_valid_after(payload["sub"])
+    if cutoff is not None and issued < cutoff:
+        return "deny"
     enabled = mfa_service.enabled_at(payload["sub"])
     if enabled is None:
         return "ok"
     if device_token:
         return "ok" if mfa_service.device_trusted(payload["sub"], device_token) else "deny"
-    issued = datetime.fromtimestamp(payload["iat"], timezone.utc).replace(tzinfo=None)
     return "trust" if issued < enabled else "deny"
 
 
@@ -124,9 +128,27 @@ def security():
     message = error = None
     recovery_codes = None
     new_device_token = None
+    new_session = None
 
     if request.method == "POST":
         action = request.form.get("action")
+        if action == "sign_out_all":
+            # Ends every session, then gives this browser a fresh one of the
+            # same kind (remembered or 30-minute) so you stay signed in here.
+            mfa_service.end_all_sessions(username)
+            remember = g.token_exp - g.token_iat > 24 * 3600
+            new_session = (issue_token(username, remember), int(token_lifetime(remember).total_seconds()))
+            message = "Done. You're signed out everywhere except here."
+        elif action == "test_push":
+            if not push.enabled():
+                error = "Notifications aren't set up on the server yet."
+            else:
+                sent = push.send_to_all("It works ✨", "Notifications are working on this device.",
+                                        url_for("admin.personal_dashboard"), tag="test")
+                if sent:
+                    message = f"Test sent to {sent} device{'s' if sent != 1 else ''}. It should pop up in a few seconds."
+                else:
+                    error = "No device has reminders on. Open My dashboard → App & reminders and tap Turn on reminders first."
         code = request.form.get("code", "")
         if action == "enable":
             recovery_codes = mfa_service.confirm_setup(username, code)
@@ -154,7 +176,8 @@ def security():
                 message = "Authenticator is off."
 
     enabled = mfa_service.enabled_at(username) is not None
-    context = {"enabled": enabled, "message": message, "error": error, "recovery_codes": recovery_codes}
+    context = {"enabled": enabled, "message": message, "error": error, "recovery_codes": recovery_codes,
+               "push_devices": push.subscription_count() if push.enabled() else 0}
     if enabled:
         context.update(devices=mfa_service.list_devices(username), this_device=this_device,
                        codes_left=mfa_service.recovery_codes_left(username))
@@ -165,4 +188,6 @@ def security():
     response.headers["Cache-Control"] = "no-store"  # shows a secret / backup codes
     if new_device_token:
         set_device_cookie(response, new_device_token)
+    if new_session:
+        response.set_cookie(COOKIE_NAME, new_session[0], **_cookie_args(new_session[1]))
     return response

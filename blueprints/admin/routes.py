@@ -47,6 +47,7 @@ def require_auth():
         return redirect(url_for("admin.login"))
     g.admin_user = payload["sub"]
     g.token_exp = payload["exp"]
+    g.token_iat = payload["iat"]
 
 
 @admin_bp.before_request

@@ -1085,3 +1085,20 @@ a.overview-card { text-decoration: none; color: inherit; }
 .trivia-card .devo-prose { padding: 0; }
 .trivia-empty { margin: 0; }
 @media (max-width: 860px) { .trivia-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* "Install Today" pop-up (_shell.html): a card pinned to the bottom of the
+   screen, above everything, like Secret Santa's install banner. */
+.install-banner {
+  position: fixed; left: 50%; bottom: max(1rem, env(safe-area-inset-bottom)); z-index: 300;
+  transform: translateX(-50%); width: min(30rem, calc(100% - 2rem));
+  display: grid; grid-template-columns: auto 1fr; gap: .75rem 1rem; align-items: center;
+  padding: 1rem 1.1rem; background: var(--card); color: var(--navy);
+  border: 1px solid var(--aqua); border-radius: 16px; box-shadow: 0 12px 32px rgba(26, 46, 68, .18);
+  animation: install-in .3s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.install-banner[hidden] { display: none; }
+.install-banner img { border-radius: 10px; }
+.install-banner p { margin: 0; font-size: .95rem; line-height: 1.4; }
+.install-banner-actions { grid-column: 1 / -1; display: flex; gap: .5rem; justify-content: flex-end; }
+@keyframes install-in { from { opacity: 0; transform: translate(-50%, 12px); } }
+@media (prefers-reduced-motion: reduce) { .install-banner { animation: none; } }

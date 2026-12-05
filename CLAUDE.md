@@ -281,6 +281,11 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   auth-exempt admin endpoints besides login and the reminder tick (`routes.PUBLIC_ENDPOINTS`)
   so installs and background SW updates survive JWT expiry. The SW has no
   fetch handler/offline cache on purpose — admin pages must always be live.
+  An **install pop-up** like Secret Santa's (by request): `_shell.html` catches
+  `beforeinstallprompt` in `<head>` (it fires once per load, often before the
+  body) into `window.gcInstall`, and a bottom banner offers Install / Not now
+  (snoozed 14 days per device, `gc-install-later`); iPhone gets the Share hint.
+  My dashboard's Install button uses the same `gcInstall.prompt()`.
   App icons (`static/icons/app-192/512.png`, `apple-touch-icon.png`) are
   Glad's own <G/C> artwork (stencil-cut letters, #318182 slash) on a navy
   square, mark at 72% width so it survives the maskable circle crop. The
@@ -309,8 +314,11 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   `tests/mfa_stub.py` in `setUpModule`.
 - Login has a "Remember this device" checkbox: a `REMEMBER_DEVICE_DAYS`
   (30) JWT instead of the default 30 minutes, so the installed Today app
-  and reminder taps don't bounce to login. JWTs are stateless, so the only
-  way to revoke remembered devices is rotating `JWT_SECRET`. The checkbox
+  and reminder taps don't bounce to login. "Sign out of all devices"
+  (Sign-in & devices) revokes them: it sets `admin_users.sessions_valid_after`,
+  `mfa.session_state` refuses sessions issued before it (OAuth connector
+  tokens are separate), and the pressing browser gets a fresh cookie. The
+  same page has "Send test notification" (`push.send_to_all`, tag `test`). The checkbox
   is plain text with no branding, consistent with the bare login page.
 - Auto-generated VAPID keys live in `checkin_app_state` (a deliberate,
   narrow exception to "secrets only in .env": they're created by the app,
