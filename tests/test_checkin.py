@@ -110,9 +110,16 @@ class SectionPageTests(unittest.TestCase):
 
     def test_body_page(self):
         body, _ = self.render("/gc-admin/body")
-        for text in ("7h 15m", "23 min", "3 of 8 glasses", "Moved my body", "Period day", "Oatmeal", "Mango"):
+        for text in ("7h 15m", "23 min", "3 of 8 glasses", "Moved my body", "Period day"):
             self.assertIn(text, body)
+        self.assertNotIn("Breakfast", body)
         self.assertEqual(body.count('name="water" value="'), 8)
+
+    def test_food_page(self):
+        body, _ = self.render("/gc-admin/food")
+        for text in ("Breakfast", "Oatmeal", "Rice bowl", "Mango"):
+            self.assertIn(text, body)
+        self.assertNotIn("Moved my body", body)
 
     def test_medicine_page(self):
         body, _ = self.render("/gc-admin/medicine")
@@ -142,8 +149,8 @@ class SectionPageTests(unittest.TestCase):
             "prayer": {"morning_prayer_note": "Thank you for today", "morning_prayer": 1, "bible_passage": "John 15",
                        "devotion_thoughts": "Trust", "night_prayer_note": "Goodnight prayer", "night_prayer": 1},
             "emotions": {"mood": None, "mood_reason": "Good sleep", "energy": 4, "grateful": None},  # 9 is out of range
-            "body": {"water_glasses": 3, "exercised": 0, "period_day": 1, "food_breakfast": "Eggs",
-                     "food_lunch": None, "food_dinner": None, "food_snacks": "Nuts"},
+            "body": {"water_glasses": 3, "exercised": 0, "period_day": 1},
+            "food": {"food_breakfast": "Eggs", "food_lunch": None, "food_dinner": None, "food_snacks": "Nuts"},
             "learnings": {"reading": None, "learnings": "Jinja macros", "win": None, "notes": None},
         }
         for key, values in expected.items():

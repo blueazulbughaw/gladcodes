@@ -126,6 +126,7 @@
         <div class="overview-card"><span class="overview-value overview-value--small">🩸 {% if cycle.next_start %}{{ cycle.next_start.strftime('%b') }} {{ cycle.next_start.day }}{% else %}—{% endif %}</span><span class="overview-label">Next period</span></div>
       </div>
       {{ habit_grid(grid.health, 'admin.checkin_body') }}
+      {{ habit_grid(grid.food, 'admin.checkin_food') }}
       <div class="checkin-charts">
         <div class="chart-card"><h3>😴 Sleep (hours)</h3><canvas id="sleepChart" height="200"></canvas></div>
         <div class="chart-card"><h3>📱 {{ tracked_app }} (minutes)</h3><canvas id="appChart" height="200"></canvas></div>
@@ -139,7 +140,7 @@
           <a class="cycle-chip" href="{{ url_for('admin.checkin_body', date=start.isoformat()) }}">{{ start.strftime('%b') }} {{ start.day }}{% if end != start %}–{{ end.day if end.month == start.month else end.strftime('%b ') ~ end.day }}{% endif %} · {{ (end - start).days + 1 }}d</a>
           {% endfor %}
         </div>
-        {% else %}<p class="admin-meta">🩸 Tick Period day on Body &amp; food.</p>{% endif %}
+        {% else %}<p class="admin-meta">🩸 Tick Period day on Body.</p>{% endif %}
       </div>
     </div>
   </details>

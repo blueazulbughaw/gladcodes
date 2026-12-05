@@ -47,7 +47,8 @@
     <span class="admin-nav-group">Mental wellbeing</span>
     <a href="{{ url_for('admin.checkin_emotions') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_emotions' }}"><i data-lucide="heart"></i><span>My emotions</span></a>
     <span class="admin-nav-group">Health &amp; fitness</span>
-    <a href="{{ url_for('admin.checkin_body') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_body' }}"><i data-lucide="heart-pulse"></i><span>Body &amp; food</span></a>
+    <a href="{{ url_for('admin.checkin_body') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_body' }}"><i data-lucide="heart-pulse"></i><span>Body</span></a>
+    <a href="{{ url_for('admin.checkin_food') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_food' }}"><i data-lucide="utensils"></i><span>Food</span></a>
     <a href="{{ url_for('admin.checkin_medicine') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_medicine' or res == 'medications' }}"><i data-lucide="pill"></i><span>Medicines</span></a>
     <span class="admin-nav-group">Growth</span>
     <a href="{{ url_for('admin.checkin_learnings') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_learnings' }}"><i data-lucide="graduation-cap"></i><span>Learnings</span></a>

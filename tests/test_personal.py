@@ -202,6 +202,8 @@ class PersonalDashboardTests(unittest.TestCase):
         self.assertIn(">1/2<", strip)   # doses
         self.assertIn(">6/8<", strip)   # water
         self.assertIn(">2/4<", strip)   # meals
+        self.assertIn('href="/gc-admin/food" title="Meals"', strip)
+        self.assertIn('href="/gc-admin/body" title="Water"', strip)
         self.assertIn('href="/gc-admin/learnings"', strip)
         self.assertIn('today-item--done" href="/gc-admin/trivia" title="Trivia"', strip)
 
@@ -213,6 +215,7 @@ class PersonalDashboardTests(unittest.TestCase):
         self.assertIn('href="/gc-admin/prayer?date=2026-10-11"', self.section(body, "prayer"))
         self.assertIn('href="/gc-admin/emotions?date=2026-10-11"', self.section(body, "mind"))
         self.assertIn('href="/gc-admin/body?date=2026-10-11"', self.section(body, "health"))
+        self.assertIn('href="/gc-admin/food?date=2026-10-11"', self.section(body, "health"))
         self.assertIn('href="/gc-admin/learnings?date=2026-10-11"', self.section(body, "growth"))
         mind, health = self.section(body, "mind"), self.section(body, "health")
         self.assertIn('habit-cell--emoji is-today">🙂', mind)   # mood 4

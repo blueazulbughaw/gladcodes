@@ -105,7 +105,7 @@ def medicine_cell(med, day, taken):
 
 def build_grid(days, by_day, meds, taken, today):
     """Emoji/check rows per dashboard section ("prayer", "mind", "health",
-    "growth"), one cell per day. No sentences: the words live on the input
+    "food", "growth"), one cell per day. No sentences: the words live on the input
     pages (tap a day)."""
     mood_emoji = {value: emoji for value, emoji, _ in MOODS}
 
@@ -127,6 +127,8 @@ def build_grid(days, by_day, meds, taken, today):
         row("💧", "Water", lambda d, e: {"text": str(e["water_glasses"]), "state": "water-%d" % min(8, e["water_glasses"])} if e and e["water_glasses"] else {"text": "", "state": "empty"}),
         row("🏃", "Moved", field("exercised")),
         row("🩸", "Period", lambda d, e: {"text": "🩸", "state": "emoji"} if e and e["period_day"] else {"text": "", "state": "empty"}),
+    ]
+    food = [
         row("🍳", "Breakfast", field("food_breakfast")),
         row("🥗", "Lunch", field("food_lunch")),
         row("🍲", "Dinner", field("food_dinner")),
@@ -145,6 +147,7 @@ def build_grid(days, by_day, meds, taken, today):
             row("🌻", "Thankful", field("grateful")),
         ],
         "health": health,
+        "food": food,
         "growth": [
             row("📚", "Learnings", lambda d, e: _check(e and (e["reading"] or e["learnings"] or e["win"]))),
         ],
@@ -176,7 +179,7 @@ def today_strip(entry, meds, taken, today, has_trivia):
         item("😊", "Mood", "admin.checkin_emotions", mood or "", "emoji" if mood else "empty"),
         item("💊", "Medicines", "admin.checkin_medicine", *(count(got, need) if need else ("—", "off"))),
         item("💧", "Water", "admin.checkin_body", *count(water, 8)),
-        item("🍽️", "Meals", "admin.checkin_body", *count(meals, 4)),
+        item("🍽️", "Meals", "admin.checkin_food", *count(meals, 4)),
         item("📚", "Learnings", "admin.checkin_learnings", *done(e and (e["reading"] or e["learnings"] or e["win"]))),
         item("🧠", "Trivia", "admin.trivia_page", *done(has_trivia)),
         item("🌙", "Evening prayer", "admin.checkin_prayer", *done(e and (e["night_prayer_note"] or e["night_prayer"]))),

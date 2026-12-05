@@ -218,8 +218,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   telling the bot it was caught.
 - The private daily check-in (`blueprints/admin/checkin.py`,
   `daily_checkins` table) is one input page per section (`checkin.SECTIONS`):
-  Prayers & devotion `/gc-admin/prayer`, My emotions `/emotions`, Body &
-  food `/body`, Medicines `/medicine`, Learnings `/learnings`. Login (and
+  Prayers & devotion `/gc-admin/prayer`, My emotions `/emotions`, Body `/body`, Food `/food`, Medicines `/medicine`, Learnings `/learnings`. Login (and
   the installed app, and reminder taps) land on My dashboard, whose Today
   strip shows what's left and links to each page — the point is to make
   the site the first thing opened each morning instead of social media.
@@ -283,7 +282,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   to every public template as `settings`. Env `VAPID_*` vars override.
 - **Personal area is separate from the website CMS.** Sidebar groups (by
   request, like Financial): Personal (My dashboard `/gc-admin/me`), Prayer &
-  devotion, Mental wellbeing (My emotions), Health & fitness (Body & food,
+  devotion, Mental wellbeing (My emotions), Health & fitness (Body, Food,
   Medicines), Growth (Learnings, App ideas), Connectors (Claude connector
   `/connectors/claude`, Phone tracking `/connectors/phone`), then Financial
   and Website (Site dashboard `/gc-admin/` + all site editors).
@@ -375,10 +374,10 @@ yet to gate access to (`blueprints/api/` is still just stubs).
 - Input page contents (`checkin_section.html`): **Prayers & devotion** =
   Morning (`morning_prayer_note`), Devotion (Bible passage, Duet's saved
   devotion read-only, `devotion_thoughts`), Evening (`night_prayer_note`);
-  **My emotions** = mood + why, energy, gratitude; **Body & food** = Body
+  **My emotions** = mood + why, energy, gratitude; **Body** =
   (sleep/Instagram tracked, **water** = 8 tappable glasses saved as
   `water_glasses` 0-8: tapping glass N fills 1..N, tapping the last filled
-  one empties it, plus moved/period) | Food (`food_breakfast/lunch/dinner/
+  one empties it, plus moved/period); **Food** = meals (`food_breakfast/lunch/dinner/
   snacks`); **Medicines** = the day's dose checkboxes + link to the list;
   **Learnings** = what did you read `reading`, learnings, wins `win`, notes.
   Prayers have **no checkboxes**: writing the prayer is what counts, and save sets the

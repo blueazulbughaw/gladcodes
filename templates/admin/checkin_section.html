@@ -1,7 +1,7 @@
 {% extends "admin/_shell.html" %}
 
 {# One daily-input page (checkin.SECTIONS): Prayers & devotion, My emotions,
-   Body & food, Medicines or Learnings. Same day navigation and autosave on
+   Body, Food, Medicines or Learnings. Same day navigation and autosave on
    every page; each page posts (and the server saves) only its own boxes. #}
 
 {% block title %}{{ section.title }}{% endblock %}
@@ -175,8 +175,9 @@
       </div>
     </section>
 
+    {% elif section_key == 'food' %}
     <section class="card checkin-card">
-      <h2><i data-lucide="utensils"></i> Food</h2>
+      <h2><i data-lucide="utensils"></i> Meals</h2>
       <div class="checkin-food">
         {{ textbox('food_breakfast', 'Breakfast', placeholder='e.g. Oatmeal, banana, coffee') }}
         {{ textbox('food_lunch', 'Lunch') }}

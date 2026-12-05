@@ -1,6 +1,6 @@
 """Private daily check-in, one page per section (SECTIONS): Prayers &
-devotion (/gc-admin/prayer), My emotions (/emotions), Body & food (/body),
-Medicines (/medicine) and Learnings (/learnings). All autosave (no Save
+devotion (/gc-admin/prayer), My emotions (/emotions), Body (/body),
+Food (/food), Medicines (/medicine) and Learnings (/learnings). All autosave (no Save
 button) and save only their own columns. Sleep and Instagram time are shown
 but never typed; the phone sends them (personal.py /track/*). The overview
 and "Today" strip live on My dashboard (personal.py), where login lands.
@@ -150,9 +150,10 @@ SECTIONS = {
                           "night_prayer_note", "night_prayer")},
     "emotions": {"title": "My emotions", "icon": "heart", "endpoint": "admin.checkin_emotions",
                  "fields": ("mood", "mood_reason", "energy", "grateful")},
-    "body": {"title": "Body & food", "icon": "heart-pulse", "endpoint": "admin.checkin_body",
-             "fields": ("water_glasses", "exercised", "period_day",
-                        "food_breakfast", "food_lunch", "food_dinner", "food_snacks")},
+    "body": {"title": "Body", "icon": "heart-pulse", "endpoint": "admin.checkin_body",
+             "fields": ("water_glasses", "exercised", "period_day")},
+    "food": {"title": "Food", "icon": "utensils", "endpoint": "admin.checkin_food",
+             "fields": ("food_breakfast", "food_lunch", "food_dinner", "food_snacks")},
     "medicine": {"title": "Medicines", "icon": "pill", "endpoint": "admin.checkin_medicine",
                  "fields": ()},  # doses save one checkbox at a time (/today/dose)
     "learnings": {"title": "Learnings", "icon": "graduation-cap", "endpoint": "admin.checkin_learnings",
@@ -309,6 +310,11 @@ def checkin_emotions():
 @admin_bp.route("/body", methods=["GET", "POST"])
 def checkin_body():
     return section_page("body")
+
+
+@admin_bp.route("/food", methods=["GET", "POST"])
+def checkin_food():
+    return section_page("food")
 
 
 @admin_bp.route("/medicine", methods=["GET", "POST"])
