@@ -78,6 +78,18 @@ class InteriorPagesTests(PageClient):
         body = self.get("/dashboard")
         self.assertIn('class="stat-value reveal" data-count-to="12"', body)
 
+    def test_dashboard_hides_charts_that_still_hold_the_setup_samples(self):
+        from services.metrics import has_real_data
+        sample = {"labels": ["W1", "W2"], "data": [8.0, 11.0]}
+        self.assertFalse(has_real_data("coding_hours_weekly", sample))
+        self.assertTrue(has_real_data("coding_hours_weekly", {"labels": ["W1", "W2"], "data": [8.0, 12.0]}))
+        self.assertFalse(has_real_data("learning_metrics", {"labels": ["System design"], "data": [30.0]}))  # a sample row deleted
+        self.assertFalse(has_real_data("coding_hours_weekly", {"labels": [], "data": []}))
+        body = self.get("/dashboard")                       # get_chart_series is mocked empty here
+        self.assertIn("refreshes every 15 minutes", body)
+        self.assertNotIn('id="codingHoursChart"', body)
+        self.assertNotIn("Beta users", body)
+
 
 class StoryPagesTests(PageClient):
     """About + Resume follow the same design language."""

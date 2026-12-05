@@ -11,7 +11,7 @@
 <section class="page-hero">
   <div class="container">
     <h1>Dashboard</h1>
-    <p>Every number here is real: pulled from the same database that powers the rest of the site, plus live GitHub activity that refreshes hourly.</p>
+    <p>Every number here is real: pulled from the same database that powers the rest of the site, plus live GitHub activity that refreshes every 15 minutes.</p>
   </div>
 </section>
 
@@ -26,19 +26,28 @@
       {% endfor %}
     </div>
 
+    {# A chart still holding only the setup sample numbers is hidden
+       (routes.dashboard `show`, metrics.has_real_data). #}
+    {% if show.coding_hours or show.features or show.learning or github_activity or show.beta %}
     <div class="charts-grid dashboard-bento">
+      {% if show.coding_hours %}
       <div class="card chart-card reveal">
         <h3>Coding hours per week</h3>
         <canvas id="codingHoursChart" height="220"></canvas>
       </div>
+      {% endif %}
+      {% if show.features %}
       <div class="card chart-card reveal">
         <h3>Features shipped per month</h3>
         <canvas id="featuresChart" height="220"></canvas>
       </div>
+      {% endif %}
+      {% if show.learning %}
       <div class="card chart-card reveal">
         <h3>Learning hours by skill</h3>
         <canvas id="learningChart" height="220"></canvas>
       </div>
+      {% endif %}
       {% if github_activity %}
       <div class="card chart-card reveal">
         <h3>GitHub pushes per week</h3>
@@ -48,6 +57,7 @@
         </p>
       </div>
       {% endif %}
+      {% if show.beta %}
       <div class="card chart-card beta-card reveal">
         <h3>Beta users</h3>
         <div class="beta-progress-numbers">{{ beta_current|int }} <span>/ {{ beta_target|int }} target</span></div>
@@ -56,7 +66,9 @@
         </div>
         <p class="stat-label">{{ beta_pct }}% of the way to the beta target</p>
       </div>
+      {% endif %}
     </div>
+    {% endif %}
   </div>
 </section>
 {% endblock %}

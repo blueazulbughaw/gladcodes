@@ -10,7 +10,7 @@ from services.content import render_markdown
 from services.github import configured_username, get_profile_summary, get_weekly_activity
 from services.github import normalize_username as _normalize_github_username
 from services.mail import send_contact_email
-from services.metrics import get_chart_series
+from services.metrics import get_chart_series, has_real_data
 from services.stats import get_live_stats
 
 from . import public_bp
@@ -124,6 +124,14 @@ def dashboard():
 
     beta_rows = query("SELECT period_label, value FROM chart_metrics WHERE metric_key = 'beta_users'")
     beta = {row["period_label"]: float(row["value"]) for row in beta_rows}
+    beta_series = {"labels": list(beta), "data": list(beta.values())}
+    # Charts still holding only the seeded sample numbers stay hidden.
+    show = {
+        "coding_hours": has_real_data("coding_hours_weekly", coding_hours),
+        "features": has_real_data("features_shipped_monthly", features_shipped),
+        "learning": has_real_data("learning_metrics", learning_metrics),
+        "beta": has_real_data("beta_users", beta_series),
+    }
     beta_current = beta.get("current", 0)
     beta_target = beta.get("target", 0)
     beta_pct = round(beta_current / beta_target * 100) if beta_target else 0
@@ -144,6 +152,7 @@ def dashboard():
         beta_current=beta_current,
         beta_target=beta_target,
         beta_pct=beta_pct,
+        show=show,
     )
 
 
