@@ -142,6 +142,12 @@ yesterday when today has nothing yet, `compute_streak`, cached as
 `stats:<username>`). When GitHub returns None the stored values are shown;
 other labels are shown as stored. Page tests patch `routes.get_live_stats`.
 
+**Sample chart data is never shown as real.** `metrics.SAMPLE_SERIES` mirrors
+the chart_metrics seed numbers; `has_real_data()` is False while a series
+holds only those. /dashboard hides such charts; the home bento's big tile
+shows GitHub pushes per week instead of sample coding hours (no tile if
+GitHub is down too). Entering real numbers in admin brings them back.
+
 ## Phase 2
 
 Tutorials, Videos, Instagram/Reels, and the PDF library are fully built
@@ -247,7 +253,10 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   the installed app, and reminder taps) land on My dashboard, whose Today
   strip shows what's left and links to each page — the point is to make
   the site the first thing opened each morning instead of social media.
-  `/gc-admin/today` only redirects to My dashboard now. Mood, meds,
+  `/gc-admin/today` only redirects to My dashboard now. Opening `/gc-admin/` from
+  outside the admin (typed, bookmarked, remembered sign-in) also lands on My
+  dashboard; only arriving from an admin page (same-origin referrer, e.g. the
+  sidebar's Site dashboard link) shows the site dashboard. Mood, meds,
   gratitude, etc. are personal: nothing in `blueprints/public` ever reads
   this table. "Today" is the calendar day in the timezone the browser
   last reported (`checkin_app_state.local_timezone`, sent with check-in

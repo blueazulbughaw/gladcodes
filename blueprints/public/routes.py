@@ -91,6 +91,16 @@ def home():
     community = query("SELECT * FROM community_links ORDER BY sort_order")
     coding_hours = get_chart_series("coding_hours_weekly")
 
+    # The big bento chart: coding hours once it has real numbers; until then
+    # (only the setup samples) GitHub pushes per week, or no tile at all.
+    teaser = dict(coding_hours, title="Coding hours per week", label="Coding hours", kind="line")
+    if not has_real_data("coding_hours_weekly", coding_hours):
+        pushes = get_weekly_activity(configured_username())
+        teaser = None
+        if pushes:
+            teaser = {"labels": pushes["labels"], "data": pushes["data"],
+                      "title": "GitHub pushes per week", "label": "Pushes", "kind": "bar"}
+
     timeline_by_month = OrderedDict()
     for milestone in milestones:
         timeline_by_month.setdefault(milestone["month_label"], []).append(milestone)
@@ -110,7 +120,7 @@ def home():
         timeline_by_month=list(timeline_by_month.items()),
         learning=learning,
         community=community,
-        coding_hours=coding_hours,
+        teaser=teaser,
         github=github,
     )
 

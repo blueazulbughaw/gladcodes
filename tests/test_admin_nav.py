@@ -46,3 +46,39 @@ class BackButtonTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AdminHomeTests(unittest.TestCase):
+    """Opening /gc-admin/ from outside the admin lands on My dashboard, like
+    signing in; the sidebar's Site dashboard link still opens the site one."""
+
+    def setUp(self):
+        from unittest.mock import patch
+        from blueprints.admin.auth import COOKIE_NAME, issue_token
+        import mfa_stub
+        mfa_stub.start()
+        self.addCleanup(mfa_stub.stop)
+        self.app = create_app()
+        self.app.config["TESTING"] = True
+        self.client = self.app.test_client()
+        with self.app.app_context():
+            self.client.set_cookie(COOKIE_NAME, issue_token("glad"))
+        for target, value in (("query_one", {"c": 0, "updated_at": None}),
+                              ("get_chart_series", {"labels": [], "data": []}),
+                              ("has_checked_in", False), ("checkin_streak", 0),
+                              ("render_template", "site dashboard")):
+            patcher = patch(f"blueprints.admin.routes.{target}", return_value=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_typed_or_bookmarked_goes_to_my_dashboard(self):
+        resp = self.client.get("/gc-admin/")
+        self.assertEqual(resp.status_code, 302)
+        self.assertTrue(resp.headers["Location"].endswith("/gc-admin/me"))
+        resp = self.client.get("/gc-admin/", headers={"Referer": "https://elsewhere.example/gc-admin/x"})
+        self.assertEqual(resp.status_code, 302)
+
+    def test_sidebar_link_still_opens_the_site_dashboard(self):
+        resp = self.client.get("/gc-admin/", headers={"Referer": "http://localhost/gc-admin/skills"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.get_data(as_text=True), "site dashboard")

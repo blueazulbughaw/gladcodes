@@ -33,10 +33,12 @@ class HomePageTests(unittest.TestCase):
         app.config["TESTING"] = True
         self.client = app.test_client()
 
-    def get_home(self, github=None):
-        with patch("blueprints.public.routes.query", side_effect=fake_query),              patch("blueprints.public.routes.get_live_stats", side_effect=lambda: fake_query("FROM stat_counters")), \
+    def get_home(self, github=None, coding_hours=None, pushes=None):
+        with patch("blueprints.public.routes.query", side_effect=fake_query), \
+             patch("blueprints.public.routes.get_live_stats", side_effect=lambda: fake_query("FROM stat_counters")), \
              patch("blueprints.public.routes.query_one", return_value=NOW), \
-             patch("blueprints.public.routes.get_chart_series", return_value={"labels": ["W1"], "data": [5]}), \
+             patch("blueprints.public.routes.get_chart_series", return_value=coding_hours or {"labels": ["W1"], "data": [5]}), \
+             patch("blueprints.public.routes.get_weekly_activity", return_value=pushes), \
              patch("blueprints.public.routes.configured_username", return_value=None), \
              patch("blueprints.public.routes.get_profile_summary", return_value=github):
             resp = self.client.get("/")
@@ -52,6 +54,17 @@ class HomePageTests(unittest.TestCase):
                      "hire the person behind it", "newsletter-form",
                      "home-motion.js"):
             self.assertIn(text, body)
+
+    def test_big_chart_shows_github_pushes_while_coding_hours_is_sample_data(self):
+        self.assertIn("<h3>Coding hours per week</h3>", self.get_home())  # real numbers (W1 = 5)
+        sample = {"labels": ["W1", "W2"], "data": [8.0, 11.0]}
+        pushes = {"labels": ["Nov 23", "Nov 30"], "data": [7, 17]}
+        body = self.get_home(coding_hours=sample, pushes=pushes)
+        self.assertIn("<h3>GitHub pushes per week</h3>", body)
+        self.assertIn('GladCharts.barChart("teaserChart", ["Nov 23", "Nov 30"], [7, 17]', body)
+        body = self.get_home(coding_hours=sample, pushes=None)       # GitHub down too: no tile
+        self.assertNotIn('id="teaserChart"', body)
+        self.assertIn("Currently learning", body)
 
     def test_github_card_only_when_github_loads(self):
         self.assertNotIn("Fresh on GitHub", self.get_home())

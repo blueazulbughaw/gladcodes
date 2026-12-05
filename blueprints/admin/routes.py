@@ -145,6 +145,12 @@ def logout():
 
 @admin_bp.route("/")
 def index():
+    # Opening /gc-admin/ from outside the admin (typed, bookmarked, or a
+    # remembered sign-in) lands on My dashboard, like signing in does. The
+    # sidebar's "Site dashboard" link and Back buttons come from an admin page
+    # (same-origin referrer), so they still show the site dashboard.
+    if not (request.referrer or "").startswith(request.host_url.rstrip("/") + url_for("admin.index")):
+        return redirect(url_for("admin.personal_dashboard"))
     post_count = query_one("SELECT COUNT(*) AS c FROM journal_posts")["c"]
     subscriber_count = query_one("SELECT COUNT(*) AS c FROM subscribers WHERE is_active = 1")["c"]
     project_count = query_one("SELECT COUNT(*) AS c FROM projects")["c"]

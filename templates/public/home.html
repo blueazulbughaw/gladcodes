@@ -57,13 +57,16 @@
   <div class="container">
     <h2 class="chapter-title" id="numbersTitle">The numbers behind the building</h2>
     <div class="bento{{ ' bento--with-github' if github }}">
+      {# Coding hours, or GitHub pushes while coding hours only has the setup samples (routes.home). #}
+      {% if teaser %}
       <a class="bento-card bento-metrics" href="{{ url_for('public.dashboard') }}">
         <div class="bento-card-head">
-          <h3>Coding hours per week</h3>
+          <h3>{{ teaser.title }}</h3>
           <span class="bento-link">Full dashboard <i data-lucide="arrow-up-right" width="16" height="16"></i></span>
         </div>
-        <div class="bento-chart"><canvas id="teaserCodingHoursChart" aria-label="Coding hours per week chart"></canvas></div>
+        <div class="bento-chart"><canvas id="teaserChart" aria-label="{{ teaser.title }} chart"></canvas></div>
       </a>
+      {% endif %}
 
       <div class="bento-card bento-stats">
         {% for stat in stats %}
@@ -228,8 +231,10 @@
 <script>
   document.addEventListener("DOMContentLoaded", function () {
     if (!window.GladCharts) return;
-    var chart = GladCharts.lineChart("teaserCodingHoursChart", {{ coding_hours.labels|tojson }}, {{ coding_hours.data|tojson }}, "Coding hours");
+    {% if teaser %}
+    var chart = GladCharts.{{ 'barChart' if teaser.kind == 'bar' else 'lineChart' }}("teaserChart", {{ teaser.labels|tojson }}, {{ teaser.data|tojson }}, {{ teaser.label|tojson }});
     if (chart) { chart.options.maintainAspectRatio = false; chart.update(); }
+    {% endif %}
   });
 </script>
 {% endblock %}
