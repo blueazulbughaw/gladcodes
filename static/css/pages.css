@@ -431,6 +431,7 @@
 .trip-hero { padding-bottom: 2rem; }
 .trip-hero::after { display: none; }  /* the sea carries on into the map */
 .trip-hero .page-hero-lede { white-space: normal; max-width: 46rem; }  /* a story, too long for one line */
+.trip-tagline { margin: 0 0 0.5rem; font-family: var(--font-body); font-weight: 600; font-size: clamp(1rem, 1.5vw, 1.25rem); color: var(--navy); }
 /* The story in numbers, on the sea between the title and the map. */
 .story-numbers { background: var(--aqua); padding-bottom: clamp(2rem, 4vw, 3rem); }
 .story-stats {

@@ -10,7 +10,7 @@ ABOUT_STORY = [
     {
         "chapter": "Manila",
         "title": "Math Class",
-        "story": "It started with a math teacher who said, \"You're good at math. Why don't you take up engineering?\" That one sentence stuck. Engineering, yes, but what kind? No idea yet. Just a seed, planted.",
+        "story": "It started in 5th grade, with a math teacher who said, \"You're good at math. Why don't you take up engineering?\" That one sentence stuck. Engineering, yes, but what kind? No idea yet. Just a seed, planted.",
     },
     {
         "chapter": "Manila",
