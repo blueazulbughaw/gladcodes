@@ -69,25 +69,29 @@ def save_subscription(endpoint: str, p256dh: str, auth: str, user_agent: str) ->
     )
 
 
-def subscription_count() -> int:
-    row = query_one("SELECT COUNT(*) AS n FROM push_subscriptions")
-    return row["n"] if row else 0
-
-
 def delete_subscription(endpoint: str) -> None:
     execute("DELETE FROM push_subscriptions WHERE endpoint = %s", (endpoint,))
 
 
-def send_to_all(title: str, body: str, url: str, tag: str = "checkin") -> int:
-    """Push to every subscribed device. Returns how many accepted it."""
+def list_devices():
+    """Subscribed devices, newest first (for the Notifications card)."""
+    return query("SELECT id, user_agent, created_at FROM push_subscriptions ORDER BY created_at DESC")
+
+
+def deliver(title: str, body: str, url: str, tag: str = "checkin"):
+    """Push to every subscribed device. One result per device:
+    {"id", "user_agent", "created_at", "result", "status"} where result is
+    "sent" (the push service took it), "expired" (404/410: removed here),
+    "rejected" (401/403: made with another key) or "error". Never raises."""
     if not enabled():
-        return 0
+        return []
     from pywebpush import WebPushException, webpush
 
     payload = json.dumps({"title": title, "body": body, "url": url, "tag": tag})
     claims = {"sub": current_app.config["VAPID_SUBJECT"]}
-    sent = 0
-    for sub in query("SELECT id, endpoint, p256dh, auth FROM push_subscriptions"):
+    results = []
+    for sub in query("SELECT id, endpoint, p256dh, auth, user_agent, created_at FROM push_subscriptions"):
+        result, status = "sent", None
         try:
             webpush(
                 subscription_info={"endpoint": sub["endpoint"], "keys": {"p256dh": sub["p256dh"], "auth": sub["auth"]}},
@@ -97,13 +101,22 @@ def send_to_all(title: str, body: str, url: str, tag: str = "checkin") -> int:
                 timeout=TIMEOUT_SECONDS,
                 ttl=4 * 60 * 60,  # a reminder older than a few hours is noise
             )
-            sent += 1
         except WebPushException as e:
             status = getattr(e.response, "status_code", None)
             if status in (404, 410):  # unsubscribed, or the browser dropped it
                 execute("DELETE FROM push_subscriptions WHERE id = %s", (sub["id"],))
+                result = "expired"
             else:
+                result = "rejected" if status in (401, 403) else "error"
                 log.warning("Web push failed (%s)", status or type(e).__name__)
         except Exception as e:  # network trouble etc. — never break the caller
+            result = "error"
             log.warning("Web push failed (%s)", type(e).__name__)
-    return sent
+        results.append({"id": sub["id"], "user_agent": sub["user_agent"], "created_at": sub["created_at"],
+                        "result": result, "status": status})
+    return results
+
+
+def send_to_all(title: str, body: str, url: str, tag: str = "checkin") -> int:
+    """Push to every subscribed device. Returns how many accepted it."""
+    return sum(1 for r in deliver(title, body, url, tag) if r["result"] == "sent")

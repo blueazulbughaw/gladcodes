@@ -98,6 +98,7 @@
       <summary class="admin-nav-group"><span>Settings</span><svg class="admin-nav-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></summary>
       <div class="admin-nav-links">
         <a href="{{ url_for('admin.dashboard_settings') }}" class="{{ 'active' if request.endpoint == 'admin.dashboard_settings' }}"><i data-lucide="sliders-horizontal"></i><span>Dashboard settings</span></a>
+        <a href="{{ url_for('admin.notifications') }}" class="{{ 'active' if request.endpoint == 'admin.notifications' }}"><i data-lucide="bell"></i><span>Notifications</span></a>
         <a href="{{ url_for('admin.security') }}" class="{{ 'active' if request.endpoint == 'admin.security' }}"><i data-lucide="shield-check"></i><span>Sign-in &amp; devices</span></a>
         <a href="{{ url_for('admin.connectors') }}" class="{{ 'active' if request.endpoint == 'admin.connectors' }}"><i data-lucide="plug"></i><span>Connectors</span></a>
       </div>

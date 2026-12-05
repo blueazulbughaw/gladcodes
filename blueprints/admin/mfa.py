@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from flask import current_app, g, redirect, render_template, request, url_for
 
 from services import mfa as mfa_service
-from services import push, totp
+from services import totp
 
 from . import admin_bp
 from .auth import (
@@ -139,16 +139,7 @@ def security():
             remember = g.token_exp - g.token_iat > 24 * 3600
             new_session = (issue_token(username, remember), int(token_lifetime(remember).total_seconds()))
             message = "Done. You're signed out everywhere except here."
-        elif action == "test_push":
-            if not push.enabled():
-                error = "Notifications aren't set up on the server yet."
-            else:
-                sent = push.send_to_all("It works ✨", "Notifications are working on this device.",
-                                        url_for("admin.personal_dashboard"), tag="test")
-                if sent:
-                    message = f"Test sent to {sent} device{'s' if sent != 1 else ''}. It should pop up in a few seconds."
-                else:
-                    error = "No device has reminders on. Open My dashboard → App & reminders and tap Turn on reminders first."
+
         code = request.form.get("code", "")
         if action == "enable":
             recovery_codes = mfa_service.confirm_setup(username, code)
@@ -176,8 +167,7 @@ def security():
                 message = "Authenticator is off."
 
     enabled = mfa_service.enabled_at(username) is not None
-    context = {"enabled": enabled, "message": message, "error": error, "recovery_codes": recovery_codes,
-               "push_devices": push.subscription_count() if push.enabled() else 0}
+    context = {"enabled": enabled, "message": message, "error": error, "recovery_codes": recovery_codes}
     if enabled:
         context.update(devices=mfa_service.list_devices(username), this_device=this_device,
                        codes_left=mfa_service.recovery_codes_left(username))

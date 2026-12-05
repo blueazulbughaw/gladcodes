@@ -231,7 +231,7 @@ class ServiceTests(unittest.TestCase):
 
 
 class SecurityPageButtonsTests(unittest.TestCase):
-    """Sign-in & devices: Send test notification + Sign out of all devices."""
+    """Sign-in & devices: Sign out of all devices."""
 
     def setUp(self):
         self.app = create_app()
@@ -239,8 +239,7 @@ class SecurityPageButtonsTests(unittest.TestCase):
         self.client = self.app.test_client()
         self.client.set_cookie(CSRF_COOKIE_NAME, "t")
         for target, value in (("session_state", "ok"), ("mfa_service.enabled_at", None),
-                              ("mfa_service.pending_secret", "JBSWY3DPEHPK3PXP"),
-                              ("push.enabled", True), ("push.subscription_count", 1)):
+                              ("mfa_service.pending_secret", "JBSWY3DPEHPK3PXP")):
             p = patch(f"blueprints.admin.mfa.{target}", return_value=value)
             p.start()
             self.addCleanup(p.stop)
@@ -249,22 +248,11 @@ class SecurityPageButtonsTests(unittest.TestCase):
         with self.app.app_context():
             self.client.set_cookie(COOKIE_NAME, issue_token("glad", remember))
 
-    def test_page_shows_both_buttons(self):
+    def test_page_shows_sign_out_all(self):
         self.sign_in(False)
         body = self.client.get("/gc-admin/security").get_data(as_text=True)
-        self.assertIn('value="test_push"', body)
         self.assertIn('value="sign_out_all"', body)
-        self.assertIn("Reminders are on for 1 device.", body)
-
-    @patch("blueprints.admin.mfa.push.send_to_all", return_value=2)
-    def test_send_test_notification(self, send):
-        self.sign_in(False)
-        body = self.client.post("/gc-admin/security", data={"csrf_token": "t", "action": "test_push"}).get_data(as_text=True)
-        self.assertIn("Test sent to 2 devices.", body)
-        self.assertEqual(send.call_args.kwargs["tag"], "test")
-        send.return_value = 0
-        body = self.client.post("/gc-admin/security", data={"csrf_token": "t", "action": "test_push"}).get_data(as_text=True)
-        self.assertIn("No device has reminders on.", body)
+        self.assertNotIn('value="test_push"', body)  # lives on Settings → Notifications
 
     @patch("blueprints.admin.mfa.mfa_service.end_all_sessions")
     def test_sign_out_all_keeps_this_device_signed_in(self, end_all):
@@ -284,3 +272,74 @@ class SecurityPageButtonsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DeliverTests(unittest.TestCase):
+    """push.deliver says what happened per device; expired ones are removed."""
+
+    def test_results_per_device(self):
+        from pywebpush import WebPushException
+        from services import push
+        subs = [{"id": i, "endpoint": f"https://fcm/{i}", "p256dh": "k", "auth": "a", "user_agent": "ua",
+                 "created_at": None} for i in (1, 2, 3, 4)]
+        def fake_webpush(subscription_info, **_):
+            code = {"https://fcm/2": 410, "https://fcm/3": 403, "https://fcm/4": 500}.get(subscription_info["endpoint"])
+            if code:
+                raise WebPushException("no", response=MagicMock(status_code=code))
+        app = create_app()
+        app.config.update(VAPID_PUBLIC_KEY="pub", VAPID_PRIVATE_KEY="priv")
+        with app.app_context(), patch("services.push.query", return_value=subs),              patch("services.push.execute") as execute, patch("pywebpush.webpush", side_effect=fake_webpush):
+            results = push.deliver("t", "b", "/u", tag="test")
+            self.assertEqual([r["result"] for r in results], ["sent", "expired", "rejected", "error"])
+            execute.assert_called_once()  # only the expired one is deleted
+            self.assertEqual(push.send_to_all("t", "b", "/u"), 1)
+
+
+class NotificationsPageTests(unittest.TestCase):
+    """Settings → Notifications: this device's switch, Send test notification
+    and what each device said."""
+    PHONE = {"id": 1, "user_agent": "Mozilla/5.0 (Linux; Android 14) Chrome/131.0 Mobile Safari/537.36",
+             "created_at": datetime(2026, 12, 1, 8, 0)}
+
+    def setUp(self):
+        self.app = create_app()
+        self.app.config.update(TESTING=True, VAPID_PUBLIC_KEY="pub", VAPID_PRIVATE_KEY="priv")
+        self.client = self.app.test_client()
+        self.client.set_cookie(CSRF_COOKIE_NAME, "t")
+        for target, kwargs in (("blueprints.admin.mfa.session_state", {"return_value": "ok"}),
+                               ("blueprints.admin.app_shell.push.list_devices", {"return_value": [self.PHONE]})):
+            p = patch(target, **kwargs)
+            p.start()
+            self.addCleanup(p.stop)
+        with self.app.app_context():
+            self.client.set_cookie(COOKIE_NAME, issue_token("glad"))
+
+    def post(self):
+        return self.client.post("/gc-admin/notifications", data={"csrf_token": "t", "action": "test_push"}).get_data(as_text=True)
+
+    def test_page_lists_devices_and_buttons(self):
+        body = self.client.get("/gc-admin/notifications").get_data(as_text=True)
+        self.assertIn("<strong>Chrome on Android</strong>", body)
+        self.assertIn('id="pushBtn"', body)
+        self.assertIn('value="test_push"', body)
+        self.assertIn("sameKey(sub)", body)  # a subscription made with an old key is replaced
+        self.assertIn('href="/gc-admin/notifications" class="active"', body)  # in the Settings menu
+
+    @patch("blueprints.admin.app_shell.push.deliver")
+    def test_send_test_notification_reports_each_device(self, deliver):
+        deliver.return_value = [dict(self.PHONE, result="sent", status=None), dict(self.PHONE, result="sent", status=None)]
+        self.assertIn("Test sent to 2 devices.", self.post())
+        self.assertEqual(deliver.call_args.kwargs["tag"], "test")
+        deliver.return_value = [dict(self.PHONE, result="rejected", status=403)]
+        body = self.post()
+        self.assertIn("reach any device.", body)
+        self.assertIn("set up with an old key", body)
+        self.assertIn("(403)", body)
+        deliver.return_value = []
+        self.assertIn("No device has notifications on.", self.post())
+
+    @patch("blueprints.admin.app_shell.push.deliver")
+    def test_needs_csrf(self, deliver):
+        resp = self.client.post("/gc-admin/notifications", data={"action": "test_push"})
+        self.assertEqual(resp.status_code, 400)
+        deliver.assert_not_called()

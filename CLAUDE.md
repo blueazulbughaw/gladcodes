@@ -274,8 +274,16 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   with Web Push reminders, modeled on Secret Santa's setup. To keep the
   admin URL secret, **nothing PWA-related lives in `/static/`**: the
   manifest and service worker are routes in `blueprints/admin/app_shell.py`
-  (`/gc-admin/manifest.webmanifest`, `/gc-admin/sw.js`), and the install/
-  push JS is inline in `me.html` (App & reminders section). The `<link rel="manifest">` and SW
+  (`/gc-admin/manifest.webmanifest`, `/gc-admin/sw.js`). The push on/off
+  switch and "Send test notification" are on **Settings → Notifications**
+  `/gc-admin/notifications` (`notifications.html`, inline JS; by request):
+  a "This device" checklist (permission, background script, signed up), the
+  subscribed devices, and per-device test results from `push.deliver`
+  (sent / expired = removed / rejected 401-403 = made with another key /
+  error). Opening the page on a phone whose subscription was made with a
+  different VAPID key unsubscribes and resubscribes it (`sameKey`): such a
+  subscription is refused forever and was why tests never arrived. My
+  dashboard's App & reminders keeps only Install + a link there. The `<link rel="manifest">` and SW
   registration are in `_shell.html` (authenticated pages), never
   `base_admin.html`, so the login page stays bare. Manifest + SW are the
   auth-exempt admin endpoints besides login and the reminder tick (`routes.PUBLIC_ENDPOINTS`)
@@ -317,8 +325,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   and reminder taps don't bounce to login. "Sign out of all devices"
   (Sign-in & devices) revokes them: it sets `admin_users.sessions_valid_after`,
   `mfa.session_state` refuses sessions issued before it (OAuth connector
-  tokens are separate), and the pressing browser gets a fresh cookie. The
-  same page has "Send test notification" (`push.send_to_all`, tag `test`). The checkbox
+  tokens are separate), and the pressing browser gets a fresh cookie. The checkbox
   is plain text with no branding, consistent with the bare login page.
 - Auto-generated VAPID keys live in `checkin_app_state` (a deliberate,
   narrow exception to "secrets only in .env": they're created by the app,

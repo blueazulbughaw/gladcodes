@@ -1,0 +1,179 @@
+{% extends "admin/_shell.html" %}
+
+{% block title %}Notifications{% endblock %}
+
+{% set RESULT_TEXT = {
+  "sent": "Sent. It should pop up in a few seconds.",
+  "expired": "Expired, so it was removed. Turn notifications on again on that device.",
+  "rejected": "Refused: it was set up with an old key. Open this page on that device and it fixes itself.",
+  "error": "Couldn't reach the push service. Try again in a minute.",
+} %}
+
+{% block content %}
+<div class="container checkin personal">
+  <div class="admin-page-header">
+    <div>
+      <h1><i data-lucide="bell" class="checkin-title-icon"></i> Notifications</h1>
+      <span class="admin-meta">Check-in reminders at {{ morning_hour }} and {{ evening_hour }}, and the daily trivia nudge.</span>
+    </div>
+  </div>
+
+  {% if message %}<p class="admin-success">{{ message }}</p>{% endif %}
+  {% if error %}<p class="admin-error">{{ error }}</p>{% endif %}
+
+  {% if not push_on %}
+  <section class="card security-card"><p class="admin-meta">Notifications aren't set up on the server yet.</p></section>
+  {% else %}
+  <section class="card security-card">
+    <h2>This device</h2>
+    <ul class="push-check" id="pushCheck"><li>Checking…</li></ul>
+    <div class="checkin-app-actions">
+      <button type="button" class="btn btn-primary" id="pushBtn" hidden>Turn on notifications</button>
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" name="action" value="test_push" class="btn-secondary-admin"><i data-lucide="bell-ring"></i> Send test notification</button>
+      </form>
+    </div>
+    <p class="admin-meta" id="pushStatus" aria-live="polite"></p>
+  </section>
+
+  <section class="card security-card">
+    <h2>{% if push_results %}Test results{% else %}Devices with notifications on{% endif %}</h2>
+    {% if push_results %}
+    <ul class="security-devices">
+      {% for r in push_results %}
+      <li><div><strong>{{ r.label }}</strong>
+        <span class="push-result push-result--{{ r.result }}">{{ RESULT_TEXT[r.result] }}{% if r.status %} ({{ r.status }}){% endif %}</span></div></li>
+      {% endfor %}
+    </ul>
+    {% elif push_devices %}
+    <ul class="security-devices">
+      {% for d in push_devices %}<li><div><strong>{{ d.label }}</strong><span class="admin-meta">Turned on {{ d.created_at|human_date }}</span></div></li>{% endfor %}
+    </ul>
+    {% else %}
+    <p class="admin-meta">None yet. Tap Turn on notifications on each phone or computer you want them on.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+{{ super() }}
+{% if push_on %}
+<script>
+  // Inline (not /static/) so no public file ever names the admin URLs.
+  (function () {
+    var CSRF = {{ csrf_token|tojson }};
+    var VAPID_KEY = {{ vapid_public_key|tojson }};
+    var SW_URL = {{ url_for('admin.service_worker')|tojson }};
+    var URLS = {
+      subscribe: {{ url_for('admin.push_subscribe')|tojson }},
+      unsubscribe: {{ url_for('admin.push_unsubscribe')|tojson }}
+    };
+    var list = document.getElementById("pushCheck");
+    var btn = document.getElementById("pushBtn");
+    var status = document.getElementById("pushStatus");
+    var TZ = "";
+    try { TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (_) {}
+
+    function say(text) { status.textContent = text; }
+    function post(url, fields) {
+      var body = new URLSearchParams(fields || {});
+      body.set("csrf_token", CSRF);
+      return fetch(url, { method: "POST", body: body, credentials: "same-origin" });
+    }
+    function b64urlToBytes(s) {
+      var pad = "=".repeat((4 - (s.length % 4)) % 4);
+      var raw = atob((s + pad).replace(/-/g, "+").replace(/_/g, "/"));
+      return Uint8Array.from(raw, function (c) { return c.charCodeAt(0); });
+    }
+    function sameKey(sub) {  // a subscription made with another key is refused (403) forever
+      var key = sub.options && sub.options.applicationServerKey;
+      if (!key) return true;  // browser doesn't say: assume it's fine
+      var a = new Uint8Array(key), b = b64urlToBytes(VAPID_KEY);
+      return a.length === b.length && a.every(function (v, i) { return v === b[i]; });
+    }
+    function subFields(sub) {
+      var json = sub.toJSON();
+      return { endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth, tz: TZ };
+    }
+    function registration() {
+      return navigator.serviceWorker.register(SW_URL).then(function () { return navigator.serviceWorker.ready; });
+    }
+    function subscribe(reg) {
+      return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlToBytes(VAPID_KEY) })
+        .then(function (sub) { return post(URLS.subscribe, subFields(sub)).then(function () { return sub; }); });
+    }
+    function row(ok, text) {
+      var li = document.createElement("li");
+      li.className = ok === true ? "is-ok" : ok === false ? "is-bad" : "";
+      li.textContent = (ok === true ? "✓ " : ok === false ? "✗ " : "• ") + text;
+      list.appendChild(li);
+    }
+
+    // Checks this device, quietly repairing a subscription made with an old
+    // key, then shows the checklist and the on/off button.
+    function refresh() {
+      list.innerHTML = "";
+      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+        row(false, "This browser can't get notifications. On iPhone, install the app first (Share → Add to Home Screen) and open it from there.");
+        return;
+      }
+      var perm = Notification.permission;
+      row(perm === "granted" ? true : perm === "denied" ? false : null,
+          perm === "granted" ? "Notifications allowed for this site"
+          : perm === "denied" ? "Notifications are blocked for this site: allow them in the browser's site settings (lock icon → Permissions), then reload"
+          : "Notifications not allowed yet: tap Turn on notifications");
+      registration().then(function (reg) {
+        row(true, "Background script running");
+        return reg.pushManager.getSubscription().then(function (sub) {
+          if (sub && perm === "granted" && !sameKey(sub)) {
+            return post(URLS.unsubscribe, { endpoint: sub.endpoint })
+              .then(function () { return sub.unsubscribe(); })
+              .then(function () { return subscribe(reg); })
+              .then(function (fresh) { row(true, "Set this device up again with the current key"); return fresh; });
+          }
+          if (sub) post(URLS.subscribe, subFields(sub));  // keep the server's copy (and timezone) fresh
+          return sub;
+        });
+      }).then(function (sub) {
+        var on = !!sub && perm === "granted";
+        row(on, on ? "This device is signed up for notifications" : "This device isn't signed up yet");
+        btn.hidden = perm === "denied";
+        btn.textContent = on ? "Turn off notifications" : "Turn on notifications";
+        btn.className = on ? "btn-secondary-admin" : "btn btn-primary";
+        btn.dataset.on = on ? "1" : "";
+      }).catch(function () { row(false, "Couldn't start the background script: reload this page"); });
+    }
+
+    btn.addEventListener("click", function () {
+      btn.disabled = true;
+      var done = function () { btn.disabled = false; refresh(); };
+      if (btn.dataset.on) {
+        registration().then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
+          if (!sub) return;
+          return post(URLS.unsubscribe, { endpoint: sub.endpoint }).then(function () { return sub.unsubscribe(); });
+        }).then(function () { say("Notifications are off for this device."); }).finally(done);
+        return;
+      }
+      Notification.requestPermission().then(function (perm) {
+        if (perm !== "granted") throw new Error("denied");
+        return registration();
+      }).then(function (reg) {
+        return reg.pushManager.getSubscription().then(function (sub) {
+          if (sub && sameKey(sub)) return post(URLS.subscribe, subFields(sub));
+          return (sub ? sub.unsubscribe() : Promise.resolve()).then(function () { return subscribe(reg); });
+        });
+      }).then(function () {
+        say("Notifications are on for this device. Tap Send test notification to see one.");
+      }).catch(function () {
+        say("Couldn't turn them on. Check the browser's notification permission for this site and try again.");
+      }).finally(done);
+    });
+
+    refresh();
+  })();
+</script>
+{% endif %}
+{% endblock %}

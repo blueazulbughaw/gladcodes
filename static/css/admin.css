@@ -1102,3 +1102,14 @@ a.overview-card { text-decoration: none; color: inherit; }
 .install-banner-actions { grid-column: 1 / -1; display: flex; gap: .5rem; justify-content: flex-end; }
 @keyframes install-in { from { opacity: 0; transform: translate(-50%, 12px); } }
 @media (prefers-reduced-motion: reduce) { .install-banner { animation: none; } }
+
+/* Sign-in & devices → Notifications: per-device test results + this
+   device's own checklist. */
+.push-result { display: block; font-size: .9rem; }
+.push-result--sent { color: var(--success); }
+.push-result--expired, .push-result--error { color: #9a6a12; }
+.push-result--rejected { color: #b42318; }
+.push-check-title { font-size: 1rem; margin: 1.25rem 0 .5rem; }
+.push-check { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: .35rem; font-size: .92rem; }
+.push-check .is-ok { color: var(--success); }
+.push-check .is-bad { color: #b42318; }

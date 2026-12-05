@@ -7,16 +7,18 @@ routes.PUBLIC_ENDPOINTS, along with the reminder tick) so installs and the brows
 worker updates keep working after the 30-minute JWT expires; neither
 contains anything beyond the app's name and start URL.
 """
-from flask import Response, current_app, jsonify, request, url_for
+from flask import Response, current_app, jsonify, render_template, request, url_for
 
 from database.db import query_one
 from services import trivia
 from services.reminders import TRIVIA_TEXT, claim_reminder, due_reminder, reminder_text
 
+from services import push
 from services.push import delete_subscription, enabled, save_subscription, send_to_all
 
 from . import admin_bp
-from .checkin import local_now, save_timezone
+from .checkin import hour_label, local_now, save_timezone
+from .mfa import device_label
 
 SERVICE_WORKER_JS = """
 // Check-in reminders (sent by services/push.py). No offline caching:
@@ -121,6 +123,35 @@ def push_test():
         return jsonify({"ok": False, "sent": 0}), 503
     sent = send_to_all("It works ✨", "This is where your check-in reminders will show up.", url_for("admin.personal_dashboard"), tag="test")
     return jsonify({"ok": sent > 0, "sent": sent})
+
+
+@admin_bp.route("/notifications", methods=["GET", "POST"])
+def notifications():
+    """Settings → Notifications: turn reminders on for this device, send a
+    test, and see what each subscribed device said (by request, like
+    Secret Santa's Send Me a Test)."""
+    message = error = results = None
+    if request.method == "POST" and request.form.get("action") == "test_push":
+        if not enabled():
+            error = "Notifications aren't set up on the server yet."
+        else:
+            results = [dict(r, label=device_label(r["user_agent"])) for r in push.deliver(
+                "It works ✨", "Notifications are working on this device.",
+                url_for("admin.personal_dashboard"), tag="test")]
+            sent = sum(1 for r in results if r["result"] == "sent")
+            if not results:
+                error = "No device has notifications on. Tap Turn on notifications first."
+            elif sent:
+                message = f"Test sent to {sent} device{'s' if sent != 1 else ''}. It should pop up in a few seconds."
+            else:
+                error = "The test didn't reach any device. Each one's answer is below."
+    devices = [dict(d, label=device_label(d["user_agent"])) for d in push.list_devices()] if enabled() else []
+    return render_template(
+        "notifications.html", message=message, error=error, push_on=enabled(), push_results=results,
+        push_devices=devices, vapid_public_key=current_app.config.get("VAPID_PUBLIC_KEY") or None,
+        morning_hour=hour_label(current_app.config["CHECKIN_MORNING_HOUR"]),
+        evening_hour=hour_label(current_app.config["CHECKIN_EVENING_HOUR"]),
+    )
 
 
 @admin_bp.route("/reminders/tick")
