@@ -45,7 +45,7 @@ class HomePageTests(unittest.TestCase):
 
     def test_all_chapters_render(self):
         body = self.get_home()
-        for text in ("I don't know exactly what I'm doing.", "Right now", "Check-in app",
+        for text in ("I've shipped code from Manila to Japan to Hong Kong.", "Right now", "Check-in app",
                      "The numbers behind the building", "Currently learning", "The timeline so far",
                      "What I'm building", "accordion-slice", "Notes from the road",
                      "Communities I show up for", "community-card", "PyCon Philippines",
