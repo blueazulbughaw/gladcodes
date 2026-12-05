@@ -99,7 +99,7 @@ ABOUT_STORY = [
     },
     {
         "chapter": "United States",
-        "title": "The rest is still unwritten...",
+        "title": "The Journey continues...",
         "story": "",
     },
 ]

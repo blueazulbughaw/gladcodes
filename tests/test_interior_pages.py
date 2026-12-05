@@ -115,7 +115,7 @@ class StoryPagesTests(PageClient):
         self.assertNotIn("trip-period", body)               # no dates, job titles or companies
         self.assertNotIn("trip-company", body)
         self.assertTrue(cards[-1].startswith(" trip-finale"))
-        self.assertIn("<h2>The rest is still unwritten...</h2>", cards[-1])
+        self.assertIn("<h2>The Journey continues...</h2>", cards[-1])
         self.assertIn('<span class="story-stat-value">∞</span><span class="story-stat-label">leaps of faith', body)
         self.assertNotIn("Where it started", body)
 
