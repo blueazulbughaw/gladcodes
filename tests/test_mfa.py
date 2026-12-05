@@ -359,3 +359,29 @@ class NotificationsPageTests(unittest.TestCase):
         self.assertEqual(saved["reminders"]["water"], {"on": True, "times": ["09:30", "", "15:00"]})
         self.assertFalse(saved["reminders"]["morning_prayer"]["on"])  # unticked switch = off
         self.assertEqual(saved["quiet"], {"from": "23:00", "until": "07:00"})
+
+
+class ReturnAfterSignInTests(unittest.TestCase):
+    """A signed-out visit (e.g. a tapped notification) lands on its page after sign-in."""
+
+    def setUp(self):
+        self.app = create_app()
+        self.app.config["TESTING"] = True
+        self.client = self.app.test_client()
+
+    def test_signed_out_visit_remembers_the_page_without_a_query_param(self):
+        resp = self.client.get("/gc-admin/food?date=2026-12-05")
+        self.assertTrue(resp.headers["Location"].endswith("/gc-admin/login"))  # login URL stays bare
+        cookie = [h for h in resp.headers.getlist("Set-Cookie") if h.startswith("gc_next=")][0]
+        self.assertIn("/gc-admin/food?date=2026-12-05", cookie)
+        self.assertIn("HttpOnly", cookie)
+
+    def test_sign_in_goes_to_the_remembered_page_only_if_it_is_safe(self):
+        cases = {"/gc-admin/prayer": "/gc-admin/prayer", "/gc-admin/water?x=1": "/gc-admin/water?x=1",
+                 "https://evil.example/": "/gc-admin/me", "//evil.example": "/gc-admin/me",
+                 "/gc-admin/logout": "/gc-admin/me", "/gc-admin/\\evil": "/gc-admin/me", "": "/gc-admin/me"}
+        for remembered, expected in cases.items():
+            with self.app.test_request_context(headers={"Cookie": f"gc_next={remembered}"}):
+                resp = gate.finish_sign_in("glad", False)
+            self.assertEqual(resp.headers["Location"], expected, remembered)
+            self.assertTrue(any(h.startswith("gc_next=;") for h in resp.headers.getlist("Set-Cookie")))

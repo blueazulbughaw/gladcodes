@@ -39,15 +39,21 @@ self.addEventListener("push", (e) => {
   }));
 });
 
-// Tapping it focuses the open app window (or opens one) on the check-in.
+// Tapping it opens the page the notification is about (prayers, water,
+// devotion...) in the open app window, or a new one. navigate() only works
+// on a window this worker controls and can reject, so the page is also told
+// to go there itself (_shell.html listens), and a new window is the last resort.
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   const url = new URL((e.notification.data && e.notification.data.url) || "%(start)s", self.location.origin).href;
   e.waitUntil((async () => {
     const open = await clients.matchAll({ type: "window", includeUncontrolled: true });
     const win = open.find((c) => c.url.startsWith(self.registration.scope));
-    if (win) { await win.focus(); return win.navigate ? win.navigate(url) : undefined; }
-    return clients.openWindow(url);
+    if (!win) return clients.openWindow(url);
+    try { await win.focus(); } catch (_) {}
+    if (win.url === url) return;
+    try { if (win.navigate && await win.navigate(url)) return; } catch (_) {}
+    win.postMessage({ type: "open-url", url });
   })());
 });
 """
@@ -121,7 +127,7 @@ def push_unsubscribe():
 def push_test():
     if not enabled():
         return jsonify({"ok": False, "sent": 0}), 503
-    sent = send_to_all("It works ✨", "This is where your check-in reminders will show up.", url_for("admin.personal_dashboard"), tag="test")
+    sent = send_to_all("It works ✨", "This is where your check-in reminders will show up.", url_for("admin.notifications"), tag="test")
     return jsonify({"ok": sent > 0, "sent": sent})
 
 
@@ -145,7 +151,7 @@ def notifications():
         else:
             results = [dict(r, label=device_label(r["user_agent"])) for r in push.deliver(
                 "It works ✨", "Notifications are working on this device.",
-                url_for("admin.personal_dashboard"), tag="test")]
+                url_for("admin.notifications"), tag="test")]
             sent = sum(1 for r in results if r["result"] == "sent")
             if not results:
                 error = "No device has notifications on. Tap Turn on notifications first."

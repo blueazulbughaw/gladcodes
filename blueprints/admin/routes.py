@@ -15,7 +15,7 @@ from .auth import (
     record_failed_attempt,
     verify_credentials,
 )
-from .mfa import current_admin, finish_sign_in, needs_code
+from .mfa import NEXT_COOKIE, current_admin, finish_sign_in, needs_code
 from .csrf import CSRF_COOKIE_NAME, csrf_cookie_missing, get_or_create_csrf_token, validate_csrf
 
 # Auth flow (login/logout/silent-redirect/CSRF) plus the dashboard landing
@@ -44,7 +44,13 @@ def require_auth():
         return None
     payload = current_admin()  # session + trusted device when the authenticator is on
     if payload is None:
-        return redirect(url_for("admin.login"))
+        response = redirect(url_for("admin.login"))
+        if request.method == "GET":
+            # Remember the page (e.g. a tapped notification's) for after
+            # sign-in. A cookie, not a query param: the login URL stays bare.
+            response.set_cookie(NEXT_COOKIE, request.full_path.rstrip("?"), max_age=15 * 60, httponly=True,
+                                secure=not current_app.debug, samesite="Lax")
+        return response
     g.admin_user = payload["sub"]
     g.token_exp = payload["exp"]
     g.token_iat = payload["iat"]

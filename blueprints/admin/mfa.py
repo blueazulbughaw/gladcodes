@@ -26,6 +26,16 @@ from .auth import (
 )
 
 DEVICE_COOKIE = mfa_service.DEVICE_COOKIE
+NEXT_COOKIE = "gc_next"  # the page a signed-out visit asked for (routes.require_auth)
+
+
+def after_sign_in_url():
+    """Where to land after signing in: the remembered admin page, else My dashboard."""
+    target = request.cookies.get(NEXT_COOKIE) or ""
+    blocked = ("/gc-admin/login", "/gc-admin/logout")
+    if target.startswith("/gc-admin/") and "\\" not in target and not target.startswith(blocked):
+        return target
+    return url_for("admin.personal_dashboard")
 
 
 def session_state(payload, device_token) -> str:
@@ -84,7 +94,8 @@ def set_device_cookie(response, token):
 
 def finish_sign_in(username, remember, trust_device=False):
     """Session cookie + landing page, shared by the password and code steps."""
-    response = redirect(url_for("admin.personal_dashboard"))
+    response = redirect(after_sign_in_url())
+    response.delete_cookie(NEXT_COOKIE)
     response.set_cookie(COOKIE_NAME, issue_token(username, remember),
                         **_cookie_args(int(token_lifetime(remember).total_seconds())))
     if trust_device:

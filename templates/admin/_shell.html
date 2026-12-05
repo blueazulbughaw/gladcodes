@@ -29,6 +29,13 @@
     document.dispatchEvent(new Event("gc-installable"));
   });
   if ("serviceWorker" in navigator) {
+    // A tapped notification asks the open window to show its page.
+    navigator.serviceWorker.addEventListener("message", function (e) {
+      var d = e.data || {};
+      if (d.type === "open-url" && typeof d.url === "string" && d.url.indexOf(location.origin + "/gc-admin/") === 0) {
+        location.href = d.url;
+      }
+    });
     window.addEventListener("load", function () {
       navigator.serviceWorker.register("{{ url_for('admin.service_worker') }}").catch(function () {});
     });

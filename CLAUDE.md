@@ -23,7 +23,10 @@ runs this only through Passenger (`passenger_wsgi.py`).
   param explaining why. The login page itself gives no hints about why the
   visitor landed there (no "session expired", no branding beyond a plain
   form). This is deliberate: never leak that an admin panel exists or why
-  a request was rejected.
+  a request was rejected. The one thing kept is *where* a signed-out GET was
+  going (e.g. a tapped notification's page): an HttpOnly `gc_next` cookie
+  (15 min, never a query param), used once by `mfa.after_sign_in_url` and
+  only if it's an admin path.
 - **No Node.js, no JS build step, ever.** Interactivity is vanilla JS.
   Charts are Chart.js loaded from CDN. Icons are Lucide from CDN. If a task
   seems to need a bundler, find a CDN-script way to do it instead.
@@ -310,6 +313,10 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   body) into `window.gcInstall`, and a bottom banner offers Install / Not now
   (snoozed 14 days per device, `gc-install-later`); iPhone gets the Share hint.
   My dashboard's Install button uses the same `gcInstall.prompt()`.
+  Tapping a notification opens its own page (`data.url`): the SW focuses the
+  open window and `navigate()`s it, and since that rejects for windows it
+  doesn't control, it also posts `{type: "open-url"}`, which `_shell.html`
+  follows (admin paths only); no open window = `openWindow`.
   App icons (`static/icons/app-192/512.png`, `apple-touch-icon.png`) are
   Glad's own <G/C> artwork (stencil-cut letters, #318182 slash) on a navy
   square, mark at 72% width so it survives the maskable circle crop. The
