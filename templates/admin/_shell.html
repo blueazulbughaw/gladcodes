@@ -5,7 +5,7 @@
 {% block head_meta %}
 <link rel="manifest" href="{{ url_for('admin.manifest') }}">
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
-<meta name="theme-color" content="#85CED1">
+<meta name="theme-color" content="#1A2E44">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Today">
@@ -38,56 +38,108 @@
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"></line><line x1="18" y1="6" x2="6" y2="18"></line></svg>
     </button>
     {% set res = request.view_args.get('resource') if request.view_args else None %}
-    <span class="admin-nav-group">Personal</span>
-    <a href="{{ url_for('admin.personal_dashboard') }}" class="{{ 'active' if request.endpoint == 'admin.personal_dashboard' }}"><i data-lucide="layout-dashboard"></i><span>My dashboard</span></a>
-    <a href="{{ url_for('admin.dashboard_settings') }}" class="{{ 'active' if request.endpoint == 'admin.dashboard_settings' }}"><i data-lucide="sliders-horizontal"></i><span>Dashboard settings</span></a>
-    <a href="{{ url_for('admin.security') }}" class="{{ 'active' if request.endpoint == 'admin.security' }}"><i data-lucide="shield-check"></i><span>Sign-in &amp; devices</span></a>
-    <span class="admin-nav-group">Prayer &amp; devotion</span>
-    <a href="{{ url_for('admin.checkin_prayer') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_prayer' }}"><i data-lucide="book-heart"></i><span>Prayers &amp; devotion</span></a>
-    <span class="admin-nav-group">Mental wellbeing</span>
-    <a href="{{ url_for('admin.checkin_emotions') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_emotions' }}"><i data-lucide="heart"></i><span>My emotions</span></a>
-    <span class="admin-nav-group">Health &amp; fitness</span>
-    <a href="{{ url_for('admin.checkin_body') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_body' }}"><i data-lucide="heart-pulse"></i><span>Body</span></a>
-    <a href="{{ url_for('admin.checkin_food') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_food' }}"><i data-lucide="utensils"></i><span>Food</span></a>
-    <a href="{{ url_for('admin.checkin_medicine') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_medicine' or res == 'medications' }}"><i data-lucide="pill"></i><span>Medicines</span></a>
-    <span class="admin-nav-group">Growth</span>
-    <a href="{{ url_for('admin.checkin_learnings') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_learnings' }}"><i data-lucide="graduation-cap"></i><span>Learnings</span></a>
-    <a href="{{ url_for('admin.simple_list', resource='app_ideas') }}" class="{{ 'active' if res == 'app_ideas' }}"><i data-lucide="lightbulb"></i><span>App ideas</span></a>
-    <a href="{{ url_for('admin.jobs_index') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('admin.jobs') }}"><i data-lucide="briefcase"></i><span>Job search</span></a>
-    <a href="{{ url_for('admin.trivia_page') }}" class="{{ 'active' if request.endpoint == 'admin.trivia_page' }}"><i data-lucide="sparkles"></i><span>Daily trivia</span></a>
-    <span class="admin-nav-group">Connectors</span>
-    <a href="{{ url_for('admin.connector_claude') }}" class="{{ 'active' if request.endpoint == 'admin.connector_claude' }}"><i data-lucide="plug"></i><span>Claude connector</span></a>
-    <a href="{{ url_for('admin.connector_phone') }}" class="{{ 'active' if request.endpoint == 'admin.connector_phone' }}"><i data-lucide="radio"></i><span>Phone tracking</span></a>
-    <span class="admin-nav-group">Financial</span>
-    <a href="{{ url_for('admin.money_index') }}" class="{{ 'active' if request.endpoint in ('admin.money_index',) or (request.view_args and request.view_args.get('resource') in ('recurring_bills', 'credit_cards')) }}"><i data-lucide="book-open-check"></i><span>Ledger</span></a>
-    <a href="{{ url_for('admin.money_dashboard') }}" class="{{ 'active' if request.endpoint == 'admin.money_dashboard' }}"><i data-lucide="pie-chart"></i><span>Financial dashboard</span></a>
-    <span class="admin-nav-group">Website</span>
-    <a href="{{ url_for('public.home') }}" target="_blank" rel="noopener"><i data-lucide="external-link"></i><span>View site</span></a>
-    <a href="{{ url_for('admin.index') }}" class="{{ 'active' if request.endpoint == 'admin.index' }}"><i data-lucide="home"></i><span>Site dashboard</span></a>
-    <a href="{{ url_for('admin.now_card_editor') }}" class="{{ 'active' if request.endpoint == 'admin.now_card_editor' }}"><i data-lucide="clock"></i><span>NOW card</span></a>
-    <a href="{{ url_for('admin.simple_list', resource='timeline') }}" class="{{ 'active' if request.view_args and request.view_args.get('resource') == 'timeline' }}"><i data-lucide="flag"></i><span>Timeline</span></a>
-    <a href="{{ url_for('admin.simple_list', resource='projects') }}" class="{{ 'active' if request.view_args and request.view_args.get('resource') == 'projects' }}"><i data-lucide="folder"></i><span>Projects</span></a>
-    <a href="{{ url_for('admin.journal_index') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('admin.journal') }}"><i data-lucide="book-open"></i><span>Journal</span></a>
-    <a href="{{ url_for('admin.metrics_index') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('admin.metrics') }}"><i data-lucide="bar-chart-3"></i><span>Metrics</span></a>
-    <a href="{{ url_for('admin.simple_list', resource='learning') }}" class="{{ 'active' if request.view_args and request.view_args.get('resource') == 'learning' }}"><i data-lucide="graduation-cap"></i><span>Learning</span></a>
-    <a href="{{ url_for('admin.simple_list', resource='toolbox') }}" class="{{ 'active' if request.view_args and request.view_args.get('resource') == 'toolbox' }}"><i data-lucide="wrench"></i><span>Toolbox</span></a>
-    <a href="{{ url_for('admin.simple_list', resource='community') }}" class="{{ 'active' if request.view_args and request.view_args.get('resource') == 'community' }}"><i data-lucide="users"></i><span>Community</span></a>
-    <a href="{{ url_for('admin.simple_list', resource='links') }}" class="{{ 'active' if request.view_args and request.view_args.get('resource') == 'links' }}"><i data-lucide="link"></i><span>Links</span></a>
-    <a href="{{ url_for('admin.resume_editor') }}" class="{{ 'active' if request.endpoint == 'admin.resume_editor' }}"><i data-lucide="file-text"></i><span>Resume</span></a>
-    <a href="{{ url_for('admin.simple_list', resource='resume_timeline') }}" class="{{ 'active' if request.view_args and request.view_args.get('resource') == 'resume_timeline' }}"><i data-lucide="history"></i><span>Resume Timeline</span></a>
-    <a href="{{ url_for('admin.simple_list', resource='skills') }}" class="{{ 'active' if request.view_args and request.view_args.get('resource') == 'skills' }}"><i data-lucide="star"></i><span>Skills</span></a>
-    <a href="{{ url_for('admin.simple_list', resource='events') }}" class="{{ 'active' if request.view_args and request.view_args.get('resource') == 'events' }}"><i data-lucide="calendar"></i><span>Events</span></a>
-    <a href="{{ url_for('admin.subscribers_index') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('admin.subscribers') }}"><i data-lucide="mail"></i><span>Subscribers</span></a>
-    <a href="{{ url_for('admin.settings_editor') }}" class="{{ 'active' if request.endpoint == 'admin.settings_editor' }}"><i data-lucide="settings"></i><span>Settings</span></a>
-    <hr>
-    <a href="{{ url_for('admin.tutorials_index') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('admin.tutorials') }}"><i data-lucide="book"></i><span>Tutorials</span></a>
-    <a href="{{ url_for('admin.simple_list', resource='videos') }}" class="{{ 'active' if request.view_args and request.view_args.get('resource') == 'videos' }}"><i data-lucide="video"></i><span>Videos</span></a>
-    <a href="{{ url_for('admin.simple_list', resource='instagram') }}" class="{{ 'active' if request.view_args and request.view_args.get('resource') == 'instagram' }}"><i data-lucide="image"></i><span>Instagram/Reels</span></a>
-    <a href="{{ url_for('admin.pdf_library_index') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('admin.pdf_library') }}"><i data-lucide="folder-open"></i><span>PDF Library</span></a>
-    <span class="admin-nav-phase2"><i data-lucide="key"></i><span>API keys</span> <em>Soon</em></span>
+    {# View site first: the most-used link, never scrolled to (by request). #}
+    <a class="admin-nav-site" href="{{ url_for('public.home') }}" target="_blank" rel="noopener"><i data-lucide="external-link"></i><span>View site</span></a>
+    {# Each group is a header that opens and closes, like WordPress. All open
+       without JS; the script below opens the current page's group and
+       restores the rest per device. #}
+    <details class="admin-nav-section" data-nav-group="personal" open>
+      <summary class="admin-nav-group"><span>Personal</span><svg class="admin-nav-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></summary>
+      <div class="admin-nav-links">
+      <a href="{{ url_for('admin.personal_dashboard') }}" class="{{ 'active' if request.endpoint == 'admin.personal_dashboard' }}"><i data-lucide="layout-dashboard"></i><span>My dashboard</span></a>
+      <a href="{{ url_for('admin.dashboard_settings') }}" class="{{ 'active' if request.endpoint == 'admin.dashboard_settings' }}"><i data-lucide="sliders-horizontal"></i><span>Dashboard settings</span></a>
+      <a href="{{ url_for('admin.security') }}" class="{{ 'active' if request.endpoint == 'admin.security' }}"><i data-lucide="shield-check"></i><span>Sign-in &amp; devices</span></a>
+      </div>
+    </details>
+    <details class="admin-nav-section" data-nav-group="prayer-and-devotion" open>
+      <summary class="admin-nav-group"><span>Prayer &amp; devotion</span><svg class="admin-nav-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></summary>
+      <div class="admin-nav-links">
+      <a href="{{ url_for('admin.checkin_prayer') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_prayer' }}"><i data-lucide="book-heart"></i><span>Prayers &amp; devotion</span></a>
+      </div>
+    </details>
+    <details class="admin-nav-section" data-nav-group="mental-wellbeing" open>
+      <summary class="admin-nav-group"><span>Mental wellbeing</span><svg class="admin-nav-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></summary>
+      <div class="admin-nav-links">
+      <a href="{{ url_for('admin.checkin_emotions') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_emotions' }}"><i data-lucide="heart"></i><span>My emotions</span></a>
+      </div>
+    </details>
+    <details class="admin-nav-section" data-nav-group="health-and-fitness" open>
+      <summary class="admin-nav-group"><span>Health &amp; fitness</span><svg class="admin-nav-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></summary>
+      <div class="admin-nav-links">
+      <a href="{{ url_for('admin.checkin_body') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_body' }}"><i data-lucide="heart-pulse"></i><span>Body</span></a>
+      <a href="{{ url_for('admin.checkin_food') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_food' }}"><i data-lucide="utensils"></i><span>Food</span></a>
+      <a href="{{ url_for('admin.checkin_medicine') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_medicine' or res == 'medications' }}"><i data-lucide="pill"></i><span>Medicines</span></a>
+      </div>
+    </details>
+    <details class="admin-nav-section" data-nav-group="growth" open>
+      <summary class="admin-nav-group"><span>Growth</span><svg class="admin-nav-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></summary>
+      <div class="admin-nav-links">
+      <a href="{{ url_for('admin.checkin_learnings') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_learnings' }}"><i data-lucide="graduation-cap"></i><span>Learnings</span></a>
+      <a href="{{ url_for('admin.simple_list', resource='app_ideas') }}" class="{{ 'active' if res == 'app_ideas' }}"><i data-lucide="lightbulb"></i><span>App ideas</span></a>
+      <a href="{{ url_for('admin.jobs_index') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('admin.jobs') }}"><i data-lucide="briefcase"></i><span>Job search</span></a>
+      <a href="{{ url_for('admin.trivia_page') }}" class="{{ 'active' if request.endpoint == 'admin.trivia_page' }}"><i data-lucide="sparkles"></i><span>Daily trivia</span></a>
+      </div>
+    </details>
+    <details class="admin-nav-section" data-nav-group="connectors" open>
+      <summary class="admin-nav-group"><span>Connectors</span><svg class="admin-nav-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></summary>
+      <div class="admin-nav-links">
+      <a href="{{ url_for('admin.connector_claude') }}" class="{{ 'active' if request.endpoint == 'admin.connector_claude' }}"><i data-lucide="plug"></i><span>Claude connector</span></a>
+      <a href="{{ url_for('admin.connector_phone') }}" class="{{ 'active' if request.endpoint == 'admin.connector_phone' }}"><i data-lucide="radio"></i><span>Phone tracking</span></a>
+      </div>
+    </details>
+    <details class="admin-nav-section" data-nav-group="financial" open>
+      <summary class="admin-nav-group"><span>Financial</span><svg class="admin-nav-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></summary>
+      <div class="admin-nav-links">
+      <a href="{{ url_for('admin.money_index') }}" class="{{ 'active' if request.endpoint in ('admin.money_index',) or (request.view_args and request.view_args.get('resource') in ('recurring_bills', 'credit_cards')) }}"><i data-lucide="book-open-check"></i><span>Ledger</span></a>
+      <a href="{{ url_for('admin.money_dashboard') }}" class="{{ 'active' if request.endpoint == 'admin.money_dashboard' }}"><i data-lucide="pie-chart"></i><span>Financial dashboard</span></a>
+      </div>
+    </details>
+    <details class="admin-nav-section" data-nav-group="website" open>
+      <summary class="admin-nav-group"><span>Website</span><svg class="admin-nav-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></summary>
+      <div class="admin-nav-links">
+      <a href="{{ url_for('admin.index') }}" class="{{ 'active' if request.endpoint == 'admin.index' }}"><i data-lucide="home"></i><span>Site dashboard</span></a>
+      <a href="{{ url_for('admin.now_card_editor') }}" class="{{ 'active' if request.endpoint == 'admin.now_card_editor' }}"><i data-lucide="clock"></i><span>NOW card</span></a>
+      <a href="{{ url_for('admin.simple_list', resource='timeline') }}" class="{{ 'active' if request.view_args and request.view_args.get('resource') == 'timeline' }}"><i data-lucide="flag"></i><span>Timeline</span></a>
+      <a href="{{ url_for('admin.simple_list', resource='projects') }}" class="{{ 'active' if request.view_args and request.view_args.get('resource') == 'projects' }}"><i data-lucide="folder"></i><span>Projects</span></a>
+      <a href="{{ url_for('admin.journal_index') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('admin.journal') }}"><i data-lucide="book-open"></i><span>Journal</span></a>
+      <a href="{{ url_for('admin.metrics_index') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('admin.metrics') }}"><i data-lucide="bar-chart-3"></i><span>Metrics</span></a>
+      <a href="{{ url_for('admin.simple_list', resource='learning') }}" class="{{ 'active' if request.view_args and request.view_args.get('resource') == 'learning' }}"><i data-lucide="graduation-cap"></i><span>Learning</span></a>
+      <a href="{{ url_for('admin.simple_list', resource='toolbox') }}" class="{{ 'active' if request.view_args and request.view_args.get('resource') == 'toolbox' }}"><i data-lucide="wrench"></i><span>Toolbox</span></a>
+      <a href="{{ url_for('admin.simple_list', resource='community') }}" class="{{ 'active' if request.view_args and request.view_args.get('resource') == 'community' }}"><i data-lucide="users"></i><span>Community</span></a>
+      <a href="{{ url_for('admin.simple_list', resource='links') }}" class="{{ 'active' if request.view_args and request.view_args.get('resource') == 'links' }}"><i data-lucide="link"></i><span>Links</span></a>
+      <a href="{{ url_for('admin.resume_editor') }}" class="{{ 'active' if request.endpoint == 'admin.resume_editor' }}"><i data-lucide="file-text"></i><span>Resume</span></a>
+      <a href="{{ url_for('admin.simple_list', resource='resume_timeline') }}" class="{{ 'active' if request.view_args and request.view_args.get('resource') == 'resume_timeline' }}"><i data-lucide="history"></i><span>Resume Timeline</span></a>
+      <a href="{{ url_for('admin.simple_list', resource='skills') }}" class="{{ 'active' if request.view_args and request.view_args.get('resource') == 'skills' }}"><i data-lucide="star"></i><span>Skills</span></a>
+      <a href="{{ url_for('admin.simple_list', resource='events') }}" class="{{ 'active' if request.view_args and request.view_args.get('resource') == 'events' }}"><i data-lucide="calendar"></i><span>Events</span></a>
+      <a href="{{ url_for('admin.subscribers_index') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('admin.subscribers') }}"><i data-lucide="mail"></i><span>Subscribers</span></a>
+      <a href="{{ url_for('admin.settings_editor') }}" class="{{ 'active' if request.endpoint == 'admin.settings_editor' }}"><i data-lucide="settings"></i><span>Settings</span></a>
+      <hr>
+      <a href="{{ url_for('admin.tutorials_index') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('admin.tutorials') }}"><i data-lucide="book"></i><span>Tutorials</span></a>
+      <a href="{{ url_for('admin.simple_list', resource='videos') }}" class="{{ 'active' if request.view_args and request.view_args.get('resource') == 'videos' }}"><i data-lucide="video"></i><span>Videos</span></a>
+      <a href="{{ url_for('admin.simple_list', resource='instagram') }}" class="{{ 'active' if request.view_args and request.view_args.get('resource') == 'instagram' }}"><i data-lucide="image"></i><span>Instagram/Reels</span></a>
+      <a href="{{ url_for('admin.pdf_library_index') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('admin.pdf_library') }}"><i data-lucide="folder-open"></i><span>PDF Library</span></a>
+      <span class="admin-nav-phase2"><i data-lucide="key"></i><span>API keys</span> <em>Soon</em></span>
+      </div>
+    </details>
     <hr>
     <a href="{{ url_for('admin.logout') }}"><i data-lucide="log-out"></i><span>Log out</span></a>
   </nav>
+  <script>
+    // Open the group holding the current page; the others as last left on
+    // this device. Runs before the menu paints, so nothing jumps.
+    (function () {
+      var KEY = "gc-nav-open", saved = {};
+      try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) {}
+      document.querySelectorAll(".admin-nav-section").forEach(function (section) {
+        var group = section.dataset.navGroup;
+        section.open = !!section.querySelector("a.active") || saved[group] === true;
+        section.querySelector("summary").addEventListener("click", function () {
+          saved[group] = !section.open;  // the click hasn't toggled it yet
+          try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (_) {}
+        });
+      });
+    })();
+  </script>
 </aside>
 <div class="admin-nav-overlay"></div>
 {% endblock %}

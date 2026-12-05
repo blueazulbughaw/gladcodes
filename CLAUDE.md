@@ -59,6 +59,9 @@ runs this only through Passenger (`passenger_wsgi.py`).
   navy text on it, never white; buttons, links and accents are dark blue
   (`--accent`), never green. Page
   heroes end in the `--shore` wave (base.css), the footer in its own wave.
+  One exception, by request (Dec 2026): the **admin menu** (sidebar and phone
+  drawer) is navy with white text, like WordPress's dark menu, and the current
+  page is marked in aqua. Admin pages themselves stay light.
 - Cards: soft shadows, 12–16px radius.
 - Respect `prefers-reduced-motion`: disable fade-ins, hover lifts,
   progress-bar fills, and count-up animations when set.
@@ -319,7 +322,12 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   devotion, Mental wellbeing (My emotions), Health & fitness (Body, Food,
   Medicines), Growth (Learnings, App ideas), Connectors (Claude connector
   `/connectors/claude`, Phone tracking `/connectors/phone`), then Financial
-  and Website (Site dashboard `/gc-admin/` + all site editors).
+  and Website (Site dashboard `/gc-admin/` + all site editors). "View site"
+  sits above all groups (by request: never scrolled to). Each group header is
+  a `<details>` that opens and closes (like WordPress): all open without JS;
+  the inline script in `_shell.html` opens the current page's group and
+  restores the rest per device (`localStorage` `gc-nav-open`). An open group's
+  links sit on a lighter panel.
 - Input pages **autosave** (the page's form POSTed with `X-Requested-With:
   fetch` on every change; `<noscript>` Save fallback) and each saves ONLY
   its own section's columns (`save_checkin(day, section["fields"])`), so
