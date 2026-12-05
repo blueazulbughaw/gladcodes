@@ -14,7 +14,7 @@
   <div class="admin-page-header">
     <div>
       <h1><i data-lucide="bell" class="checkin-title-icon"></i> Notifications</h1>
-      <span class="admin-meta">Check-in reminders at {{ morning_hour }} and {{ evening_hour }}, and the daily trivia nudge.</span>
+      <span class="admin-meta">Choose what to be reminded about, and when. A reminder is skipped once that thing is logged for the day.</span>
     </div>
   </div>
 
@@ -35,6 +35,40 @@
       </form>
     </div>
     <p class="admin-meta" id="pushStatus" aria-live="polite"></p>
+  </section>
+
+  <section class="card security-card">
+    <h2>What to notify me about</h2>
+    <form method="post" class="notify-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <ul class="notify-list">
+        {% for key, emoji, label, kind, _, _ in reminder_list %}
+        {% set item = schedule.reminders[key] %}
+        <li class="notify-row">
+          <label class="notify-switch">
+            <input type="checkbox" name="on_{{ key }}" value="1" role="switch" {{ 'checked' if item.on }}>
+            <span class="notify-label"><span aria-hidden="true">{{ emoji }}</span> {{ label }}</span>
+          </label>
+          {% if kind == "ready" %}
+          <span class="admin-meta notify-when">As soon as Claude Duet saves it</span>
+          {% else %}
+          <span class="notify-times">
+            {% for t in item.times %}<input type="time" name="times_{{ key }}" value="{{ t }}" aria-label="{{ label }} time {{ loop.index }}">{% endfor %}
+            <input type="time" name="times_{{ key }}" value="" class="notify-add" aria-label="Add a {{ label|lower }} time" title="Add a time">
+          </span>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="admin-meta notify-hint">Clear a time to remove it; fill the empty box to add one. Water reminders are skipped when you're on track for 8 glasses.</p>
+      <div class="notify-quiet">
+        <span>Quiet hours (Duet's "ready" notifications wait until after)</span>
+        <input type="time" name="quiet_from" value="{{ schedule.quiet['from'] }}" aria-label="Quiet from">
+        <span>to</span>
+        <input type="time" name="quiet_until" value="{{ schedule.quiet['until'] }}" aria-label="Quiet until">
+      </div>
+      <button type="submit" name="action" value="save_schedule" class="btn btn-primary">Save</button>
+    </form>
   </section>
 
   <section class="card security-card">

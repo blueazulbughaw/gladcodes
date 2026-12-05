@@ -11,7 +11,7 @@ reach Medicine, Body, Food, Learnings, Emotions or Financial.
 import json
 from datetime import date
 
-from services import devotion, jobs, trivia
+from services import devotion, jobs, reminders, trivia
 
 SERVER_NAME = "glad-codes-devotions"
 SERVER_VERSION = "1.0.0"
@@ -288,6 +288,7 @@ def call_tool(name, args, today: date) -> dict:
                     "existing_bible_passage": result["existing_passage"],
                     "existing_devotion_title": result["existing_title"],
                     "message": _needs_choice_message("a devotion")}
+        reminders.notify_ready("devotion_ready", day)
         return {"saved": True, "date": day.isoformat(), "bible_passage": result["bible_passage"],
                 "chapters_recorded": result["chapters"], "added_below_existing": result["added"]}
     if name == "get_day":
@@ -303,6 +304,7 @@ def call_tool(name, args, today: date) -> dict:
         if result.get("needs_choice"):
             return {"saved": False, "needs_choice": True, "date": day.isoformat(),
                     "existing_cards": result["existing"], "message": _needs_choice_message("trivia")}
+        reminders.notify_ready("trivia_ready", day)
         return {"saved": True, "date": day.isoformat(), "cards_that_day": result["cards"],
                 "added_below_existing": result["added"]}
     if name == "get_trivia":

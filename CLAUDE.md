@@ -107,8 +107,24 @@ flask run
   vars set in the cPanel Python App panel (DB password, etc.) are only
   visible to Passenger, not to `.cpanel.yml` tasks or cron. So the
   reminder cron job just `curl`s `/gc-admin/reminders/tick` (auth-exempt,
-  always 204, sends only an already-due reminder, at most once via
-  `checkin_app_state.reminder_last_sent`).
+  always 204, sends only already-due notifications, each at most once a day
+  via the `reminder_sends` table).
+- **Notifications** (by request, Dec 2026; rules in `services/reminders.py`,
+  settings on Settings → Notifications, stored as JSON in
+  `checkin_app_state.reminder_settings`, defaults filled by `normalize`):
+  "ready" ones when Claude Duet saves today's devotion or trivia
+  (`mcp_server.call_tool` → `reminders.notify_ready`, never raises; held
+  during quiet hours, 22:00-06:00 by default, and sent by the first tick
+  after), and timed ones with editable times: morning/evening prayer,
+  water (several times; skipped when on track for 8 glasses), medicines
+  (skipped when every due dose is taken; as-needed never counts), breakfast,
+  lunch, dinner, emotions, growth & learnings. A time is due for an hour
+  after it (stale ones don't send after a missed tick) and is skipped once
+  that thing is logged today. Each send is claimed by `INSERT IGNORE` into
+  `reminder_sends (send_date, kind)`; kinds are `devotion_ready`,
+  `trivia_ready` or `<key>@HH:MM`. The old fixed morning/evening and
+  `CHECKIN_TRIVIA_HOUR` nudges are gone (`reminder_last_sent` /
+  `trivia_last_sent` columns stay, unused).
 - Passenger is the **only** way Python runs here — there is no standalone
   `python app.py` server in production.
 
@@ -462,9 +478,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   **Learnings** = what did you read `reading`, learnings, wins `win`, notes.
   Prayers have **no checkboxes**: writing the prayer is what counts, and save sets the
   `morning_prayer`/`night_prayer` flags from whether the note has text (so
-  the prayer streak and evening reminder keep working). The evening
-  reminder counts the evening half done once night prayer, win, or mood is
-  set.
+  the prayer streak and the prayer notifications keep working).
 - Any past day is editable: every input page has prev/next arrows and a date picker
   (`?date=YYYY-MM-DD`, clamped to today; no future days) plus an amber
   "You're editing <day>" banner. Autosave, medicine doses and tracked
@@ -579,8 +593,6 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   access is `services/trivia.py`, which only touches `daily_trivia`; never
   log trivia text. Each card is a `title` and a Markdown `body` (max 3,000
   characters), rendered through `render_markdown` like the written
-  devotion. A push nudge goes out in the `CHECKIN_TRIVIA_HOUR` hour (default 7)
-  only if today's trivia exists. Its sent marker is `trivia_last_sent`, not
-  `reminder_last_sent`, which holds one marker and would resend if two
-  reminders shared an hour. My dashboard's Today strip has a 🧠 Trivia
+  devotion. Saving today's trivia sends the "Trivia ready" notification
+  (see Notifications). My dashboard's Today strip has a 🧠 Trivia
   tile. The day arrows are `_day_nav.html`, shared with the check-in pages.

@@ -1113,3 +1113,19 @@ a.overview-card { text-decoration: none; color: inherit; }
 .push-check { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: .35rem; font-size: .92rem; }
 .push-check .is-ok { color: var(--success); }
 .push-check .is-bad { color: #b42318; }
+
+/* Settings → Notifications: what to be reminded about, and when. */
+.notify-list { list-style: none; margin: 0 0 .75rem; padding: 0; display: grid; gap: .25rem; }
+.notify-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem;
+  padding: .65rem 0; border-bottom: 1px solid var(--aqua-soft); }
+.notify-row:last-child { border-bottom: 0; }
+.notify-switch { display: flex; align-items: center; gap: .6rem; font-weight: 600; cursor: pointer; }
+.notify-switch input { width: 1.15rem; height: 1.15rem; accent-color: var(--accent); }
+.notify-times { display: flex; flex-wrap: wrap; gap: .4rem; }
+.notify-times input, .notify-quiet input { font: inherit; padding: .35rem .5rem; border: 1px solid #cfdde6;
+  border-radius: 10px; background: var(--card); color: var(--navy); }
+.notify-times .notify-add { opacity: .55; }
+.notify-times .notify-add:focus, .notify-times .notify-add:valid:not([value=""]) { opacity: 1; }
+.notify-when { font-size: .9rem; }
+.notify-hint { margin: 0 0 1rem; }
+.notify-quiet { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: 1.25rem; font-size: .92rem; }

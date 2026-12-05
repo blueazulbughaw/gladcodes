@@ -1,48 +1,213 @@
-"""Check-in reminder schedule, driven by GET /gc-admin/reminders/tick.
+"""Notification schedule, driven by GET /gc-admin/reminders/tick.
 
 A cron job (installed by .cpanel.yml on deploy) pings that URL every 15
 minutes. It runs inside the Passenger app on purpose: env vars set in the
 cPanel Python App panel (DB password etc.) only exist there, not in a cron
-shell. Each tick sends at most the one reminder that's due, and
-claim_reminder() makes sure it goes out once even though the tick repeats
-within the hour (and even if a stranger pings the URL).
+shell.
+
+Two kinds of notification (by request, Dec 2026), each switched on/off and
+timed on Settings → Notifications (stored in checkin_app_state.reminder_settings):
+
+- "Ready" ones: Claude Duet saved today's devotion / trivia. Sent right
+  away by the connector (notify_ready), or by the next tick if Duet saved
+  during quiet hours (22:00-06:00 by default), so nothing buzzes at night.
+- Timed ones: prayers, water, medicines, meals, emotions, learnings. Each
+  time is due for an hour after it (a late tick still sends it; a stale one
+  doesn't) and is skipped when that thing is already logged today.
+
+Every send is claimed once per day and kind in reminder_sends (INSERT
+IGNORE), so repeated ticks, a stranger pinging the tick URL, or the
+connector and a tick racing each other can't send it twice.
 """
-from database.db import transaction
+import json
+import logging
+import math
+import re
+from datetime import datetime, time, timedelta
+
+from database.db import execute, query_one, transaction, utc_now
+
+log = logging.getLogger(__name__)
+
+DUE_WINDOW = timedelta(hours=1)
+WATER_GOAL = 8
+
+# key, emoji, label, kind ("ready" or "timed"), default times, endpoint
+REMINDERS = (
+    ("devotion_ready", "📖", "Devotion ready", "ready", (), "admin.checkin_devotion"),
+    ("trivia_ready", "🧠", "Trivia ready", "ready", (), "admin.trivia_page"),
+    ("morning_prayer", "🙏", "Morning prayer", "timed", ("06:00",), "admin.checkin_prayer"),
+    ("evening_prayer", "🌙", "Evening prayer", "timed", ("21:00",), "admin.checkin_prayer"),
+    ("water", "💧", "Water", "timed", ("10:00", "13:00", "16:00", "19:00"), "admin.checkin_food"),
+    ("medicine", "💊", "Medicines", "timed", ("08:00", "20:00"), "admin.checkin_medicine"),
+    ("breakfast", "🍳", "Breakfast", "timed", ("08:30",), "admin.checkin_food"),
+    ("lunch", "🥗", "Lunch", "timed", ("12:30",), "admin.checkin_food"),
+    ("dinner", "🍲", "Dinner", "timed", ("18:30",), "admin.checkin_food"),
+    ("emotions", "😊", "Emotions", "timed", ("20:00",), "admin.checkin_emotions"),
+    ("learnings", "📚", "Growth & learnings", "timed", ("20:30",), "admin.checkin_learnings"),
+)
+BY_KEY = {r[0]: r for r in REMINDERS}
+MAX_TIMES = 8
+DEFAULT_QUIET = {"from": "22:00", "until": "06:00"}
+_HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
-def evening_done(entry) -> bool:
-    return bool(entry and (entry["night_prayer"] or entry["win"] or entry["mood"]))
+# ---------- settings ----------
+
+def clean_time(value):
+    value = (value or "").strip()
+    return value if _HHMM.match(value) else None
 
 
-def due_reminder(hour, morning_hour, evening_hour, entry):
-    if hour == morning_hour and entry is None:
-        return "morning"
-    if hour == evening_hour and not evening_done(entry):
-        return "evening"
-    return None
+def defaults():
+    return {"reminders": {key: {"on": True, "times": list(times)} for key, _, _, _, times, _ in REMINDERS},
+            "quiet": dict(DEFAULT_QUIET)}
 
 
-def reminder_text(kind, entry):
-    if kind == "morning":
-        return "Good morning ☀️", "Start with your morning prayer, then your medicine and a glass of water, before Instagram."
-    if entry and entry["bible_passage"]:
-        return "Night prayer time 🌙", "Close the day: how you felt and why, what you're thankful for, and your win."
-    return "Night prayer time 🌙", "Close the day: how you felt, what you're thankful for, and today's Bible passage."
+def normalize(raw):
+    """Settings from storage or a form, with unknown keys dropped and every
+    missing value filled from defaults()."""
+    out = defaults()
+    raw = raw if isinstance(raw, dict) else {}
+    for key, item in (raw.get("reminders") or {}).items():
+        if key not in BY_KEY or not isinstance(item, dict):
+            continue
+        out["reminders"][key]["on"] = bool(item.get("on"))
+        if BY_KEY[key][3] == "timed" and isinstance(item.get("times"), list):
+            times = sorted({t for t in (clean_time(v) for v in item["times"]) if t})[:MAX_TIMES]
+            out["reminders"][key]["times"] = times
+    quiet = raw.get("quiet") or {}
+    for edge in ("from", "until"):
+        out["quiet"][edge] = clean_time(quiet.get(edge)) or DEFAULT_QUIET[edge]
+    return out
 
 
-TRIVIA_TEXT = ("Today's trivia is ready 🧠", "Three new things to read this morning.")
+def load_settings():
+    row = query_one("SELECT reminder_settings FROM checkin_app_state WHERE id = 1")
+    try:
+        return normalize(json.loads(row["reminder_settings"]) if row and row["reminder_settings"] else {})
+    except ValueError:
+        return defaults()
 
 
-def claim_reminder(marker: str, column: str = "reminder_last_sent") -> bool:
-    """Atomically record that `marker` (e.g. "2026-10-16:morning") is being
-    sent. False if some earlier tick already sent it. `column` is a fixed name
-    from the caller, never input: the trivia nudge keeps its own marker."""
+def save_settings(settings):
+    execute("UPDATE checkin_app_state SET reminder_settings = %s WHERE id = 1",
+            (json.dumps(normalize(settings)),))
+
+
+# ---------- what's due ----------
+
+def _at(day, hhmm):
+    hour, minute = map(int, hhmm.split(":"))
+    return datetime.combine(day, time(hour, minute))
+
+
+def in_quiet_hours(now, quiet):
+    """True between quiet["from"] and quiet["until"] (wrapping past midnight)."""
+    t = now.strftime("%H:%M")
+    start, end = quiet["from"], quiet["until"]
+    return (start <= t or t < end) if start > end else (start <= t < end)
+
+
+def _text(entry, key):
+    return bool(entry and (entry.get(key) or "").strip()) if entry else False
+
+
+def medicines_left(meds, taken, day, due):
+    """Doses still to take today (as-needed medicines never count)."""
+    left = 0
+    for med in meds:
+        if med["frequency"] == "as_needed" or not due(med, day):
+            continue
+        left += max(0, med["doses"] - len(taken.get((med["id"], day), ())))
+    return left
+
+
+def is_done(key, entry, slot, slots, medicine_left=0):
+    """Already logged, so skip it. slot/slots = which of the reminder's
+    times this is (1-based) and how many there are (water spreads the goal)."""
+    if key == "morning_prayer":
+        return bool(entry and entry.get("morning_prayer"))
+    if key == "evening_prayer":
+        return bool(entry and entry.get("night_prayer"))
+    if key == "water":
+        glasses = (entry or {}).get("water_glasses") or 0
+        return glasses >= min(WATER_GOAL, math.ceil(WATER_GOAL * slot / slots))
+    if key == "medicine":
+        return medicine_left == 0
+    if key in ("breakfast", "lunch", "dinner"):
+        return _text(entry, f"food_{key}")
+    if key == "emotions":
+        return bool(entry and entry.get("mood"))
+    if key == "learnings":
+        return any(_text(entry, k) for k in ("learnings", "reading", "win"))
+    return False
+
+
+def due_timed(now, settings, entry, medicine_left=0):
+    """[(key, "HH:MM", slot, slots)] whose time passed less than an hour ago
+    and that aren't done yet. Claiming (once per day) is the caller's job."""
+    due = []
+    for key, _, _, kind, _, _ in REMINDERS:
+        item = settings["reminders"][key]
+        if kind != "timed" or not item["on"]:
+            continue
+        times = item["times"]
+        for slot, hhmm in enumerate(times, 1):
+            start = _at(now.date(), hhmm)
+            if start <= now.replace(tzinfo=None) < start + DUE_WINDOW and not is_done(key, entry, slot, len(times), medicine_left):
+                due.append((key, hhmm, slot, len(times)))
+    return due
+
+
+def message(key, entry=None, medicine_left=0):
+    """(title, body) for a notification."""
+    glasses = (entry or {}).get("water_glasses") or 0
+    return {
+        "devotion_ready": ("Today's devotion is ready 📖", "Claude Duet saved it. Read it, then write your own thoughts."),
+        "trivia_ready": ("Today's trivia is ready 🧠", "Three new things to read."),
+        "morning_prayer": ("Morning prayer 🙏", "Start the day with God, before anything else."),
+        "evening_prayer": ("Evening prayer 🌙", "Close the day with God: thank Him for today."),
+        "water": ("Time for water 💧", f"You're at {glasses} of {WATER_GOAL} glasses. Have one and tap it in."),
+        "medicine": ("Medicine time 💊", f"{medicine_left} dose{'s' if medicine_left != 1 else ''} still to take today."),
+        "breakfast": ("Breakfast 🍳", "What are you having? Log it."),
+        "lunch": ("Lunch 🥗", "Take a break and log your lunch."),
+        "dinner": ("Dinner 🍲", "Log what you had for dinner."),
+        "emotions": ("How are you feeling? 😊", "Take a moment: your mood, your energy and one thing you're thankful for."),
+        "learnings": ("What did you learn today? 📚", "Your reading, a learning and today's win."),
+    }[key]
+
+
+# ---------- sending ----------
+
+def claim(day, kind) -> bool:
+    """True only for the first caller to claim this notification today."""
     with transaction() as cursor:
-        cursor.execute(
-            f"""
-            UPDATE checkin_app_state SET {column} = %s
-            WHERE id = 1 AND ({column} IS NULL OR {column} <> %s)
-            """,
-            (marker, marker),
-        )
+        cursor.execute("INSERT IGNORE INTO reminder_sends (send_date, kind, sent_at) VALUES (%s, %s, %s)",
+                       (day, kind[:40], utc_now()))
         return cursor.rowcount == 1
+
+
+def ready_now(key, day, now, settings):
+    """Should the "ready" notification for `day` go out at `now`?"""
+    return (settings["reminders"][key]["on"] and day == now.date()
+            and not in_quiet_hours(now, settings["quiet"]))
+
+
+def notify_ready(key, day):
+    """Called by the connector right after Duet saves a devotion or trivia
+    (only today's counts). Quiet hours: the next tick after them sends it instead. Never
+    raises: a failed push must not fail Duet's save."""
+    try:
+        from flask import url_for
+
+        from blueprints.admin.checkin import local_now
+        from services import push
+
+        if not push.enabled():
+            return
+        now = local_now()
+        if ready_now(key, day, now, load_settings()) and claim(day, key):
+            push.send_to_all(*message(key), url_for(BY_KEY[key][5]), tag=key)
+    except Exception as e:  # noqa: BLE001
+        log.warning("Ready notification failed (%s)", type(e).__name__)

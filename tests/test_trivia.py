@@ -172,31 +172,16 @@ class PageTests(unittest.TestCase):
         self.assertEqual(self.app.test_client().get("/gc-admin/trivia").status_code, 302)
 
 
-class NudgeTests(unittest.TestCase):
-    def tick(self, hour, cards, claimed=True):
-        app = create_app()
-        app.config.update(TESTING=True, VAPID_PUBLIC_KEY="pub", VAPID_PRIVATE_KEY="priv", CHECKIN_TRIVIA_HOUR=7)
-        with patch("blueprints.admin.app_shell.local_now", return_value=datetime(2026, 12, 3, hour, 5)), \
-             patch("blueprints.admin.app_shell.query_one", return_value=None), \
-             patch("blueprints.admin.app_shell.trivia.get_trivia", return_value=cards), \
-             patch("blueprints.admin.app_shell.claim_reminder", return_value=claimed) as claim, \
-             patch("blueprints.admin.app_shell.send_to_all") as send:
-            self.assertEqual(app.test_client().get("/gc-admin/reminders/tick").status_code, 204)
-        return claim, send
+class ReadyNotificationTests(unittest.TestCase):
+    @patch("services.mcp_server.reminders.notify_ready")
+    @patch("services.mcp_server.trivia.save_trivia", return_value={"saved": True, "added": False, "cards": 3})
+    def test_saving_trivia_sends_the_ready_notification(self, _save, notify):
+        mcp_server.call_tool("save_trivia", {"cards": CARDS}, DAY)
+        notify.assert_called_once_with("trivia_ready", DAY)
 
-    def test_sent_once_and_opens_the_page(self):
-        claim, send = self.tick(7, CARDS)
-        claim.assert_called_once_with("2026-12-03:trivia", "trivia_last_sent")
-        self.assertEqual(send.call_args[0][2], "/gc-admin/trivia")
-        _, send = self.tick(7, CARDS, claimed=False)
-        send.assert_not_called()
+    @patch("services.mcp_server.reminders.notify_ready")
+    @patch("services.mcp_server.trivia.save_trivia", return_value={"saved": False, "needs_choice": True, "existing": CARDS})
+    def test_not_when_nothing_was_saved(self, _save, notify):
+        mcp_server.call_tool("save_trivia", {"cards": CARDS}, DAY)
+        notify.assert_not_called()
 
-    def test_quiet_without_trivia_or_at_other_hours(self):
-        for hour, cards in ((7, []), (10, CARDS)):
-            claim, send = self.tick(hour, cards)
-            claim.assert_not_called()
-            send.assert_not_called()
-
-
-if __name__ == "__main__":
-    unittest.main()

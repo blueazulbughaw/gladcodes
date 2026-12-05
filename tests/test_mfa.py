@@ -7,7 +7,7 @@ from blueprints.admin import mfa as gate
 from blueprints.admin.auth import COOKIE_NAME, PENDING_COOKIE, issue_pending_token, issue_token, verify_token
 from blueprints.admin.csrf import CSRF_COOKIE_NAME
 from services import mfa as mfa_service
-from services import totp
+from services import reminders, totp
 
 RFC_SECRET = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"  # "12345678901234567890", RFC 6238 test key
 
@@ -307,7 +307,8 @@ class NotificationsPageTests(unittest.TestCase):
         self.client = self.app.test_client()
         self.client.set_cookie(CSRF_COOKIE_NAME, "t")
         for target, kwargs in (("blueprints.admin.mfa.session_state", {"return_value": "ok"}),
-                               ("blueprints.admin.app_shell.push.list_devices", {"return_value": [self.PHONE]})):
+                               ("blueprints.admin.app_shell.push.list_devices", {"return_value": [self.PHONE]}),
+                               ("blueprints.admin.app_shell.reminders.load_settings", {"side_effect": reminders.defaults})):
             p = patch(target, **kwargs)
             p.start()
             self.addCleanup(p.stop)
@@ -343,3 +344,18 @@ class NotificationsPageTests(unittest.TestCase):
         resp = self.client.post("/gc-admin/notifications", data={"action": "test_push"})
         self.assertEqual(resp.status_code, 400)
         deliver.assert_not_called()
+
+    @patch("blueprints.admin.app_shell.reminders.save_settings")
+    def test_schedule_lists_every_reminder_and_saves(self, save):
+        body = self.client.get("/gc-admin/notifications").get_data(as_text=True)
+        for key in reminders.BY_KEY:
+            self.assertIn(f'name="on_{key}"', body)
+        self.assertIn('name="times_water" value="13:00"', body)
+        self.assertIn("As soon as Claude Duet saves it", body)
+        self.client.post("/gc-admin/notifications", data={
+            "csrf_token": "t", "action": "save_schedule", "on_water": "1",
+            "times_water": ["09:30", "", "15:00"], "quiet_from": "23:00", "quiet_until": "07:00"})
+        saved = save.call_args[0][0]
+        self.assertEqual(saved["reminders"]["water"], {"on": True, "times": ["09:30", "", "15:00"]})
+        self.assertFalse(saved["reminders"]["morning_prayer"]["on"])  # unticked switch = off
+        self.assertEqual(saved["quiet"], {"from": "23:00", "until": "07:00"})

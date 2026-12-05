@@ -890,3 +890,15 @@ ALTER TABLE checkin_app_state ADD COLUMN IF NOT EXISTS trivia_last_sent VARCHAR(
 -- "Sign out of all devices" (Sign-in & devices): sessions issued before this
 -- UTC time are refused; the device that pressed it gets a fresh one.
 ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS sessions_valid_after DATETIME NULL;
+
+-- Notifications (Settings → Notifications, Dec 2026): which reminders are on
+-- and their times, as JSON (services/reminders.normalize fills defaults), and
+-- one row per notification sent per day so each goes out once.
+ALTER TABLE checkin_app_state ADD COLUMN IF NOT EXISTS reminder_settings TEXT;
+
+CREATE TABLE IF NOT EXISTS reminder_sends (
+    send_date DATE NOT NULL,
+    kind VARCHAR(40) NOT NULL,
+    sent_at DATETIME NOT NULL,
+    PRIMARY KEY (send_date, kind)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

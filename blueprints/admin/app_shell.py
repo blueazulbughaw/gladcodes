@@ -11,7 +11,7 @@ from flask import Response, current_app, jsonify, render_template, request, url_
 
 from database.db import query_one
 from services import trivia
-from services.reminders import TRIVIA_TEXT, claim_reminder, due_reminder, reminder_text
+from services import reminders, tracking
 
 from services import push
 from services.push import delete_subscription, enabled, save_subscription, send_to_all
@@ -131,6 +131,14 @@ def notifications():
     test, and see what each subscribed device said (by request, like
     Secret Santa's Send Me a Test)."""
     message = error = results = None
+    if request.method == "POST" and request.form.get("action") == "save_schedule":
+        reminders.save_settings({
+            "reminders": {key: {"on": request.form.get(f"on_{key}") == "1",
+                                "times": request.form.getlist(f"times_{key}")}
+                          for key in reminders.BY_KEY},
+            "quiet": {"from": request.form.get("quiet_from"), "until": request.form.get("quiet_until")},
+        })
+        message = "Saved."
     if request.method == "POST" and request.form.get("action") == "test_push":
         if not enabled():
             error = "Notifications aren't set up on the server yet."
@@ -149,6 +157,7 @@ def notifications():
     return render_template(
         "notifications.html", message=message, error=error, push_on=enabled(), push_results=results,
         push_devices=devices, vapid_public_key=current_app.config.get("VAPID_PUBLIC_KEY") or None,
+        schedule=reminders.load_settings(), reminder_list=reminders.REMINDERS,
         morning_hour=hour_label(current_app.config["CHECKIN_MORNING_HOUR"]),
         evening_hour=hour_label(current_app.config["CHECKIN_EVENING_HOUR"]),
     )
@@ -157,18 +166,29 @@ def notifications():
 @admin_bp.route("/reminders/tick")
 def reminders_tick():
     """Pinged every 15 minutes by the cron job .cpanel.yml installs. Exempt
-    from auth (cron has no session) — safe because it can only send the
-    reminder that's already due, once (claim_reminder), and always answers
-    an empty 204 so it reveals nothing."""
+    from auth (cron has no session) — safe because it can only send what's
+    already due, once per day each (reminders.claim), and always answers an
+    empty 204 so it reveals nothing. Rules: services/reminders.py."""
     if enabled():
         now = local_now()
-        entry = query_one("SELECT * FROM daily_checkins WHERE checkin_date = %s", (now.date(),))
-        kind = due_reminder(now.hour, current_app.config["CHECKIN_MORNING_HOUR"],
-                            current_app.config["CHECKIN_EVENING_HOUR"], entry)
-        if kind and claim_reminder(f"{now.date().isoformat()}:{kind}"):
-            title, body = reminder_text(kind, entry)
-            send_to_all(title, body, url_for("admin.personal_dashboard"), tag=f"checkin-{kind}")
-        if (now.hour == current_app.config["CHECKIN_TRIVIA_HOUR"] and trivia.get_trivia(now.date())
-                and claim_reminder(f"{now.date().isoformat()}:trivia", "trivia_last_sent")):
-            send_to_all(*TRIVIA_TEXT, url_for("admin.trivia_page"), tag="checkin-trivia")
+        today = now.date()
+        settings = reminders.load_settings()
+        entry = query_one("SELECT * FROM daily_checkins WHERE checkin_date = %s", (today,))
+
+        # Ready ones Duet saved while quiet hours held them back.
+        ready = {"devotion_ready": bool(entry and (entry.get("devotion_markdown") or "").strip()),
+                 "trivia_ready": bool(trivia.get_trivia(today))}
+        for key, saved in ready.items():
+            if saved and reminders.ready_now(key, today, now, settings) and reminders.claim(today, key):
+                send_to_all(*reminders.message(key), url_for(reminders.BY_KEY[key][5]), tag=key)
+
+        medicine_left = 0
+        if settings["reminders"]["medicine"]["on"]:
+            meds = [dict(m, doses=tracking.dose_count(m)) for m in tracking.active_medications()]
+            medicine_left = reminders.medicines_left(meds, tracking.doses_taken(today, today), today,
+                                                     tracking.medication_due)
+        for key, hhmm, _, _ in reminders.due_timed(now, settings, entry, medicine_left):
+            if reminders.claim(today, f"{key}@{hhmm}"):
+                send_to_all(*reminders.message(key, entry, medicine_left),
+                            url_for(reminders.BY_KEY[key][5]), tag=key)
     return "", 204
