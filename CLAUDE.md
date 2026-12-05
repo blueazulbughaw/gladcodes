@@ -41,7 +41,7 @@ runs this only through Passenger (`passenger_wsgi.py`).
   randomized filenames.
 - GitHub API calls must degrade gracefully: on any failure (rate limit,
   timeout, network error), hide the GitHub section — never break the page.
-  Responses are cached (`github_cache` table, 1 hour TTL) so a page load
+  Responses are cached (`github_cache` table, 15 minute TTL) so a page load
   never blocks on GitHub.
 
 ## Design tokens (don't reinvent these)
@@ -119,9 +119,28 @@ flask run
 
 `services/github.py` checks `github_cache` (keyed by `cache_key`, e.g.
 `profile:<username>`) before calling the GitHub API. A row older than
-`GITHUB_CACHE_TTL_SECONDS` (1 hour) is treated as stale. On any API failure,
+`GITHUB_CACHE_TTL_SECONDS` (15 minutes) is treated as stale. On any API failure,
 return `None`/`[]` and let the caller hide the section — never raise up
 into a page render.
+
+A push clears the cache at once: GitHub calls the webhook `POST /hooks/github`
+(`blueprints/api/hooks.py`, its own `hooks_bp` because `api_bp` prefixes
+`/api/v1`), which checks `X-Hub-Signature-256` against `GITHUB_WEBHOOK_SECRET`
+and deletes the `profile:%`, `activity:%` and `stats:%` rows. No CSRF or
+login (the HMAC is the protection); an unsigned, wrongly signed or GET
+request, or no secret set, gets an empty 404 so it doesn't reveal itself.
+Never link it or add it to the sitemap.
+
+**Live counters** ("The numbers behind the building", home + /dashboard):
+`services/stats.get_live_stats()` reads `stat_counters` for label, suffix
+and order, then calculates the value by label (case-insensitive): "project"
+= in_progress + experimental projects, "journal" = published posts,
+"commit" / "streak" = `github.get_contribution_stats()` (GraphQL, needs
+`GITHUB_TOKEN`; commits this calendar year incl. private-repo count; streak
+from the past year's calendar so it survives New Year, counting from
+yesterday when today has nothing yet, `compute_streak`, cached as
+`stats:<username>`). When GitHub returns None the stored values are shown;
+other labels are shown as stored. Page tests patch `routes.get_live_stats`.
 
 ## Phase 2
 

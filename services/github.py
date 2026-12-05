@@ -10,6 +10,7 @@ from flask import current_app
 from database.db import execute, query_one
 
 GITHUB_API_BASE = "https://api.github.com"
+GITHUB_GRAPHQL_URL = "https://api.github.com/graphql"
 
 
 def _headers() -> dict:
@@ -38,7 +39,7 @@ def set_cached(cache_key: str, payload) -> None:
     # and get_cached() below compares fetched_at against datetime.now(utc).
     # If the server isn't configured for UTC, that mismatch makes the TTL
     # check wrong in either direction (cache never hits, or serves stale
-    # data far past 1 hour).
+    # data far past the TTL).
     execute(
         """
         INSERT INTO github_cache (cache_key, payload, fetched_at)
@@ -53,7 +54,7 @@ def get_profile_summary(username: str):
     """Return {"profile": {...}, "repos": [...]} or None on any failure.
 
     Repos are the 6 most recently pushed-to, non-fork repos. Cached (github_cache,
-    1 hour TTL) so a page render never blocks on the GitHub API.
+    GITHUB_CACHE_TTL_SECONDS) so a page render never blocks on the GitHub API.
     """
     if not username:
         return None
@@ -160,7 +161,8 @@ def get_weekly_activity(username: str, weeks: int = 12):
 
     Built from the public events feed, which covers ~90 days / 300 events —
     enough for 12 weeks. Cached like everything else here, so the dashboard
-    picks up new pushes within an hour without ever blocking on GitHub.
+    picks up new pushes within the cache TTL (or at once, via the push
+    webhook in blueprints/api/hooks.py) without ever blocking on GitHub.
     """
     if not username:
         return None
@@ -188,5 +190,93 @@ def get_weekly_activity(username: str, weeks: int = 12):
         return None
 
     payload = bucket_pushes_by_week(events, datetime.now(timezone.utc).date(), weeks)
+    set_cached(cache_key, payload)
+    return payload
+
+
+def compute_streak(days, today) -> int:
+    """Consecutive days with at least one contribution, counting back from
+    today. If today has none yet, count from yesterday, so the streak doesn't
+    drop to 0 every midnight. `days` is GitHub's contributionDays list
+    ({"date": "YYYY-MM-DD", "contributionCount": n}). Pure function (no I/O).
+    """
+    counts = {}
+    for day in days:
+        counts[day["date"]] = counts.get(day["date"], 0) + int(day.get("contributionCount") or 0)
+    current = today if counts.get(today.isoformat(), 0) > 0 else today - timedelta(days=1)
+    streak = 0
+    while counts.get(current.isoformat(), 0) > 0:
+        streak += 1
+        current -= timedelta(days=1)
+    return streak
+
+
+# `year` gives this calendar year's commit totals. `recent` (no from/to = the
+# past year) is only for the streak, so a streak running over New Year's Day
+# isn't cut off on Jan 1.
+CONTRIBUTIONS_QUERY = """
+query($login: String!, $from: DateTime!, $to: DateTime!) {
+  user(login: $login) {
+    year: contributionsCollection(from: $from, to: $to) {
+      totalCommitContributions
+      restrictedContributionsCount
+    }
+    recent: contributionsCollection {
+      contributionCalendar { weeks { contributionDays { date contributionCount } } }
+    }
+  }
+}
+"""
+
+
+def get_contribution_stats(username: str):
+    """Return {"commits_this_year": int, "streak_days": int}, or None on any
+    failure (callers keep their stored fallback numbers).
+
+    Uses the GraphQL API, which always needs a token: without GITHUB_TOKEN
+    this returns None without calling GitHub. commits_this_year adds
+    restrictedContributionsCount, the private-repo activity GitHub only
+    reports as a count. Cached under stats:<username> like everything else.
+    """
+    if not username or not current_app.config.get("GITHUB_TOKEN"):
+        return None
+
+    cache_key = f"stats:{username}"
+    cached = get_cached(cache_key)
+    if cached is not None:
+        return cached
+
+    now = datetime.now(timezone.utc)
+    start = datetime(now.year, 1, 1, tzinfo=timezone.utc)
+    variables = {
+        "login": username,
+        "from": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "to": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    try:
+        resp = requests.post(
+            GITHUB_GRAPHQL_URL,
+            headers=_headers(),
+            json={"query": CONTRIBUTIONS_QUERY, "variables": variables},
+            timeout=5,
+        )
+        resp.raise_for_status()
+        body = resp.json()
+        if body.get("errors"):
+            return None
+        user = body["data"]["user"]
+        year = user["year"]
+        days = [
+            day
+            for week in user["recent"]["contributionCalendar"]["weeks"]
+            for day in week["contributionDays"]
+        ]
+        payload = {
+            "commits_this_year": int(year["totalCommitContributions"]) + int(year["restrictedContributionsCount"]),
+            "streak_days": compute_streak(days, now.date()),
+        }
+    except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
     set_cached(cache_key, payload)
     return payload

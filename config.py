@@ -32,7 +32,10 @@ class Config:
     DB_PASSWORD = os.environ.get("DB_PASSWORD", "")
 
     GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "")
-    GITHUB_CACHE_TTL_SECONDS = 60 * 60  # 1 hour
+    GITHUB_CACHE_TTL_SECONDS = 15 * 60  # 15 minutes; the push webhook clears it sooner
+    # Shared secret for the GitHub push webhook (POST /hooks/github). Empty =
+    # the webhook answers 404 to everything.
+    GITHUB_WEBHOOK_SECRET = os.environ.get("GITHUB_WEBHOOK_SECRET", "")
 
     # Fallback for which calendar day the daily check-in counts as "today",
     # used until the Today app reports the phone's timezone (checkin.py).

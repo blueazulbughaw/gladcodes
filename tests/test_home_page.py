@@ -34,7 +34,7 @@ class HomePageTests(unittest.TestCase):
         self.client = app.test_client()
 
     def get_home(self, github=None):
-        with patch("blueprints.public.routes.query", side_effect=fake_query), \
+        with patch("blueprints.public.routes.query", side_effect=fake_query),              patch("blueprints.public.routes.get_live_stats", side_effect=lambda: fake_query("FROM stat_counters")), \
              patch("blueprints.public.routes.query_one", return_value=NOW), \
              patch("blueprints.public.routes.get_chart_series", return_value={"labels": ["W1"], "data": [5]}), \
              patch("blueprints.public.routes.configured_username", return_value=None), \

@@ -11,6 +11,7 @@
     <a class="btn btn-primary" href="{{ url_for('admin.simple_create', resource=resource) }}">{{ config.add_button_label or ('Add ' ~ config.title) }}</a>
     {% endif %}
   </div>
+  {% if config.note %}<p class="admin-page-note">{{ config.note }}</p>{% endif %}
 
   {% if config.list_view == 'event_cards' %}
   {# Events-only: has its own upcoming/past split and TBA-date handling

@@ -162,6 +162,7 @@ RESOURCES = {
         "table": "stat_counters",
         "title": "Stat Counters",
         "order_by": "sort_order",
+        "note": "Rows whose label contains project, journal, commit or streak are calculated automatically; the value here is only a fallback.",
         "fields": [
             ("label", "text", "Label"),
             ("value", "int", "Value"),

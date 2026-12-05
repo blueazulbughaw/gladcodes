@@ -226,6 +226,8 @@ body.admin-body { display: flex; min-height: 100vh; align-items: stretch; }
   margin-bottom: 1.5rem;
 }
 .admin-page-header h1 { font-family: var(--font-heading); font-size: 1.5rem; margin: 0; }
+/* A one-line explanation under a page title (simple_crud "note"). */
+.admin-page-note { margin: -0.5rem 0 1.25rem; max-width: 46rem; font-size: 0.9rem; color: rgba(var(--navy-rgb), 0.75); }
 .admin-meta { color: rgba(var(--navy-rgb), 0.6); font-size: 0.9rem; }
 .admin-subheading { font-size: 1.05rem; margin: 2rem 0 1rem; }
 .admin-error {

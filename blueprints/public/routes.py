@@ -11,6 +11,7 @@ from services.github import configured_username, get_profile_summary, get_weekly
 from services.github import normalize_username as _normalize_github_username
 from services.mail import send_contact_email
 from services.metrics import get_chart_series
+from services.stats import get_live_stats
 
 from . import public_bp
 
@@ -75,7 +76,7 @@ def inject_site_globals():
 @public_bp.route("/")
 def home():
     now = query_one("SELECT * FROM now_card WHERE id = 1")
-    stats = query("SELECT * FROM stat_counters ORDER BY sort_order")
+    stats = get_live_stats()
     projects = query("SELECT * FROM projects ORDER BY sort_order")
     journal_posts = query(
         """
@@ -116,7 +117,7 @@ def home():
 
 @public_bp.route("/dashboard")
 def dashboard():
-    stats = query("SELECT * FROM stat_counters ORDER BY sort_order")
+    stats = get_live_stats()
     coding_hours = get_chart_series("coding_hours_weekly")
     features_shipped = get_chart_series("features_shipped_monthly")
     learning_metrics = get_chart_series("learning_metrics")

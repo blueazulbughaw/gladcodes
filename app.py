@@ -22,6 +22,10 @@ def create_app(config_class=Config):
     app.register_blueprint(admin_bp)
     app.register_blueprint(api_bp)
 
+    # GitHub push webhook (/hooks/github): its own prefix, outside /api/v1.
+    from blueprints.api.hooks import hooks_bp
+    app.register_blueprint(hooks_bp)
+
     # OAuth discovery for the Claude connector must live under /.well-known/
     # (see blueprints/admin/connector.py); it answers only path-suffixed URLs.
     from blueprints.admin.connector import wellknown_bp
