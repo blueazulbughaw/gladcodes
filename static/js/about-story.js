@@ -67,10 +67,11 @@
           y = -up;
           up += card.offsetHeight + 12;
           var clear = view.h - 64 - up > view.h * PLANE_Y + 30;  // never cover the plane
-          opacity = age === 0 ? 1 : (age === 1 && clear ? 0.78 : 0);
+          opacity = age === 0 ? 1 : (age === 1 && clear ? 0.5 : 0);
         }
         card.style.opacity = opacity;
         card.style.transform = "translateY(" + y + "px)";
+        card.classList.toggle("is-current", age === 0 && !ending);  // the one being read glows
       }
     }
 
@@ -125,7 +126,7 @@
       ScrollTrigger.removeEventListener("refresh", refresh);
       root.classList.remove("trip-live");
       map.style.transform = plane.style.transform = plane.style.opacity = "";
-      cards.forEach(function (card) { card.style.opacity = card.style.transform = ""; });
+      cards.forEach(function (card) { card.style.opacity = card.style.transform = ""; card.classList.remove("is-current"); });
       legs.forEach(function (l) { l.part = null; l.el.style.visibility = l.el.style.strokeDasharray = ""; });
     };
   });
