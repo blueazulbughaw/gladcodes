@@ -368,8 +368,11 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   `routes.story_chapters`). One map
   (`static/img/world-map.svg`, 10 units per degree) stays on screen with CSS
   sticky while `about-story.js` flies the plane between `JOURNEY_STOPS` and
-  adds one small card per story, always centred at the bottom on every screen
-  size (by request); the previous card moves up and stays, faded. Earlier versions (pinned intros, a scene per
+  shows the cards as a short list that scrolls up one card per step, always
+  centred at the bottom on every screen size (by request): the card being
+  read in the middle with a glowing border, the previous one above and the
+  next one below, both faded and shrunk to their titles (the previous one
+  hides if it would cover the plane). Earlier versions (pinned intros, a scene per
   chapter) were rejected as heavy, big and repetitive: keep it light. With no JS or reduced motion it's a plain map with the
   cards listed below; live-only layout sits behind `html.trip-live`.
 - Resume has hero actions, a sticky-pinned Experience split with role cards,

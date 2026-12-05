@@ -52,10 +52,14 @@
       view.scale = Math.max(view.h / MAP_H, view.w / MAP_W) * 1.15;
     }
 
-    // The newest card sits at the bottom; the one before it moves up, faded.
-    // The finale clears the stack and fades in on its own, a touch larger.
+    // Reads like a scrolling list: the card being read in the middle, the one
+    // before it above and the next one peeking below, both faded and shrunk
+    // to their titles. Each step slides the whole list up by one card.
+    // The finale clears the list and fades in on its own, a touch larger.
     function stack(current) {
-      var up = 0, ending = cards[current] === finale;
+      var ending = cards[current] === finale;
+      var next = !ending && cards[current + 1] && cards[current + 1] !== finale ? current + 1 : current;
+      var up = 0;
       for (var n = cards.length - 1; n >= 0; n--) {
         var card = cards[n], age = current - n, opacity = 0, y = 48;
         if (card === finale) {
@@ -63,11 +67,12 @@
           card.style.transform = ending ? "none" : "translateY(24px) scale(0.96)";
           continue;
         }
-        if (age >= 0 && !ending) {
+        card.classList.toggle("is-past", age !== 0);  // before measuring: it changes the height
+        if (n <= next && !ending) {  // from the next card up, each sits on the one below
           y = -up;
           up += card.offsetHeight + 12;
           var clear = view.h - 64 - up > view.h * PLANE_Y + 30;  // never cover the plane
-          opacity = age === 0 ? 1 : (age === 1 && clear ? 0.5 : 0);
+          opacity = age === 0 ? 1 : ((age === 1 && clear) || n === next ? 0.5 : 0);
         }
         card.style.opacity = opacity;
         card.style.transform = "translateY(" + y + "px)";
@@ -126,7 +131,7 @@
       ScrollTrigger.removeEventListener("refresh", refresh);
       root.classList.remove("trip-live");
       map.style.transform = plane.style.transform = plane.style.opacity = "";
-      cards.forEach(function (card) { card.style.opacity = card.style.transform = ""; card.classList.remove("is-current"); });
+      cards.forEach(function (card) { card.style.opacity = card.style.transform = ""; card.classList.remove("is-current", "is-past"); });
       legs.forEach(function (l) { l.part = null; l.el.style.visibility = l.el.style.strokeDasharray = ""; });
     };
   });
