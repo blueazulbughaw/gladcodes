@@ -355,11 +355,17 @@ yet to gate access to (`blueprints/api/` is still just stubs).
 - `animations.js` count-up only fires on elements that are **both**
   `.reveal` and `data-count-to` — put `.reveal` on the number itself, not
   its wrapper (the dashboard showed 0s for this reason).
-- **About is one trip over a world map**. By request it keeps the original
-  wording: the lede, the by-the-numbers cards counted from the timeline, and
-  each stop's dates, title, company and `summary` (never `resume_bullets`).
-  Rows group by place (`chapter`, set in admin; blank = same as the row
-  before, an earlier name joins that chapter; `routes.story_chapters`). One map
+- **About is one trip over a world map** telling Glad's own story (by
+  request, Dec 2026: "not a resume"). The cards live in
+  `services/about_story.py` (`ABOUT_STORY`: title, story, chapter), not in
+  `resume_timeline`, and no longer keep the old resume wording: edit the
+  story there, word for word as Glad gives it. Each card shows only its title
+  and story (no dates, job titles, companies or icons). The last card has an
+  empty story: it is the finale (`.trip-finale`), its title in very large
+  centred type with the plane parked at the US pin. The numbers row under the
+  hero is fixed text in `about.html`. Cards group by place (`chapter`; blank =
+  same as the card before, an earlier name joins that chapter;
+  `routes.story_chapters`). One map
   (`static/img/world-map.svg`, 10 units per degree) stays on screen with CSS
   sticky while `about-story.js` flies the plane between `JOURNEY_STOPS` and
   adds one small card per story, always centred at the bottom on every screen

@@ -17,6 +17,7 @@
   var plane = track.querySelector(".trip-plane");
   var legs = Array.prototype.slice.call(track.querySelectorAll(".trip-leg--flown"));
   var dots = track.querySelectorAll(".trip-dots span");
+  var finale = track.querySelector(".trip-finale");  // the last moment: a big title, no card stack
 
   // The trip as steps in scroll order: fly a leg, or read a card.
   var steps = [], total = 0, legCount = 0;
@@ -24,7 +25,7 @@
   cards.forEach(function (card, i) {
     if (card.hasAttribute("data-leg")) add({ leg: legCount++, chapter: +card.dataset.chapter }, FLIGHT);
     add({ card: i, chapter: +card.dataset.chapter, x: +card.dataset.x, y: +card.dataset.y, marked: card.hasAttribute("data-marked") },
-      30 + card.textContent.trim().length / 10);  // longer stories stay longer
+      card === finale ? 70 : 30 + card.textContent.trim().length / 10);  // longer stories stay longer
   });
   legs = legs.map(function (el) { return { el: el, length: el.getTotalLength() }; });
 
@@ -52,11 +53,17 @@
     }
 
     // The newest card sits at the bottom; the one before it moves up, faded.
+    // The finale clears the stack and fades in on its own, a touch larger.
     function stack(current) {
-      var up = 0;
+      var up = 0, ending = cards[current] === finale;
       for (var n = cards.length - 1; n >= 0; n--) {
         var card = cards[n], age = current - n, opacity = 0, y = 48;
-        if (age >= 0) {
+        if (card === finale) {
+          card.style.opacity = ending ? 1 : 0;
+          card.style.transform = ending ? "none" : "translateY(24px) scale(0.96)";
+          continue;
+        }
+        if (age >= 0 && !ending) {
           y = -up;
           up += card.offsetHeight + 12;
           var clear = view.h - 64 - up > view.h * PLANE_Y + 30;  // never cover the plane

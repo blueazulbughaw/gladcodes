@@ -1,7 +1,7 @@
 {% extends "base_public.html" %}
 
 {% block title %}About — GladCodes{% endblock %}
-{% block description %}My story so far, from Manila to Japan, Hong Kong, and the United States.{% endblock %}
+{% block description %}Not a resume. A story about leaps of faith, a few hard tests, and a God who kept opening doors, from a classroom in Manila to Japan, Hong Kong, and the US.{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/pages.css') }}">
@@ -10,43 +10,21 @@
 {% block content %}
 <section class="page-hero trip-hero">
   <div class="container">
-    <h1>How I got here</h1>
-    <p class="page-hero-lede">Fourteen stops, two side ventures, one MBA, and a lot of learning along the way. Scroll down and I'll show you.</p>
+    <h1>The long way here.</h1>
+    <p class="page-hero-lede">Not a resume. A story about leaps of faith, a few hard tests, and a God who kept opening doors. From a classroom in Manila to Japan, Hong Kong, and the US. Scroll down for how it really went.</p>
   </div>
 </section>
 
-{# By-the-numbers bento, counted from the timeline itself so it never goes
-   stale. 4 cols: stats 2x1 + start-to-now card 2x1 = one full row. #}
-{% if timeline %}
-{% set side_ventures = timeline|selectattr('entry_type', 'equalto', 'side_venture')|list|length %}
-{% set schooling = timeline|selectattr('entry_type', 'equalto', 'education')|list|length %}
-{% set roles = timeline|selectattr('entry_type', 'in', ['full_time', 'contract'])|list|length %}
-<section class="story-numbers" aria-label="My career by the numbers">
+<section class="story-numbers" aria-label="The story in numbers">
   <div class="container">
-    <div class="story-bento">
-      <div class="story-stats">
-        <div><span class="story-stat-value">{{ timeline|length }}</span><span class="story-stat-label">stops along the way</span></div>
-        <div><span class="story-stat-value">{{ roles }}</span><span class="story-stat-label">roles in tech</span></div>
-        <div><span class="story-stat-value">{{ side_ventures }}</span><span class="story-stat-label">side venture{{ 's' if side_ventures != 1 }}</span></div>
-        <div><span class="story-stat-value">{{ schooling }}</span><span class="story-stat-label">degree{{ 's' if schooling != 1 }} &amp; programs</span></div>
-      </div>
-      <div class="story-arc">
-        <div class="story-arc-end">
-          <span class="story-arc-label">Where it started</span>
-          <strong>{{ timeline[0].title }}</strong>
-          <span>{{ timeline[0].company }} · {{ timeline[0].period_label }}</span>
-        </div>
-        <i data-lucide="arrow-down" class="story-arc-arrow" width="22" height="22"></i>
-        <div class="story-arc-end story-arc-end--now">
-          <span class="story-arc-label">Where I am now</span>
-          <strong>{{ timeline[-1].title }}</strong>
-          <span>{{ timeline[-1].company }} · {{ timeline[-1].period_label }}</span>
-        </div>
-      </div>
-    </div>
+    <ul class="story-stats">
+      <li><span class="story-stat-value">4</span><span class="story-stat-label">places called home</span></li>
+      <li><span class="story-stat-value">3</span><span class="story-stat-label">languages</span></li>
+      <li><span class="story-stat-value">3</span><span class="story-stat-label">startups</span></li>
+      <li><span class="story-stat-value">∞</span><span class="story-stat-label">leaps of faith</span></li>
+    </ul>
   </div>
 </section>
-{% endif %}
 
 {# One world map: the plane flies the route as you scroll (about-story.js). #}
 <section class="trip" aria-label="My story">
@@ -75,19 +53,18 @@
         <div class="trip-plane"><svg viewBox="-20 -20 40 40"><path d="M0 -15C2 -15 3 -12 3 -9V-4L15 4V7L3 4V10L7 13V15L0 13L-7 15V13L-3 10V4L-15 7V4L-3 -4V-9C-3 -12 -2 -15 0 -15Z" /></svg></div>
       </div>
       <div class="container trip-cards">
-        {% set type_icons = {'education': 'graduation-cap', 'full_time': 'briefcase', 'contract': 'file-signature', 'side_venture': 'rocket', 'gap': 'map-pin'} %}
+        {# A card with no story is the finale: its title, big, as the trip ends. #}
         {% for chapter in chapters %}
         {% set number = loop.index0 %}
         {% set stop = journey_stops|selectattr('name', 'equalto', chapter.stop)|first %}
         {% for story in chapter.stories %}
-        <article class="trip-card" data-chapter="{{ number }}" data-x="{{ stop.x }}" data-y="{{ stop.y }}"{% if chapter.stop in (chapters[0].stop, chapters[-1].stop) %} data-marked{% endif %}{% if loop.first and chapter.leg %} data-leg{% endif %}>
-          <span class="trip-icon"><i data-lucide="{{ type_icons.get(story.entry_type, 'circle') }}" width="22" height="22"></i></span>
-          <div>
-            <span class="trip-period">{{ story.period_label }}</span>
-            <h3>{{ story.title }}</h3>
-            <p class="trip-company">{{ story.company }}</p>
-            {% if story.summary %}<p class="trip-text">{{ story.summary }}</p>{% endif %}
-          </div>
+        <article class="trip-card{% if not story.story %} trip-finale{% endif %}" data-chapter="{{ number }}" data-x="{{ stop.x }}" data-y="{{ stop.y }}"{% if chapter.stop in (chapters[0].stop, chapters[-1].stop) %} data-marked{% endif %}{% if loop.first and chapter.leg %} data-leg{% endif %}>
+          {% if story.story %}
+          <h3>{{ story.title }}</h3>
+          <p class="trip-text">{{ story.story }}</p>
+          {% else %}
+          <h2>{{ story.title }}</h2>
+          {% endif %}
         </article>
         {% endfor %}
         {% endfor %}

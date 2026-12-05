@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from flask import Response, abort, current_app, flash, redirect, render_template, request, url_for
 
 from database.db import execute, query, query_one, utc_now
+from services.about_story import ABOUT_STORY
 from services.content import render_markdown
 from services.github import configured_username, get_profile_summary, get_weekly_activity
 from services.github import normalize_username as _normalize_github_username
@@ -334,7 +335,7 @@ JOURNEY_STOPS = (
     {"name": "United States", "x": 1918, "y": 360, "label": "right"},
 )
 
-# resume_timeline.chapter (set in admin) -> where the plane is. Any other
+# A story card's chapter (services/about_story.py) -> where the plane is. Any other
 # chapter still gets its cards; the plane just stays where it was.
 CHAPTER_STOPS = {
     "manila": "Manila",
@@ -355,7 +356,7 @@ def journey_leg(start, end):
 
 
 def story_chapters(rows):
-    """Timeline rows (in order) grouped into chapters for /about. A row with
+    """Story cards (in order) grouped into chapters for /about. A row with
     no chapter belongs to the one before it, and a row naming an earlier
     chapter joins it, so overlapping jobs don't fly back and forth. `leg` is
     the flight that leads to the chapter, if the plane moves."""
@@ -375,8 +376,7 @@ def story_chapters(rows):
 
 @public_bp.route("/about")
 def about():
-    rows = query("SELECT * FROM resume_timeline ORDER BY sort_order")
-    return render_template("about.html", timeline=rows, chapters=story_chapters(rows), journey_stops=JOURNEY_STOPS)
+    return render_template("about.html", chapters=story_chapters(ABOUT_STORY), journey_stops=JOURNEY_STOPS)
 
 
 @public_bp.route("/resources")
