@@ -9,7 +9,7 @@
 
 {% set pdf_url = url_for('static', filename='uploads/' + meta.file_path) if meta and meta.file_path else None %}
 
-{# Resume ends with its own navy download band instead of the shared one. #}
+{# Resume ends with its own download band instead of the shared one. #}
 {% block closing_cta %}
 <section class="closing-cta" aria-labelledby="resumeCtaTitle">
   <div class="container closing-cta-inner">

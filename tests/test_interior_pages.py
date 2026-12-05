@@ -52,7 +52,7 @@ class InteriorPagesTests(PageClient):
         for path in ("/projects", "/journal", "/dashboard", "/about", "/events", "/resources"):
             self.assertIn(shared, self.get(path), path)
         self.assertNotIn('class="closing-cta"', self.get("/contact"))  # the page itself is the CTA
-        resume = self.get("/resume")  # same navy band style, its own download content
+        resume = self.get("/resume")  # same band style, its own download content
         self.assertNotIn(shared, resume)
         self.assertIn('id="resumeCtaTitle"', resume)
 
@@ -96,8 +96,20 @@ class StoryPagesTests(PageClient):
     def tearDown(self):
         ROWS.pop("resume_timeline", None)
 
+    def test_about_flies_between_chapters_and_shows_every_stop(self):
+        chapters = ["Manila", "Japan", None, "Back to Manila", "Singapore", "Japan"]
+        rows = [dict(self.TIMELINE[i % 4], chapter=c) for i, c in enumerate(chapters)]
+        with patch.dict(ROWS, {"resume_timeline": rows}):
+            body = self.get("/about")
+        cards = body.split('<article class="trip-card"')[1:]
+        self.assertEqual([c.split('data-chapter="')[1][0] for c in cards], list("011123"))  # blank = same as before, repeated = joins it
+        self.assertEqual([" data-leg" in c.split(">")[0] for c in cards], [False, True, False, False, True, False])
+        self.assertEqual(body.count("trip-leg--flown"), 2)  # Manila -> Japan -> Manila; unknown place: plane stays
+        self.assertIn("<h3>Software Engineer</h3>", cards[1])
+        self.assertNotIn("Built tools", body)               # resume bullets stay on /resume
+
     def test_about_numbers_are_counted_from_the_timeline(self):
-        body = self.get("/about")
+        body = self.get("/about")                           # also: works before any chapter is set
         self.assertIn('<span class="story-stat-value">4</span><span class="story-stat-label">stops', body)
         self.assertIn('<span class="story-stat-value">2</span><span class="story-stat-label">side ventures', body)
         self.assertIn("BS Computer Science", body.split("Where it started")[1].split("Where I am now")[0])

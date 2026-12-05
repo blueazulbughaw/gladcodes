@@ -2,17 +2,18 @@
    spacing — see CLAUDE.md for the rationale behind these exact values. */
 :root {
   --navy: #1A2E44;
-  --teal: #0E8A8A;
-  --aqua: #5EC4C4;
-  --ocean: #3F88C5;
-  --sand: #FAF6EF;
+  --accent: #1A2E44;     /* dark blue: links, small accents, main buttons (never green) */
+  --aqua: #85CED1;       /* Aqua Splash, the signature colour: backgrounds, never text */
+  --aqua-soft: #D3EEEE;  /* shallow water */
+  --ocean: #2B74A6;
+  --sand: #FBF3E2;
   --cream: #FFFDF8;
   --card: #FFFFFF;
   --success: #3BA55D;
   --warn: #E7A93C;
 
   --navy-rgb: 26, 46, 68;
-  --teal-rgb: 14, 138, 138;
+  --tint-rgb: 43, 116, 166;
 
   --font-heading: "Space Grotesk", sans-serif;
   --font-body: "Inter", sans-serif;

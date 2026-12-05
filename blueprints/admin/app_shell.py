@@ -63,8 +63,8 @@ def manifest():
         "start_url": url_for("admin.personal_dashboard"),
         "scope": url_for("admin.index"),
         "display": "standalone",
-        "background_color": "#FAF6EF",
-        "theme_color": "#1A2E44",
+        "background_color": "#FBF3E2",
+        "theme_color": "#85CED1",
         "icons": [
             {"src": icon("app-192.png"), "sizes": "192x192", "type": "image/png", "purpose": "any"},
             {"src": icon("app-512.png"), "sizes": "512x512", "type": "image/png", "purpose": "any"},

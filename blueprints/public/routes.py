@@ -325,10 +325,58 @@ def videos_index():
     return render_template("videos.html", videos=videos, instagram_posts=instagram_posts)
 
 
+# /about's world map (static/img/world-map.svg, 10 units per degree): x is
+# (longitude - 50) * 10, y is (70 - latitude) * 10.
+JOURNEY_STOPS = (
+    {"name": "Manila", "x": 710, "y": 554, "label": "right"},
+    {"name": "Japan", "x": 897, "y": 345, "label": "right"},
+    {"name": "Hong Kong", "x": 642, "y": 477, "label": "left"},
+    {"name": "United States", "x": 1918, "y": 360, "label": "right"},
+)
+
+# resume_timeline.chapter (set in admin) -> where the plane is. Any other
+# chapter still gets its cards; the plane just stays where it was.
+CHAPTER_STOPS = {
+    "manila": "Manila",
+    "japan": "Japan",
+    "back to manila": "Manila",
+    "hong kong": "Hong Kong",
+    "united states": "United States",
+}
+
+
+def journey_leg(start, end):
+    """A gently curved SVG path between two stops. The curve always bows to
+    the same side of travel, so going somewhere and back are two lines."""
+    dx, dy = end["x"] - start["x"], end["y"] - start["y"]
+    bend_x = (start["x"] + end["x"]) / 2 + dy * 0.22
+    bend_y = (start["y"] + end["y"]) / 2 - dx * 0.22
+    return f"M{start['x']} {start['y']} Q{bend_x:.0f} {bend_y:.0f} {end['x']} {end['y']}"
+
+
+def story_chapters(rows):
+    """Timeline rows (in order) grouped into chapters for /about. A row with
+    no chapter belongs to the one before it, and a row naming an earlier
+    chapter joins it, so overlapping jobs don't fly back and forth. `leg` is
+    the flight that leads to the chapter, if the plane moves."""
+    stops = {stop["name"]: stop for stop in JOURNEY_STOPS}
+    chapters, by_name, key, at = [], {}, "", None
+    for row in rows:
+        key = (row.get("chapter") or "").strip().lower() or key
+        if key not in by_name:
+            stop = CHAPTER_STOPS.get(key) or at or JOURNEY_STOPS[0]["name"]
+            leg = journey_leg(stops[at], stops[stop]) if at and stop != at else None
+            at = stop
+            by_name[key] = {"stop": stop, "leg": leg, "stories": []}
+            chapters.append(by_name[key])
+        by_name[key]["stories"].append(row)
+    return chapters
+
+
 @public_bp.route("/about")
 def about():
-    timeline = query("SELECT * FROM resume_timeline ORDER BY sort_order")
-    return render_template("about.html", timeline=timeline)
+    rows = query("SELECT * FROM resume_timeline ORDER BY sort_order")
+    return render_template("about.html", timeline=rows, chapters=story_chapters(rows), journey_stops=JOURNEY_STOPS)
 
 
 @public_bp.route("/resources")

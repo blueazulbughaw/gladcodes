@@ -1,20 +1,17 @@
 {% extends "base_public.html" %}
 
 {% block title %}About — GladCodes{% endblock %}
-{% block description %}Software engineer, TPM, MBA-MIS, and founder — an interactive scrolling career timeline across Japan, Hong Kong, American Express, and back to building.{% endblock %}
+{% block description %}My story so far, from Manila to Japan, Hong Kong, and the United States.{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/pages.css') }}">
 {% endblock %}
 
 {% block content %}
-<div class="scroll-progress" id="scrollProgress"></div>
-<div class="career-timeline-indicator" id="careerIndicator"><span></span></div>
-
-<section class="page-hero">
+<section class="page-hero trip-hero">
   <div class="container">
-    <h1 class="hero-fade">How I got here</h1>
-    <h2 class="hero-fade page-hero-lede">Fourteen stops, two side ventures, one MBA, and a lot of learning along the way. Scroll down and I'll show you.</h2>
+    <h1>How I got here</h1>
+    <p class="page-hero-lede">Fourteen stops, two side ventures, one MBA, and a lot of learning along the way. Scroll down and I'll show you.</p>
   </div>
 </section>
 
@@ -24,7 +21,7 @@
 {% set side_ventures = timeline|selectattr('entry_type', 'equalto', 'side_venture')|list|length %}
 {% set schooling = timeline|selectattr('entry_type', 'equalto', 'education')|list|length %}
 {% set roles = timeline|selectattr('entry_type', 'in', ['full_time', 'contract'])|list|length %}
-<section class="section story-numbers" aria-label="My career by the numbers">
+<section class="story-numbers" aria-label="My career by the numbers">
   <div class="container">
     <div class="story-bento">
       <div class="story-stats">
@@ -51,23 +48,51 @@
 </section>
 {% endif %}
 
-<section class="section section--sand story-timeline" aria-label="Career timeline">
-  <div class="container">
-    {% set type_icons = {'education': 'graduation-cap', 'full_time': 'briefcase', 'contract': 'file-signature', 'side_venture': 'rocket', 'gap': 'map-pin'} %}
-    <div class="career-timeline" id="careerTimeline">
-      <div class="career-timeline-track"></div>
-      <div class="career-timeline-progress" id="careerTimelineProgress"></div>
-      {% for entry in timeline %}
-      <div class="career-timeline-item career-timeline-item--{{ entry.entry_type }}" data-period="{{ entry.period_label }}">
-        <div class="career-timeline-dot"><i data-lucide="{{ type_icons.get(entry.entry_type, 'circle') }}" width="18" height="18"></i></div>
-        <div class="card career-timeline-card">
-          <span class="career-timeline-period">{{ entry.period_label }}</span>
-          <h3>{{ entry.title }}</h3>
-          <p class="career-timeline-company">{{ entry.company }}</p>
-          {% if entry.summary %}<p>{{ entry.summary }}</p>{% endif %}
-        </div>
+{# One world map: the plane flies the route as you scroll (about-story.js). #}
+<section class="trip" aria-label="My story">
+  <div class="trip-track">
+    <div class="trip-stage">
+      <div class="trip-map" aria-hidden="true">
+        <img src="{{ url_for('static', filename='img/world-map.svg') }}" alt="" width="2450" height="920">
+        <svg viewBox="0 0 2450 920">
+          {% for chapter in chapters if chapter.leg %}
+          <path class="trip-leg trip-leg--ahead" d="{{ chapter.leg }}"/>
+          <path class="trip-leg trip-leg--flown" d="{{ chapter.leg }}"/>
+          {% endfor %}
+          {% for stop in journey_stops %}
+          <g class="trip-stop">
+            {% if chapters and stop.name == chapters[0].stop %}
+            <g transform="translate({{ stop.x }} {{ stop.y }})"><path class="trip-mark" d="M0 -16L17 -1H12V14H4V5H-4V14H-12V-1H-17Z"/></g>
+            {% elif chapters and stop.name == chapters[-1].stop %}
+            <g transform="translate({{ stop.x }} {{ stop.y }})"><g class="trip-mark"><path d="M0 0C-3 -8 -14 -15 -14 -26A14 14 0 1 1 14 -26C14 -15 3 -8 0 0Z"/><circle cy="-26" r="5"/></g></g>
+            {% else %}
+            <circle cx="{{ stop.x }}" cy="{{ stop.y }}" r="8"/>
+            {% endif %}
+            <text x="{{ stop.x }}" y="{{ stop.y }}" dy="0.35em" dx="{{ '-1.5em' if stop.label == 'left' else '1.5em' }}" text-anchor="{{ 'end' if stop.label == 'left' else 'start' }}">{{ stop.name }}</text>
+          </g>
+          {% endfor %}
+        </svg>
+        <div class="trip-plane"><svg viewBox="-20 -20 40 40"><path d="M0 -15C2 -15 3 -12 3 -9V-4L15 4V7L3 4V10L7 13V15L0 13L-7 15V13L-3 10V4L-15 7V4L-3 -4V-9C-3 -12 -2 -15 0 -15Z" /></svg></div>
       </div>
-      {% endfor %}
+      <div class="container trip-cards">
+        {% set type_icons = {'education': 'graduation-cap', 'full_time': 'briefcase', 'contract': 'file-signature', 'side_venture': 'rocket', 'gap': 'map-pin'} %}
+        {% for chapter in chapters %}
+        {% set number = loop.index0 %}
+        {% set stop = journey_stops|selectattr('name', 'equalto', chapter.stop)|first %}
+        {% for story in chapter.stories %}
+        <article class="trip-card" data-chapter="{{ number }}" data-x="{{ stop.x }}" data-y="{{ stop.y }}"{% if chapter.stop in (chapters[0].stop, chapters[-1].stop) %} data-marked{% endif %}{% if loop.first and chapter.leg %} data-leg{% endif %}>
+          <span class="trip-icon"><i data-lucide="{{ type_icons.get(story.entry_type, 'circle') }}" width="22" height="22"></i></span>
+          <div>
+            <span class="trip-period">{{ story.period_label }}</span>
+            <h3>{{ story.title }}</h3>
+            <p class="trip-company">{{ story.company }}</p>
+            {% if story.summary %}<p class="trip-text">{{ story.summary }}</p>{% endif %}
+          </div>
+        </article>
+        {% endfor %}
+        {% endfor %}
+      </div>
+      <div class="trip-dots" aria-hidden="true">{% for chapter in chapters %}<span></span>{% endfor %}</div>
     </div>
   </div>
 </section>
@@ -76,5 +101,5 @@
 {% block extra_scripts %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js" defer></script>
-<script src="{{ url_for('static', filename='js/resume-timeline.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/about-story.js') }}" defer></script>
 {% endblock %}

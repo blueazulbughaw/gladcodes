@@ -1,13 +1,14 @@
-/* Thin Chart.js helpers styled to the GladCodes palette (teal/ocean lines,
-   aqua fills) — see CLAUDE.md: Chart.js is loaded from CDN, no build step. */
+/* Thin Chart.js helpers styled to the GladCodes palette (blue lines, aqua
+   bars and fills) — see CLAUDE.md: Chart.js is loaded from CDN, no build step. */
 (function () {
   "use strict";
   if (typeof Chart === "undefined") return;
 
   var palette = {
-    teal: "#0E8A8A",
-    ocean: "#3F88C5",
-    aqua: "rgba(94, 196, 196, 0.25)",
+    line: "#2B74A6",
+    ocean: "#2B74A6",
+    bar: "#5DB8BC",  // a shade under Aqua Splash, so bars still stand out on white
+    aqua: "rgba(133, 206, 209, 0.35)",
     navy: "#1A2E44",
   };
 
@@ -26,11 +27,11 @@
           {
             label: label,
             data: data,
-            borderColor: palette.teal,
+            borderColor: palette.line,
             backgroundColor: palette.aqua,
             fill: true,
             tension: 0.35,
-            pointBackgroundColor: palette.teal,
+            pointBackgroundColor: palette.line,
           },
         ],
       },
@@ -49,7 +50,7 @@
           {
             label: label,
             data: data,
-            backgroundColor: palette.ocean,
+            backgroundColor: palette.bar,
             borderRadius: 6,
           },
         ],
@@ -65,7 +66,7 @@
   function multiLineChart(canvasId, labels, series, opts) {
     var el = document.getElementById(canvasId);
     if (!el) return null;
-    var colors = [palette.teal, palette.ocean, "#E7A93C", palette.navy];
+    var colors = [palette.ocean, palette.bar, "#E7A93C", palette.navy];
     opts = opts || {};
     return new Chart(el, {
       type: "line",
@@ -97,7 +98,7 @@
     });
   }
 
-  var spread = ["#0E8A8A", "#3F88C5", "#E7A93C", "#5EC4C4", "#1A2E44", "#3BA55D", "#C0638E", "#8C6BC2", "#D9774B", "#7A8B99", "#B5A642", "#4FA3A3", "#9A6A12"];
+  var spread = ["#85CED1", "#1A2E44", "#E7A93C", "#5A9BC7", "#F2C9A0", "#3BA55D", "#C0638E", "#8C6BC2", "#D9774B", "#7A8B99", "#B5A642", "#4FA3A3", "#9A6A12"];
 
   // Spending by category. `currency` prefixes tooltip amounts.
   function doughnutChart(canvasId, labels, data, currency) {
@@ -120,7 +121,7 @@
   function groupedBarChart(canvasId, labels, series) {
     var el = document.getElementById(canvasId);
     if (!el) return null;
-    var colors = [palette.teal, "#E7A93C", palette.ocean];
+    var colors = [palette.line, "#E7A93C", palette.bar];
     return new Chart(el, {
       type: "bar",
       data: { labels: labels, datasets: series.map(function (s, i) { return { label: s.label, data: s.data, backgroundColor: colors[i % colors.length], borderRadius: 6 }; }) },

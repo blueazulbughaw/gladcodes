@@ -50,9 +50,15 @@ runs this only through Passenger (`passenger_wsgi.py`).
   (body/UI), Caveat (script accent lines only) — all via Google Fonts CDN
   with `display=swap`.
 - Palette (CSS variables, one tokens file):
-  `--navy:#1A2E44` `--teal:#0E8A8A` `--aqua:#5EC4C4` `--ocean:#3F88C5`
-  `--sand:#FAF6EF` `--cream:#FFFDF8` `--card:#FFFFFF`
+  `--aqua:#85CED1` (Pantone Aqua Splash, the signature colour)
+  `--aqua-soft:#D3EEEE` `--navy:#1A2E44` `--accent` (same dark blue) `--ocean:#2B74A6`
+  `--sand:#FBF3E2` `--cream:#FFFDF8` `--card:#FFFFFF`
   `--success:#3BA55D` `--warn:#E7A93C`
+- **Beach look, never dark** (by request, public site and admin): aqua water
+  and white sand. No navy or dark sections. Aqua is a background only: put
+  navy text on it, never white; buttons, links and accents are dark blue
+  (`--accent`), never green. Page
+  heroes end in the `--shore` wave (base.css), the footer in its own wave.
 - Cards: soft shadows, 12–16px radius.
 - Respect `prefers-reduced-motion`: disable fade-ins, hover lifts,
   progress-bar fills, and count-up animations when set.
@@ -327,7 +333,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   stats 2x1 + learning 2x1, GitHub 4x1 only when it loads,
   `grid-auto-flow: dense`); pinned-split timeline; projects horizontal
   accordion; journal; community as still cards (no marquee, by request);
-  one navy CTA. The "why hire me" scrub statement and the toolbox were
+  one aqua CTA. The "why hire me" scrub statement and the toolbox were
   removed from home by request: toolbox_items is no longer shown on any
   public page (its admin editor still exists). No eyebrow meta-labels on
   home. Motion = `static/js/home-motion.js` (GSAP 3.12.5 + ScrollTrigger
@@ -337,26 +343,34 @@ yet to gate access to (`blueprints/api/` is still just stubs).
 - Public nav is a floating glass pill (`base.css`); `main` has
   `overflow-x: clip` (not `hidden`, which would break sticky/pinning).
 - **Interior pages share the landing-page treatment** (pages.css): page-hero
-  with the same ambient mesh, pulled up under the nav, big balanced H1 and a
-  CSS rise-in (`.hero-fade` elements on about/resume keep their own JS
+  with the same aqua water, pulled up under the nav, big balanced H1 and a
+  CSS rise-in (`.hero-fade` elements on resume keep their own JS
   stagger); roomier sections; no eyebrow meta-labels anywhere public; a
   shared closing CTA (`_closing_cta.html` via the `closing_cta` block in
   base_public, overridden empty on home/contact/resume, which have their own
   endings). Projects = accordion rows (`project_slice` macro, `|batch(4)`),
-  Journal = newest post as a feature card, Dashboard = navy stats tile + 2-col
+  Journal = newest post as a feature card, Dashboard = aqua stats tile + 2-col
   chart bento (odd last chart spans both). Shared button variants, text
   links and journal/tutorial card styles live in base.css, not home.css.
 - `animations.js` count-up only fires on elements that are **both**
   `.reveal` and `data-count-to` — put `.reveal` on the number itself, not
   its wrapper (the dashboard showed 0s for this reason).
-- About and Resume follow the same language as the rest: About adds a
-  by-the-numbers bento counted from `resume_timeline` rows (never typed
-  in) and restyles the zig-zag timeline (navy squircle dots, sand
-  background); Resume has hero actions, a sticky-pinned Experience split
-  with role cards, and its own navy download band in the `closing_cta`
-  block. Their cards are GSAP-animated by `resume-timeline.js`, so their
-  hover only changes box-shadow: never add a CSS transform transition to
-  an element GSAP tweens (it makes the tween lag).
+- **About is one trip over a world map**. By request it keeps the original
+  wording: the lede, the by-the-numbers cards counted from the timeline, and
+  each stop's dates, title, company and `summary` (never `resume_bullets`).
+  Rows group by place (`chapter`, set in admin; blank = same as the row
+  before, an earlier name joins that chapter; `routes.story_chapters`). One map
+  (`static/img/world-map.svg`, 10 units per degree) stays on screen with CSS
+  sticky while `about-story.js` flies the plane between `JOURNEY_STOPS` and
+  adds one small card per story, always centred at the bottom on every screen
+  size (by request); the previous card moves up and stays, faded. Earlier versions (pinned intros, a scene per
+  chapter) were rejected as heavy, big and repetitive: keep it light. With no JS or reduced motion it's a plain map with the
+  cards listed below; live-only layout sits behind `html.trip-live`.
+- Resume has hero actions, a sticky-pinned Experience split with role cards,
+  and its own download band in the `closing_cta` block. Its cards are
+  GSAP-animated by `resume-timeline.js`, so their hover only changes
+  box-shadow: never add a CSS transform transition to an element GSAP tweens
+  (it makes the tween lag).
 - `/lets-connect` (links.html) is a link-in-bio: one centered panel on the
   page-hero ambient background (photo ring, socials, link cards), no
   closing CTA. Admins only enter label + URL in the Links editor; each
@@ -366,8 +380,8 @@ yet to gate access to (`blueprints/api/` is still just stubs).
 - **Logo**: the <G/C> mark is `macros.logo_mark()`, an inline SVG redrawn
   from Glad's artwork (`static/img/brand/logo-source.png`, whose letters are
   white-on-white and can't be cut out). Brackets #A5D6D5 and slash #318182
-  are fixed; the G and C use `currentColor` (navy in the nav, cream in the
-  footer). Favicons (`static/img/brand/favicon.svg`, `favicon-32.png`,
+  are fixed; the G and C use `currentColor` (navy; the footer logo sits on a
+  white pill because the pale brackets vanish on aqua). Favicons (`static/img/brand/favicon.svg`, `favicon-32.png`,
   `apple-touch-icon.png`) are the mark on a navy tile and are linked from
   base_public only: the admin keeps its own Today PWA icons, and the admin
   login stays unbranded.

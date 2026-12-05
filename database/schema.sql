@@ -318,6 +318,8 @@ CREATE TABLE IF NOT EXISTS resume_timeline (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 ALTER TABLE resume_timeline ADD COLUMN IF NOT EXISTS resume_bullets TEXT AFTER summary;
+-- Life chapter on /about (by place). Blank = same chapter as the row before.
+ALTER TABLE resume_timeline ADD COLUMN IF NOT EXISTS chapter TEXT NULL;
 
 INSERT INTO resume_timeline (period_label, title, company, entry_type, summary, resume_bullets, sort_order)
 SELECT * FROM (SELECT
@@ -382,6 +384,15 @@ SELECT * FROM (SELECT
     'Architecting CRM and automation workflows for a residential construction client.\nManaging e-commerce operations for a retail client.\nBuilding independent products, including this site.', 14
 ) AS tmp
 WHERE NOT EXISTS (SELECT 1 FROM resume_timeline);
+
+-- First-time chapters, only while no row has one yet.
+UPDATE resume_timeline SET chapter = CASE
+    WHEN company IN ('Mapua Institute of Technology', 'Oracle (Philippines) Corporation') THEN 'Manila'
+    WHEN company = 'Digital Information Technology (Japan)' THEN 'Japan'
+    WHEN company IN ('Hewlett-Packard Philippines', 'Mozcom Inc.', 'NGA Human Resources (NorthgateArinso)', 'Freelance + NetSuite Philippines', 'WanderDeals (side venture)') THEN 'Back to Manila'
+    WHEN company IN ('American Express International, Inc.', 'GoGoBaon (side venture)') THEN 'Hong Kong'
+    ELSE 'United States' END
+WHERE (SELECT n FROM (SELECT COUNT(chapter) AS n FROM resume_timeline) AS filled) = 0;
 
 -- Flat, category+skill_name rows — grouped by category (in sort_order,
 -- first-appearance order) when rendered, same pattern as timeline_milestones

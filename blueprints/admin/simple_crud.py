@@ -182,6 +182,7 @@ RESOURCES = {
             ("title", "text", "Title"),
             ("company", "text", "Company"),
             ("entry_type", "select", "Type"),
+            ("chapter", "text", "Life chapter on /about (Manila, Japan, Back to Manila, Hong Kong, United States; blank = same as the one before)"),
             ("summary", "textarea", "Story (first person, for /about)"),
             ("resume_bullets", "textarea", "Resume bullets (one per line, for /resume)"),
         ],
