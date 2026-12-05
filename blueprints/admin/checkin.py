@@ -141,20 +141,21 @@ FIELD_VALUES = {
 }
 FIELD_VALUES.update({name: (lambda name=name: _text(name)) for name in _TEXT_FIELDS})
 
-# The daily inputs, one page each (sidebar groups: Prayer & devotion, Mental
-# wellbeing, Health & fitness, Growth). Each page saves ONLY its own
-# columns, so autosaving one page can never blank another page's boxes.
+# The daily inputs, one page each (sidebar groups: Faith, Wellbeing,
+# Growth). Each page saves ONLY its own columns, so autosaving one page can
+# never blank another page's boxes.
 SECTIONS = {
-    "prayer": {"title": "Prayers & devotion", "icon": "book-heart", "endpoint": "admin.checkin_prayer",
-               "fields": ("morning_prayer_note", "morning_prayer", "bible_passage", "devotion_thoughts",
-                          "night_prayer_note", "night_prayer")},
+    "prayer": {"title": "Prayers", "icon": "hand-heart", "endpoint": "admin.checkin_prayer",
+               "fields": ("morning_prayer_note", "morning_prayer", "night_prayer_note", "night_prayer")},
+    "devotion": {"title": "Devotions", "icon": "book-heart", "endpoint": "admin.checkin_devotion",
+                 "fields": ("bible_passage", "devotion_thoughts")},
     "emotions": {"title": "My emotions", "icon": "heart", "endpoint": "admin.checkin_emotions",
                  "fields": ("mood", "mood_reason", "energy", "grateful")},
+    "food": {"title": "Nutrition", "icon": "utensils", "endpoint": "admin.checkin_food",
+             "fields": ("food_breakfast", "food_lunch", "food_dinner", "food_snacks", "water_glasses")},
     "body": {"title": "Body", "icon": "heart-pulse", "endpoint": "admin.checkin_body",
-             "fields": ("water_glasses", "exercised", "period_day")},
-    "food": {"title": "Food", "icon": "utensils", "endpoint": "admin.checkin_food",
-             "fields": ("food_breakfast", "food_lunch", "food_dinner", "food_snacks")},
-    "medicine": {"title": "Medicines", "icon": "pill", "endpoint": "admin.checkin_medicine",
+             "fields": ("exercised", "period_day")},
+    "medicine": {"title": "Medications", "icon": "pill", "endpoint": "admin.checkin_medicine",
                  "fields": ()},  # doses save one checkbox at a time (/today/dose)
     "learnings": {"title": "Learnings", "icon": "graduation-cap", "endpoint": "admin.checkin_learnings",
                   "fields": ("reading", "learnings", "win", "notes")},
@@ -266,7 +267,7 @@ def section_page(key):
     day = parse_day(request.args.get("date"), today_date)
     entry = query_one("SELECT * FROM daily_checkins WHERE checkin_date = %s", (day,))
     context = {}
-    if key == "prayer":
+    if key == "devotion":
         context["saved_devotion"] = devotion_view(entry)
     elif key == "emotions":
         context["moods"] = MOODS
@@ -300,6 +301,11 @@ def section_page(key):
 @admin_bp.route("/prayer", methods=["GET", "POST"])
 def checkin_prayer():
     return section_page("prayer")
+
+
+@admin_bp.route("/devotion", methods=["GET", "POST"])
+def checkin_devotion():
+    return section_page("devotion")
 
 
 @admin_bp.route("/emotions", methods=["GET", "POST"])

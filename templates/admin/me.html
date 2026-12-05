@@ -50,16 +50,15 @@
     </div>
   </div>
 
-  {# Today at a glance: each item opens its input page for today. #}
+  {# Shortcuts to each daily page (plain tiles, no checks: personal.TODAY_TILES). #}
   {% if 'today' not in hidden %}
   <details class="card dash-section dash-today" data-section="today" open>
     {{ section_head('today', '☀️', 'Today') }}
     <div class="dash-body">
       <div class="today-strip">
         {% for item in today_items %}
-        <a class="today-item today-item--{{ item.state }}" href="{{ item.url }}" title="{{ item.label }}">
+        <a class="today-item" href="{{ item.url }}">
           <span class="today-emoji" aria-hidden="true">{{ item.emoji }}</span>
-          <span class="today-value">{{ item.text }}</span>
           <span class="today-label">{{ item.label }}</span>
         </a>
         {% endfor %}

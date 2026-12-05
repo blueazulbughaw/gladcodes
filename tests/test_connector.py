@@ -395,7 +395,7 @@ class DisconnectTests(Base):
             self.client.set_cookie(COOKIE_NAME, issue_token("glad"))
         self.client.set_cookie(CSRF_COOKIE_NAME, "t")
         resp = self.client.post("/gc-admin/connectors/claude/disconnect", data={"csrf_token": "t"})
-        self.assertTrue(resp.headers["Location"].endswith("/gc-admin/connectors/claude"))
+        self.assertTrue(resp.headers["Location"].endswith("/gc-admin/connectors#claude"))
         mock_revoke.assert_called_once()
 
 
@@ -403,11 +403,17 @@ class ConnectorPageTests(Base):
     def test_claude_connector_page(self):
         with self.app.app_context():
             self.client.set_cookie(COOKIE_NAME, issue_token("glad"))
-        with patch("blueprints.admin.connector.oauth.connection_status", return_value={"connected": True, "last_used": None}):
-            body = self.client.get("/gc-admin/connectors/claude").get_data(as_text=True)
+        old = self.client.get("/gc-admin/connectors/claude")  # old page: lands on its card
+        self.assertTrue(old.headers["Location"].endswith("/gc-admin/connectors#claude"))
+        with patch("blueprints.admin.connector.oauth.connection_status", return_value={"connected": True, "last_used": None}),              patch("blueprints.admin.connector.tracking") as t:
+            t.ingest_token.return_value = None
+            t.tracking_status.return_value = {"last_sleep": None, "last_app": None}
+            t.TRACKED_APP = "Instagram"
+            body = self.client.get("/gc-admin/connectors").get_data(as_text=True)
         self.assertIn("https://glad.codes/gc-admin/mcp", body)
         self.assertIn("connector-state is-on", body)
         self.assertIn("/gc-admin/connectors/claude/disconnect", body)
+        self.assertIn('id="phone"', body)  # every connector is a card on the one page
 
 
 class PublicPagesNeverMentionConnector(Base):

@@ -252,9 +252,9 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   telling the bot it was caught.
 - The private daily check-in (`blueprints/admin/checkin.py`,
   `daily_checkins` table) is one input page per section (`checkin.SECTIONS`):
-  Prayers & devotion `/gc-admin/prayer`, My emotions `/emotions`, Body `/body`, Food `/food`, Medicines `/medicine`, Learnings `/learnings`. Login (and
+  Prayers `/gc-admin/prayer`, Devotions `/devotion`, My emotions `/emotions`, Nutrition `/food`, Body `/body`, Medications `/medicine`, Learnings `/learnings`. Login (and
   the installed app, and reminder taps) land on My dashboard, whose Today
-  strip shows what's left and links to each page — the point is to make
+  strip is a row of shortcut tiles to each page — the point is to make
   the site the first thing opened each morning instead of social media.
   `/gc-admin/today` only redirects to My dashboard now. Opening `/gc-admin/` from
   outside the admin (typed, bookmarked, remembered sign-in) also lands on My
@@ -317,12 +317,17 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   not by a person, and panel env vars can't be written programmatically).
   Never put them — or anything private — in `site_settings`, whose rows go
   to every public template as `settings`. Env `VAPID_*` vars override.
-- **Personal area is separate from the website CMS.** Sidebar groups (by
-  request, like Financial): Personal (My dashboard `/gc-admin/me`), Prayer &
-  devotion, Mental wellbeing (My emotions), Health & fitness (Body, Food,
-  Medicines), Growth (Learnings, App ideas), Connectors (Claude connector
-  `/connectors/claude`, Phone tracking `/connectors/phone`), then Financial
-  and Website (Site dashboard `/gc-admin/` + all site editors). "View site"
+- **Personal area is separate from the website CMS.** Menu order (by
+  request, Dec 2026): View site, My dashboard (`/gc-admin/me`, top level),
+  then groups Faith (Prayers, Devotions), Wellbeing (Mental, Nutrition, Body,
+  Medications), Growth (Trivia, Learnings, App ideas, Job search), Financials
+  (Financial dashboard, Ledgers), Settings (Dashboard settings, Sign-in &
+  devices, Connectors), then Website (Site dashboard `/gc-admin/` + all site
+  editors, unchanged). **Connectors** is one page `/gc-admin/connectors`
+  (`connectors.html`): every connector is a `<details>` card with a status
+  pill; add new connectors there as cards. `/connectors/claude` and
+  `/connectors/phone` only redirect to `#claude` / `#phone`, which opens that
+  card. "View site"
   sits above all groups (by request: never scrolled to). Each group header is
   a `<details>` that opens and closes (like WordPress): all open without JS;
   the inline script in `_shell.html` opens the current page's group and
@@ -338,7 +343,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
 - Sleep and Instagram time are **never typed in** — phone automations POST
   to `/gc-admin/track/sleep` and `/gc-admin/track/app` with
   `Authorization: Bearer <checkin_app_state.ingest_token>` (shown on
-  Connectors → Phone tracking). Those two endpoints skip JWT + CSRF (`routes.TOKEN_ENDPOINTS`)
+  the Connectors page's Phone tracking card). Those two endpoints skip JWT + CSRF (`routes.TOKEN_ENDPOINTS`)
   and 404 on a bad token. They write `sleep_logs` / `app_sessions`, not
   `daily_checkins`, so an early sleep upload doesn't count as checked in.
 - Period tracking = the `period_day` checkbox; runs of days (bridging one
@@ -430,14 +435,15 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   `apple-touch-icon.png`) are the mark on a navy tile and are linked from
   base_public only: the admin keeps its own Today PWA icons, and the admin
   login stays unbranded.
-- Input page contents (`checkin_section.html`): **Prayers & devotion** =
-  Morning (`morning_prayer_note`), Devotion (Bible passage, Duet's saved
-  devotion read-only, `devotion_thoughts`), Evening (`night_prayer_note`);
+- Input page contents (`checkin_section.html`): **Prayers** =
+  Morning (`morning_prayer_note`) and Evening (`night_prayer_note`);
+  **Devotions** (its own page, by request) = Bible passage, Duet's saved
+  devotion read-only, `devotion_thoughts`;
   **My emotions** = mood + why, energy, gratitude; **Body** =
-  (sleep/Instagram tracked, **water** = 8 tappable glasses saved as
-  `water_glasses` 0-8: tapping glass N fills 1..N, tapping the last filled
-  one empties it, plus moved/period); **Food** = meals (`food_breakfast/lunch/dinner/
-  snacks`); **Medicines** = the day's dose checkboxes + link to the list;
+  sleep/Instagram tracked, moved, period; **Nutrition** (`food` section) =
+  meals (`food_breakfast/lunch/dinner/snacks`) plus **water** = 8 tappable
+  glasses saved as `water_glasses` 0-8 (tapping glass N fills 1..N, tapping
+  the last filled one empties it); **Medications** = the day's dose checkboxes + link to the list;
   **Learnings** = what did you read `reading`, learnings, wins `win`, notes.
   Prayers have **no checkboxes**: writing the prayer is what counts, and save sets the
   `morning_prayer`/`night_prayer` flags from whether the note has text (so
@@ -450,8 +456,9 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   sleep/Instagram all follow the selected day. Dates on My dashboard link
   to that section's page for the day.
 - **My dashboard is emojis and checks only, no sentences** (by request):
-  a Today strip (`personal.today_strip`: ✓ / counts per item, each linking
-  to its input page), then Weekly (Sunday–Saturday) / Monthly tabs with
+  a Today strip of plain shortcut tiles, no checks or counts (by request,
+  `personal.TODAY_TILES`: Prayers, Devotions, Trivia, Emotions, Nutrition,
+  Body, Medications, Learnings, Ledger), then Weekly (Sunday–Saturday) / Monthly tabs with
   prev/next (`?view=week|month&d=YYYY-MM-DD`, no future periods) and
   collapsible `<details>` sections (open/closed remembered per device in
   localStorage; charts drawn when their section first opens): Prayer &
@@ -529,9 +536,9 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   `wellknown_bp` (bare `/.well-known/*` stays 404 so nothing reveals the
   admin path). `/mcp`, `/token` and `/register` answer only
   `MCP_ALLOWED_NETWORKS` (Anthropic's outbound ranges; 404 otherwise).
-  Connectors → Claude connector shows status and Disconnect (revokes all
+  The Connectors page's Claude card shows status and Disconnect (revokes all
   tokens).
-- The prayer page sends `loaded_<box>` for the boxes Duet can fill
+- The prayer and devotion pages send `loaded_<box>` for the boxes Duet can fill
   (`checkin.DUET_BOXES`); autosave only writes a box you changed, so a
   page left open can't blank a prayer Duet saved meanwhile.
 - **Job search** (Growth nav, `/gc-admin/jobs`, by request Dec 2026): Glad's
@@ -560,5 +567,5 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   devotion. A push nudge goes out in the `CHECKIN_TRIVIA_HOUR` hour (default 7)
   only if today's trivia exists. Its sent marker is `trivia_last_sent`, not
   `reminder_last_sent`, which holds one marker and would resend if two
-  reminders shared an hour. My dashboard's Today strip shows 🧠 ✓ once it's
-  saved. The day arrows are `_day_nav.html`, shared with the check-in pages.
+  reminders shared an hour. My dashboard's Today strip has a 🧠 Trivia
+  tile. The day arrows are `_day_nav.html`, shared with the check-in pages.

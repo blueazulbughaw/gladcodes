@@ -17,7 +17,7 @@ from flask import abort, current_app, jsonify, redirect, render_template, reques
 import pymysql
 
 from database.db import execute, query, query_one
-from services import devotion, tracking, trivia
+from services import devotion, tracking
 from services.github import configured_username, get_weekly_activity
 
 from . import admin_bp
@@ -154,36 +154,23 @@ def build_grid(days, by_day, meds, taken, today):
     }
 
 
-def today_strip(entry, meds, taken, today, has_trivia):
-    """What's done today, one tappable item per thing (emoji + check/count)."""
-    e = entry
-    mood = {value: emoji for value, emoji, _ in MOODS}.get(e["mood"]) if e and e["mood"] else None
-    due = [m for m in meds if tracking.medication_due(m, today) and m["frequency"] != "as_needed"]
-    need = sum(tracking.dose_count(m) for m in due)
-    got = sum(min(len(taken.get((m["id"], today), ())), tracking.dose_count(m)) for m in due)
-    water = e["water_glasses"] if e and e["water_glasses"] else 0
-    meals = sum(1 for k in MEALS if e and e[k])
+# My dashboard's top tiles: plain shortcuts to each daily page, in Glad's
+# order (by request: no checks or counts here; the sections below show those).
+TODAY_TILES = (
+    ("🙏", "Prayers", "admin.checkin_prayer"),
+    ("📖", "Devotions", "admin.checkin_devotion"),
+    ("🧠", "Trivia", "admin.trivia_page"),
+    ("😊", "Emotions", "admin.checkin_emotions"),
+    ("🥗", "Nutrition", "admin.checkin_food"),
+    ("💪", "Body", "admin.checkin_body"),
+    ("💊", "Medications", "admin.checkin_medicine"),
+    ("📚", "Learnings", "admin.checkin_learnings"),
+    ("📒", "Ledger", "admin.money_index"),
+)
 
-    def item(emoji, label, endpoint, text, state):
-        return {"emoji": emoji, "label": label, "url": url_for(endpoint), "text": text, "state": state}
 
-    def done(value):
-        return ("✓", "done") if value else ("", "empty")
-
-    def count(have, total):
-        return f"{have}/{total}", "done" if total and have >= total else "part" if have else "empty"
-
-    return [
-        item("🙏", "Morning prayer", "admin.checkin_prayer", *done(e and (e["morning_prayer_note"] or e["morning_prayer"]))),
-        item("📖", "Devotion", "admin.checkin_prayer", "✓" if devotion_state(e) != "empty" else "", devotion_state(e)),
-        item("😊", "Mood", "admin.checkin_emotions", mood or "", "emoji" if mood else "empty"),
-        item("💊", "Medicines", "admin.checkin_medicine", *(count(got, need) if need else ("—", "off"))),
-        item("💧", "Water", "admin.checkin_body", *count(water, 8)),
-        item("🍽️", "Meals", "admin.checkin_food", *count(meals, 4)),
-        item("📚", "Learnings", "admin.checkin_learnings", *done(e and (e["reading"] or e["learnings"] or e["win"]))),
-        item("🧠", "Trivia", "admin.trivia_page", *done(has_trivia)),
-        item("🌙", "Evening prayer", "admin.checkin_prayer", *done(e and (e["night_prayer_note"] or e["night_prayer"]))),
-    ]
+def today_strip():
+    return [{"emoji": emoji, "label": label, "url": url_for(endpoint)} for emoji, label, endpoint in TODAY_TILES]
 
 
 @admin_bp.route("/me")
@@ -228,7 +215,7 @@ def personal_dashboard():
         prev_anchor=prev_anchor,
         next_anchor=next_anchor if next_anchor <= today else None,
         grid=grid,
-        today_items=today_strip(by_day.get(today), meds, taken, today, bool(trivia.get_trivia(today))),
+        today_items=today_strip(),
         streak=checkin_streak(today),
         bible=devotion.bible_progress(),
         # GitHub pushes this week (Monday-start buckets from services/github);
@@ -268,23 +255,10 @@ def dashboard_settings():
     return render_template("dashboard_settings.html", sections=DASHBOARD_SECTIONS, hidden=hidden_sections())
 
 
-@admin_bp.route("/connectors/phone")
-def connector_phone():
-    """Connectors → Phone tracking: the addresses + private key a phone
-    automation uses to send sleep and Instagram time."""
-    return render_template(
-        "connector_phone.html",
-        token=tracking.ingest_token(),
-        site_base=current_app.config["PUBLIC_SITE_URL"].rstrip("/"),
-        status=tracking.tracking_status(),
-        tracked_app=tracking.TRACKED_APP,
-    )
-
-
 @admin_bp.route("/me/regenerate-token", methods=["POST"])
 def regenerate_tracking_token():
     tracking.regenerate_ingest_token()
-    return redirect(url_for("admin.connector_phone"))
+    return redirect(url_for("admin.connectors", _anchor="phone"))
 
 
 # --- phone automations ------------------------------------------------------

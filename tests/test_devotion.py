@@ -303,14 +303,15 @@ class TodayDevotionPageTests(unittest.TestCase):
         mock_tracking.tracking_status.return_value = {"last_sleep": None, "last_app": None}
         mock_tracking.TRACKED_APP = "Instagram"
 
-        body = self.client.get("/gc-admin/prayer").get_data(as_text=True)
+        body = self.client.get("/gc-admin/devotion").get_data(as_text=True)
         card = body.split("Devotion</h2>")[1].split("</section>")[0]
         for text in ("Waiting on God", "Exiles get a letter", "Jeremiah 29:13", "How to wait today",
                      "Read the full devotion", "A letter to people stuck", "Romans 8:31 · KJV", "My own thoughts"):
             self.assertIn(text, card)
         self.assertNotIn("<script>alert(1)</script>", body)  # devotion Markdown goes through bleach
         self.assertLess(card.index("Waiting on God"), card.index("Thoughts on the devotion"))
-        self.assertIn('name="loaded_morning_prayer_note" value="Lord, um, salamat po"', body)
+        self.assertIn('name="loaded_bible_passage" value="Jeremiah 29, Psalm 37"', body)
+        self.assertNotIn("loaded_morning_prayer_note", body)  # prayers live on their own page
 
     @patch("blueprints.admin.checkin.local_tz_name", return_value="America/New_York")
     @patch("blueprints.admin.checkin.local_now", return_value=datetime(2026, 11, 13, 7, 30))
@@ -338,11 +339,11 @@ class AutosaveGuardTests(unittest.TestCase):
         self.client.set_cookie(COOKIE_NAME, token)
         self.client.set_cookie(CSRF_COOKIE_NAME, "test-csrf")
 
-    def post(self, mock_execute, **fields):
+    def post(self, mock_execute, page="prayer", **fields):
         data = {"csrf_token": "test-csrf", "checkin_date": "2026-11-13", **fields}
-        self.client.post("/gc-admin/prayer", headers={"X-Requested-With": "fetch"}, data=data)
+        self.client.post(f"/gc-admin/{page}", headers={"X-Requested-With": "fetch"}, data=data)
         sql, params = mock_execute.call_args[0]
-        update_flags = params[len(SECTIONS["prayer"]["fields"]) + 2:]
+        update_flags = params[len(SECTIONS[page]["fields"]) + 2:]
         return sql, update_flags
 
     @patch("blueprints.admin.checkin.saved_timezone", return_value=None)
@@ -351,27 +352,33 @@ class AutosaveGuardTests(unittest.TestCase):
     def test_unchanged_boxes_keep_database_value(self, mock_execute, *_):
         sql, flags = self.post(mock_execute, morning_prayer_note="", loaded_morning_prayer_note="",
                                night_prayer_note="", loaded_night_prayer_note="",
-                               bible_passage="", loaded_bible_passage="", devotion_thoughts="Mine", water=["1"])
+                               bible_passage="Psalm 1", devotion_thoughts="Mine", water=["1"])
         self.assertIn("morning_prayer_note = IF(%s, VALUES(morning_prayer_note), morning_prayer_note)", sql)
         self.assertIn("morning_prayer = IF(%s, VALUES(morning_prayer), morning_prayer)", sql)
-        self.assertIn("devotion_thoughts = VALUES(devotion_thoughts)", sql)  # Glad's own box: always saved
         self.assertNotIn("water_glasses", sql)  # the prayer page never touches other sections
+        self.assertNotIn("bible_passage", sql)  # ...not even the devotion page's boxes
         self.assertNotIn("devotion_markdown", sql)
-        self.assertEqual(flags, (False,) * 5)
+        self.assertEqual(flags, (False,) * 4)
+        sql, flags = self.post(mock_execute, page="devotion", bible_passage="", loaded_bible_passage="",
+                               devotion_thoughts="Mine")
+        self.assertIn("bible_passage = IF(%s, VALUES(bible_passage), bible_passage)", sql)
+        self.assertIn("devotion_thoughts = VALUES(devotion_thoughts)", sql)  # Glad's own box: always saved
+        self.assertNotIn("morning_prayer", sql)
+        self.assertEqual(flags, (False,))
 
     @patch("blueprints.admin.checkin.saved_timezone", return_value=None)
     @patch("blueprints.admin.checkin.local_now", return_value=datetime(2026, 11, 13, 9, 0))
     @patch("blueprints.admin.checkin.execute")
     def test_edited_box_is_saved(self, mock_execute, *_):
         _, flags = self.post(mock_execute, morning_prayer_note="Edited", loaded_morning_prayer_note="Duet's",
-                             night_prayer_note="", loaded_night_prayer_note="",
-                             bible_passage="Psalm 1", loaded_bible_passage="Psalm 1 ")
+                             night_prayer_note="", loaded_night_prayer_note="")
         # one flag per guarded column, in the prayer page's field order
-        guarded = [c for c in SECTIONS["prayer"]["fields"] if c != "devotion_thoughts"]
-        self.assertEqual(dict(zip(guarded, flags)), {
-            "morning_prayer": True, "night_prayer": False, "bible_passage": False,
-            "morning_prayer_note": True, "night_prayer_note": False,
+        self.assertEqual(dict(zip(SECTIONS["prayer"]["fields"], flags)), {
+            "morning_prayer_note": True, "morning_prayer": True,
+            "night_prayer_note": False, "night_prayer": False,
         })
+        _, flags = self.post(mock_execute, page="devotion", bible_passage="Psalm 1", loaded_bible_passage="Psalm 1 ")
+        self.assertEqual(flags, (False,))
 
 
 if __name__ == "__main__":

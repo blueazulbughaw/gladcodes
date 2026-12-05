@@ -22,7 +22,7 @@ from urllib.parse import urlencode, urlsplit
 
 from flask import Blueprint, abort, current_app, g, jsonify, redirect, render_template, request, url_for
 
-from services import mcp_server, oauth
+from services import mcp_server, oauth, tracking
 from services import mfa as mfa_service
 
 from . import admin_bp
@@ -247,14 +247,36 @@ def mcp():
     return _private_json(reply)
 
 
-# --- Connectors -> Claude connector (Glad's page) -------------------------------
+# --- Settings -> Connectors (Glad's page) ---------------------------------------
+# One page listing every connector as a card that opens and closes (by
+# request: new connectors get added here). /connectors#claude or #phone
+# opens that card.
 
+@admin_bp.route("/connectors")
+def connectors():
+    return render_template(
+        "connectors.html",
+        connector=oauth.connection_status(),
+        connector_url=resource_url(),
+        token=tracking.ingest_token(),
+        site_base=current_app.config["PUBLIC_SITE_URL"].rstrip("/"),
+        status=tracking.tracking_status(),
+        tracked_app=tracking.TRACKED_APP,
+    )
+
+
+# The old one-connector pages: bookmarks and links still land on their card.
 @admin_bp.route("/connectors/claude")
 def connector_claude():
-    return render_template("connector_claude.html", connector=oauth.connection_status(), connector_url=resource_url())
+    return redirect(url_for("admin.connectors", _anchor="claude"))
+
+
+@admin_bp.route("/connectors/phone")
+def connector_phone():
+    return redirect(url_for("admin.connectors", _anchor="phone"))
 
 
 @admin_bp.route("/connectors/claude/disconnect", methods=["POST"])
 def connector_disconnect():
     oauth.revoke_all()
-    return redirect(url_for("admin.connector_claude"))
+    return redirect(url_for("admin.connectors", _anchor="claude"))

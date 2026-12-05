@@ -164,7 +164,6 @@ class PersonalDashboardTests(unittest.TestCase):
              patch("blueprints.admin.personal.configured_username", return_value="glad"), \
              patch("blueprints.admin.personal.get_weekly_activity", return_value={"labels": ["Oct 12"], "data": [2]}), \
              patch("blueprints.admin.personal.devotion.bible_progress", return_value=self.BIBLE), \
-             patch("blueprints.admin.personal.trivia.get_trivia", return_value=[{"title": "Space"}]), \
              patch("blueprints.admin.personal.tracking") as t:
             t.sleep_by_day.return_value = {TODAY: 420}
             t.app_minutes_by_day.return_value = {TODAY: 30}
@@ -192,20 +191,17 @@ class PersonalDashboardTests(unittest.TestCase):
         self.assertIn('<details class="card dash-section" data-section="app">', body)  # closed by default
         self.assertIn("gc-dashboard-sections", body)  # remembers open/closed per device
 
-    def test_today_strip_links_to_each_input_page(self):
+    def test_today_strip_is_plain_shortcuts_in_order(self):
         strip = self.section(self.render("/gc-admin/me"), "today")
-        self.assertIn('today-item--done" href="/gc-admin/prayer" title="Morning prayer"', strip)
-        self.assertIn('today-item--empty" href="/gc-admin/prayer" title="Evening prayer"', strip)
-        self.assertIn('href="/gc-admin/emotions" title="Mood"', strip)
-        self.assertIn("🙂", strip)
-        self.assertIn('today-item--part" href="/gc-admin/medicine" title="Medicines"', strip)
-        self.assertIn(">1/2<", strip)   # doses
-        self.assertIn(">6/8<", strip)   # water
-        self.assertIn(">2/4<", strip)   # meals
-        self.assertIn('href="/gc-admin/food" title="Meals"', strip)
-        self.assertIn('href="/gc-admin/body" title="Water"', strip)
-        self.assertIn('href="/gc-admin/learnings"', strip)
-        self.assertIn('today-item--done" href="/gc-admin/trivia" title="Trivia"', strip)
+        pages = ["prayer", "devotion", "trivia", "emotions", "food", "body", "medicine", "learnings", "finance/ledger"]
+        hrefs = [f'class="today-item" href="/gc-admin/{p}"' for p in pages]
+        positions = [strip.index(h) for h in hrefs]
+        self.assertEqual(positions, sorted(positions))
+        for label in ("Prayers", "Devotions", "Trivia", "Emotions", "Nutrition", "Body", "Medications",
+                      "Learnings", "Ledger"):
+            self.assertIn(label, strip)
+        self.assertNotIn("today-item--", strip)  # no checks or counts, by request
+        self.assertNotIn(">1/2<", strip)
 
     def test_weekly_grids_start_sunday_and_show_only_emojis_and_checks(self):
         body = self.render("/gc-admin/me")  # TODAY is Friday Oct 16
@@ -262,9 +258,8 @@ class PersonalDashboardTests(unittest.TestCase):
         self.assertEqual(devotion_state(dict(base, devotion_markdown="# Waiting on God")), "part")
         self.assertEqual(devotion_state(dict(base, bible_passage="Psalm 37", devotion_thoughts="  ")), "part")
         self.assertEqual(devotion_state(dict(base, bible_passage="Psalm 37", devotion_thoughts="He is near")), "done")
-        # ENTRY has a passage but no thoughts: amber on the strip and in the grid.
+        # ENTRY has a passage but no thoughts: amber in the grid.
         body = self.render("/gc-admin/me")
-        self.assertIn('today-item--part" href="/gc-admin/prayer" title="Devotion"', self.section(body, "today"))
         devotion_row = self.section(body, "prayer").split("Devotion</span></th>")[1].split("</tr>")[0]
         self.assertIn('habit-cell--part is-today">✓', devotion_row)
 
@@ -299,12 +294,13 @@ class PersonalDashboardTests(unittest.TestCase):
         with patch("blueprints.admin.personal.query_one", return_value={"dashboard_hidden": None}):
             self.assertEqual(personal.hidden_sections(), set())
 
-    def test_phone_tracking_page_hides_the_key(self):
-        with patch("blueprints.admin.personal.tracking") as t:
+    def test_phone_tracking_card_hides_the_key(self):
+        self.assertTrue(self.client.get("/gc-admin/connectors/phone").headers["Location"].endswith("/gc-admin/connectors#phone"))
+        with patch("blueprints.admin.connector.tracking") as t,              patch("blueprints.admin.connector.oauth.connection_status", return_value={"connected": False, "last_used": None}):
             t.ingest_token.return_value = "secret-token"
             t.tracking_status.return_value = {"last_sleep": None, "last_app": None}
             t.TRACKED_APP = "Instagram"
-            body = self.client.get("/gc-admin/connectors/phone").get_data(as_text=True)
+            body = self.client.get("/gc-admin/connectors").get_data(as_text=True)
         self.assertIn('data-token="secret-token"', body)
         self.assertNotIn(">secret-token<", body)
         self.assertIn("/gc-admin/track/sleep", body)

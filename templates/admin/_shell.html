@@ -40,58 +40,48 @@
     {% set res = request.view_args.get('resource') if request.view_args else None %}
     {# View site first: the most-used link, never scrolled to (by request). #}
     <a class="admin-nav-site" href="{{ url_for('public.home') }}" target="_blank" rel="noopener"><i data-lucide="external-link"></i><span>View site</span></a>
+    <a href="{{ url_for('admin.personal_dashboard') }}" class="{{ 'active' if request.endpoint == 'admin.personal_dashboard' }}"><i data-lucide="layout-dashboard"></i><span>My dashboard</span></a>
     {# Each group is a header that opens and closes, like WordPress. All open
        without JS; the script below opens the current page's group and
        restores the rest per device. #}
-    <details class="admin-nav-section" data-nav-group="personal" open>
-      <summary class="admin-nav-group"><span>Personal</span><svg class="admin-nav-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></summary>
+    <details class="admin-nav-section" data-nav-group="faith" open>
+      <summary class="admin-nav-group"><span>Faith</span><svg class="admin-nav-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></summary>
       <div class="admin-nav-links">
-      <a href="{{ url_for('admin.personal_dashboard') }}" class="{{ 'active' if request.endpoint == 'admin.personal_dashboard' }}"><i data-lucide="layout-dashboard"></i><span>My dashboard</span></a>
-      <a href="{{ url_for('admin.dashboard_settings') }}" class="{{ 'active' if request.endpoint == 'admin.dashboard_settings' }}"><i data-lucide="sliders-horizontal"></i><span>Dashboard settings</span></a>
-      <a href="{{ url_for('admin.security') }}" class="{{ 'active' if request.endpoint == 'admin.security' }}"><i data-lucide="shield-check"></i><span>Sign-in &amp; devices</span></a>
+        <a href="{{ url_for('admin.checkin_prayer') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_prayer' }}"><i data-lucide="hand-heart"></i><span>Prayers</span></a>
+        <a href="{{ url_for('admin.checkin_devotion') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_devotion' }}"><i data-lucide="book-heart"></i><span>Devotions</span></a>
       </div>
     </details>
-    <details class="admin-nav-section" data-nav-group="prayer-and-devotion" open>
-      <summary class="admin-nav-group"><span>Prayer &amp; devotion</span><svg class="admin-nav-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></summary>
+    <details class="admin-nav-section" data-nav-group="wellbeing" open>
+      <summary class="admin-nav-group"><span>Wellbeing</span><svg class="admin-nav-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></summary>
       <div class="admin-nav-links">
-      <a href="{{ url_for('admin.checkin_prayer') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_prayer' }}"><i data-lucide="book-heart"></i><span>Prayers &amp; devotion</span></a>
-      </div>
-    </details>
-    <details class="admin-nav-section" data-nav-group="mental-wellbeing" open>
-      <summary class="admin-nav-group"><span>Mental wellbeing</span><svg class="admin-nav-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></summary>
-      <div class="admin-nav-links">
-      <a href="{{ url_for('admin.checkin_emotions') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_emotions' }}"><i data-lucide="heart"></i><span>My emotions</span></a>
-      </div>
-    </details>
-    <details class="admin-nav-section" data-nav-group="health-and-fitness" open>
-      <summary class="admin-nav-group"><span>Health &amp; fitness</span><svg class="admin-nav-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></summary>
-      <div class="admin-nav-links">
-      <a href="{{ url_for('admin.checkin_body') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_body' }}"><i data-lucide="heart-pulse"></i><span>Body</span></a>
-      <a href="{{ url_for('admin.checkin_food') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_food' }}"><i data-lucide="utensils"></i><span>Food</span></a>
-      <a href="{{ url_for('admin.checkin_medicine') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_medicine' or res == 'medications' }}"><i data-lucide="pill"></i><span>Medicines</span></a>
+        <a href="{{ url_for('admin.checkin_emotions') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_emotions' }}"><i data-lucide="heart"></i><span>Mental</span></a>
+        <a href="{{ url_for('admin.checkin_food') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_food' }}"><i data-lucide="utensils"></i><span>Nutrition</span></a>
+        <a href="{{ url_for('admin.checkin_body') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_body' }}"><i data-lucide="heart-pulse"></i><span>Body</span></a>
+        <a href="{{ url_for('admin.checkin_medicine') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_medicine' or res == 'medications' }}"><i data-lucide="pill"></i><span>Medications</span></a>
       </div>
     </details>
     <details class="admin-nav-section" data-nav-group="growth" open>
       <summary class="admin-nav-group"><span>Growth</span><svg class="admin-nav-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></summary>
       <div class="admin-nav-links">
-      <a href="{{ url_for('admin.checkin_learnings') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_learnings' }}"><i data-lucide="graduation-cap"></i><span>Learnings</span></a>
-      <a href="{{ url_for('admin.simple_list', resource='app_ideas') }}" class="{{ 'active' if res == 'app_ideas' }}"><i data-lucide="lightbulb"></i><span>App ideas</span></a>
-      <a href="{{ url_for('admin.jobs_index') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('admin.jobs') }}"><i data-lucide="briefcase"></i><span>Job search</span></a>
-      <a href="{{ url_for('admin.trivia_page') }}" class="{{ 'active' if request.endpoint == 'admin.trivia_page' }}"><i data-lucide="sparkles"></i><span>Daily trivia</span></a>
+        <a href="{{ url_for('admin.trivia_page') }}" class="{{ 'active' if request.endpoint == 'admin.trivia_page' }}"><i data-lucide="sparkles"></i><span>Trivia</span></a>
+        <a href="{{ url_for('admin.checkin_learnings') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_learnings' }}"><i data-lucide="graduation-cap"></i><span>Learnings</span></a>
+        <a href="{{ url_for('admin.simple_list', resource='app_ideas') }}" class="{{ 'active' if res == 'app_ideas' }}"><i data-lucide="lightbulb"></i><span>App ideas</span></a>
+        <a href="{{ url_for('admin.jobs_index') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('admin.jobs') }}"><i data-lucide="briefcase"></i><span>Job search</span></a>
       </div>
     </details>
-    <details class="admin-nav-section" data-nav-group="connectors" open>
-      <summary class="admin-nav-group"><span>Connectors</span><svg class="admin-nav-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></summary>
+    <details class="admin-nav-section" data-nav-group="financials" open>
+      <summary class="admin-nav-group"><span>Financials</span><svg class="admin-nav-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></summary>
       <div class="admin-nav-links">
-      <a href="{{ url_for('admin.connector_claude') }}" class="{{ 'active' if request.endpoint == 'admin.connector_claude' }}"><i data-lucide="plug"></i><span>Claude connector</span></a>
-      <a href="{{ url_for('admin.connector_phone') }}" class="{{ 'active' if request.endpoint == 'admin.connector_phone' }}"><i data-lucide="radio"></i><span>Phone tracking</span></a>
+        <a href="{{ url_for('admin.money_dashboard') }}" class="{{ 'active' if request.endpoint == 'admin.money_dashboard' }}"><i data-lucide="pie-chart"></i><span>Financial dashboard</span></a>
+        <a href="{{ url_for('admin.money_index') }}" class="{{ 'active' if request.endpoint == 'admin.money_index' or res in ('recurring_bills', 'credit_cards') }}"><i data-lucide="book-open-check"></i><span>Ledgers</span></a>
       </div>
     </details>
-    <details class="admin-nav-section" data-nav-group="financial" open>
-      <summary class="admin-nav-group"><span>Financial</span><svg class="admin-nav-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></summary>
+    <details class="admin-nav-section" data-nav-group="settings" open>
+      <summary class="admin-nav-group"><span>Settings</span><svg class="admin-nav-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></summary>
       <div class="admin-nav-links">
-      <a href="{{ url_for('admin.money_index') }}" class="{{ 'active' if request.endpoint in ('admin.money_index',) or (request.view_args and request.view_args.get('resource') in ('recurring_bills', 'credit_cards')) }}"><i data-lucide="book-open-check"></i><span>Ledger</span></a>
-      <a href="{{ url_for('admin.money_dashboard') }}" class="{{ 'active' if request.endpoint == 'admin.money_dashboard' }}"><i data-lucide="pie-chart"></i><span>Financial dashboard</span></a>
+        <a href="{{ url_for('admin.dashboard_settings') }}" class="{{ 'active' if request.endpoint == 'admin.dashboard_settings' }}"><i data-lucide="sliders-horizontal"></i><span>Dashboard settings</span></a>
+        <a href="{{ url_for('admin.security') }}" class="{{ 'active' if request.endpoint == 'admin.security' }}"><i data-lucide="shield-check"></i><span>Sign-in &amp; devices</span></a>
+        <a href="{{ url_for('admin.connectors') }}" class="{{ 'active' if request.endpoint == 'admin.connectors' }}"><i data-lucide="plug"></i><span>Connectors</span></a>
       </div>
     </details>
     <details class="admin-nav-section" data-nav-group="website" open>

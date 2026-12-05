@@ -145,8 +145,11 @@ class FlowTests(unittest.TestCase):
         with self.app.app_context():
             self.client.set_cookie(COOKIE_NAME, issue_token("glad"))
         with patch("blueprints.admin.connector.oauth.connection_status",
-                   return_value={"connected": False, "last_used": None}):
-            resp = self.client.get("/gc-admin/connectors/claude")
+                   return_value={"connected": False, "last_used": None}),              patch("blueprints.admin.connector.tracking") as t:
+            t.ingest_token.return_value = None
+            t.tracking_status.return_value = {"last_sleep": None, "last_app": None}
+            t.TRACKED_APP = "Instagram"
+            resp = self.client.get("/gc-admin/connectors")
         self.assertEqual(resp.status_code, 200)
         self.assertIn("gc_device=NEW-DEVICE", self.cookies(resp)["gc_device"])
         trust.assert_called_once()

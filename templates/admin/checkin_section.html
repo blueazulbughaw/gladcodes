@@ -37,18 +37,26 @@
     <input type="hidden" name="checkin_date" value="{{ day.isoformat() }}">
     <input type="hidden" name="tz" id="checkinTz" value="">
 
-    {% if section_key == 'prayer' %}
     {# What the boxes Duet can fill held when this page loaded: autosave only
        overwrites one you actually changed (checkin.DUET_BOXES). #}
-    {% for box in ('morning_prayer_note', 'night_prayer_note', 'bible_passage') %}
+    {% if section_key in ('prayer', 'devotion') %}
+    {% for box in (('morning_prayer_note', 'night_prayer_note') if section_key == 'prayer' else ('bible_passage',)) %}
     <input type="hidden" name="loaded_{{ box }}" value="{{ entry[box] if entry and entry[box] else '' }}">
     {% endfor %}
+    {% endif %}
 
+    {% if section_key == 'prayer' %}
     <section class="card checkin-card">
       <h2><i data-lucide="sunrise"></i> Morning</h2>
       {{ textbox('morning_prayer_note', 'My prayer', rows=4, placeholder='Write your prayer for today…') }}
     </section>
 
+    <section class="card checkin-card">
+      <h2><i data-lucide="moon"></i> Evening</h2>
+      {{ textbox('night_prayer_note', 'My prayer', rows=4, placeholder='Write your prayer for tonight…') }}
+    </section>
+
+    {% elif section_key == 'devotion' %}
     <section class="card checkin-card">
       <h2><i data-lucide="book-heart"></i> Devotion</h2>
       {{ textbox('bible_passage', 'Bible passage', placeholder='e.g. Psalm 23, John 15:1-17') }}
@@ -107,11 +115,6 @@
       {{ textbox('devotion_thoughts', 'Thoughts on the devotion', rows=4) }}
     </section>
 
-    <section class="card checkin-card">
-      <h2><i data-lucide="moon"></i> Evening</h2>
-      {{ textbox('night_prayer_note', 'My prayer', rows=4, placeholder='Write your prayer for tonight…') }}
-    </section>
-
     {% elif section_key == 'emotions' %}
     <section class="card checkin-card">
       <h2><i data-lucide="heart"></i> My emotions</h2>
@@ -156,19 +159,8 @@
         </div>
       </div>
       {% if not tracking_connected %}
-      <p class="admin-meta">Sleep and {{ tracked_app }} time are tracked by your phone, not typed in. <a href="{{ url_for('admin.connector_phone') }}">Set up phone tracking</a>.</p>
+      <p class="admin-meta">Sleep and {{ tracked_app }} time are tracked by your phone, not typed in. <a href="{{ url_for('admin.connectors', _anchor='phone') }}">Set up phone tracking</a>.</p>
       {% endif %}
-      <fieldset class="checkin-scale checkin-water">
-        <legend>Water <small id="waterCount">{{ entry.water_glasses if entry and entry.water_glasses else 0 }} of 8 glasses</small></legend>
-        <div class="checkin-glasses">
-          {% for i in range(1, 9) %}
-          <label class="checkin-glass" title="Glass {{ i }}">
-            <input type="checkbox" name="water" value="{{ i }}" {{ 'checked' if entry and entry.water_glasses and entry.water_glasses >= i }}>
-            <span><i data-lucide="glass-water" width="18" height="18"></i></span>
-          </label>
-          {% endfor %}
-        </div>
-      </fieldset>
       <div class="checkin-row">
         {{ check('exercised', 'Moved my body', 'footprints') }}
         {{ check('period_day', 'Period day', 'droplet') }}
@@ -184,6 +176,21 @@
         {{ textbox('food_dinner', 'Dinner') }}
         {{ textbox('food_snacks', 'Snacks') }}
       </div>
+    </section>
+
+    <section class="card checkin-card">
+      <h2><i data-lucide="glass-water"></i> Water</h2>
+      <fieldset class="checkin-scale checkin-water">
+        <legend>Glasses today <small id="waterCount">{{ entry.water_glasses if entry and entry.water_glasses else 0 }} of 8 glasses</small></legend>
+        <div class="checkin-glasses">
+          {% for i in range(1, 9) %}
+          <label class="checkin-glass" title="Glass {{ i }}">
+            <input type="checkbox" name="water" value="{{ i }}" {{ 'checked' if entry and entry.water_glasses and entry.water_glasses >= i }}>
+            <span><i data-lucide="glass-water" width="18" height="18"></i></span>
+          </label>
+          {% endfor %}
+        </div>
+      </fieldset>
     </section>
 
     {% elif section_key == 'medicine' %}
