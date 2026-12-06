@@ -1360,8 +1360,5 @@ body.faith-panel-open { overflow: hidden; }
 }
 .praise-new .admin-field { width: 100%; }
 .praise-first-label { display: block; margin-bottom: .35rem; font-size: .9rem; font-weight: 600; color: var(--navy); }
-.praise-new--more summary { display: inline-flex; align-items: center; gap: .4rem; cursor: pointer; font-weight: 600; color: var(--accent); }
-.praise-new--more summary svg { width: 18px; height: 18px; }
-.praise-new--more[open] summary { margin-bottom: .6rem; }
 .faith-bubble.is-paused .faith-bubble-face { padding: 5%; }
 .faith-list.card { background: var(--card); }

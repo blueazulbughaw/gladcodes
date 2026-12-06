@@ -30,10 +30,11 @@ SERVER_VERSION = "1.2.0"
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 
 PRAISE_VS_THANKS = (
-    "Praise report = one specific thing God did (an event, an answer, a breakthrough), one report per event. "
-    "Grateful list (save_grateful) = the day's blessings she's grateful for, usually short and ongoing. "
-    "If she names which, follow that; if she says both, split it without rewording (each event its own report, "
-    "the list to save_grateful); if unclear, ask 'Should I save that as a praise report or in today's grateful list?'"
+    "Praise report = what God did (events, answers, breakthroughs), one paragraph-style report per day: more "
+    "praise that day goes below it. Grateful list (save_grateful) = the day's blessings she's grateful for, usually "
+    "short and ongoing. If she names which, follow that; if she says both, split it without rewording (the events "
+    "to save_praise_report, the list to save_grateful); if unclear, ask 'Should I save that as a praise report or "
+    "in today's grateful list?'"
 )
 
 INSTRUCTIONS = (
@@ -56,7 +57,7 @@ INSTRUCTIONS = (
     "Devotions come through get_unscanned too, once Glad has written her own thoughts (source devotion: the "
     "passage and her thoughts): tag the desires it speaks to (intensity 1 touches on it, 2 clearly about it, "
     "3 speaks right into it); they show on that desire's page but never count as prayers. "
-    + PRAISE_VS_THANKS + " After saving, confirm in one line, e.g. 'Saved 1 praise report and your grateful list "
+    + PRAISE_VS_THANKS + " After saving, confirm in one line, e.g. 'Saved your praise report and grateful list "
     "for today.' After the evening prayer, ask once: 'Any praise report or something you're grateful for today?' "
     "and don't push if she says no. If Glad says God said no to a desire, ask 'Should I mark this as a closed door?' "
     "and call close_door only after she says yes; 'not yet' or 'wait' is not a closed door. If she later says a "
@@ -337,7 +338,8 @@ TOOLS += [
         "name": "save_praise_report",
         "title": "Save praise report",
         "description": "Save a praise report (what God did) for a day, EXACTLY as Glad said it, word for word: keep "
-                       "filler words, repeated words and Tagalog. Always adds a new one (several a day is normal). "
+                       "filler words, repeated words and Tagalog. There is one praise report per day: if the day has one, this is added below it as a new "
+                       "paragraph (never replacing it). "
                        "Returns its id and the desires she's still praying for: if it might answer one, ask her "
                        "'Is this an answer to your prayer for ___?'. Then call tag_desires for it. " + PRAISE_VS_THANKS,
         "inputSchema": {"type": "object", "properties": {
@@ -553,8 +555,8 @@ def _faith_tool(name, args, today):
         return {"items": items, "remaining": waiting - len(items), "desires": faithfulness.compact_list(today)}
     if name == "save_praise_report":
         day = _day(args, today)
-        report_id = faithfulness.add_praise_report(day, args.get("text"), created_by="duet")
-        return {"saved": True, "praise_report_id": report_id, "date": day.isoformat(),
+        report_id, added = faithfulness.save_day_praise(day, args.get("text"), created_by="duet")
+        return {"saved": True, "praise_report_id": report_id, "date": day.isoformat(), "added_below_existing": added,
                 "praying_for": faithfulness.compact_list(today, only_praying=True),
                 "next_step": "If it might answer one of these, ask Glad 'Is this an answer to your prayer for ___?'. "
                              f"Then call tag_desires (source praise, praise_report_id {report_id})."}

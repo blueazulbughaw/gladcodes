@@ -390,7 +390,7 @@ def _report_body(body) -> str:
 
 
 def add_praise_report(day, body, created_by="web") -> int:
-    """Saved word for word (never cleaned up). Several a day is normal."""
+    """A new report, saved word for word (never cleaned up)."""
     body = _report_body(body)
     now = utc_now()
     return execute(
@@ -400,6 +400,20 @@ def add_praise_report(day, body, created_by="web") -> int:
 
 def get_praise_report(report_id):
     return query_one("SELECT * FROM praise_reports WHERE id = %s", (report_id,))
+
+
+def save_day_praise(day, body, created_by="duet"):
+    """One praise report a day, like a prayer: more praise that day goes below
+    the day's report as a new paragraph (never replacing it), or starts it.
+    Returns (report_id, added_below)."""
+    body = _report_body(body)
+    latest = query_one("SELECT id, body FROM praise_reports WHERE report_date = %s ORDER BY id DESC LIMIT 1", (day,))
+    if latest is None:
+        return add_praise_report(day, body, created_by=created_by), False
+    combined = (latest["body"] or "").rstrip() + "\n\n" + body
+    _report_body(combined)  # still under the size limit
+    execute("UPDATE praise_reports SET body = %s, updated_at = %s WHERE id = %s", (combined, utc_now(), latest["id"]))
+    return latest["id"], True
 
 
 def update_praise_report(report_id, body) -> bool:

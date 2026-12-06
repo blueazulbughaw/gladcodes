@@ -395,13 +395,16 @@ class ConnectorToolTests(unittest.TestCase):
         self.assertEqual(out["items"][0]["text"], "Rest")
         self.assertTrue(rpc("get_unscanned", {"limit": 26})["isError"])
 
-    @patch("services.mcp_server.faithfulness.add_praise_report", return_value=12)
+    @patch("services.mcp_server.faithfulness.save_day_praise", return_value=(12, True))
     def test_save_praise_report_word_for_word(self, add, compact):
         spoken = "Lord, um, salamat po, salamat po "
         out = mcp_server.call_tool("save_praise_report", {"text": spoken}, TODAY)
         add.assert_called_once_with(TODAY, spoken, created_by="duet")
         compact.assert_called_with(TODAY, only_praying=True)
         self.assertEqual((out["praise_report_id"], out["praying_for"]), (12, COMPACT))
+        self.assertTrue(out["added_below_existing"])
+        description = next(t for t in mcp_server.TOOLS if t["name"] == "save_praise_report")["description"]
+        self.assertIn("one praise report per day", description)
 
     @patch("services.mcp_server.faithfulness.link_answer", return_value={"desire_id": 1, "particular": True})
     def test_link_answer(self, link, _):
@@ -813,14 +816,20 @@ class PraiseAutosaveTests(PageTests):
         add.assert_called_once_with(TODAY, "God provided")
         self.assertEqual(resp.get_json(), {"ok": True, "error": None, "id": 41})
 
-    def test_new_report_box_autosaves_with_no_add_button(self):
+    def test_the_days_report_is_the_only_box(self):
         body = self.client.get("/gc-admin/praise").get_data(as_text=True)
-        new_box = body.split('class="card checkin-card praise-new')[1].split("</details>")[0]
-        self.assertIn("Another praise report", new_box)  # the day has a report: the empty box waits behind this
-        self.assertIn('class="praise-first-label"', body)  # that report is the first box, labelled like it
+        self.assertIn('class="praise-first-label"', body)  # the day's report is the box, labelled
+        self.assertNotIn("Another praise report", body)  # one report a day: nothing to add another
+        self.assertNotIn("data-autosave data-new", body)
+        self.assertNotIn("praise-another", body)
+        self.assertIn("What are you grateful for today?", body)
+
+    def test_empty_day_shows_an_autosaving_box_with_no_add_button(self):
+        with patch("blueprints.admin.faithfulness.faith.reports_for_day", return_value=[]):
+            body = self.client.get("/gc-admin/praise").get_data(as_text=True)
+        new_box = body.split('class="card checkin-card praise-new')[1].split("</section>")[0]
         self.assertIn("data-autosave data-new", new_box)
         self.assertNotIn('value="add" class="btn', new_box)
-        self.assertIn("What are you grateful for today?", body)
 
     def test_zero_clears_where_a_door_led(self):
         with patch("services.mcp_server.faithfulness.update_desire", return_value={"id": 1}), \
@@ -877,3 +886,26 @@ class ClosedWordsPageTests(PageTests):
         words.assert_called_once_with(1, "Not this one")
         event = resp.get_json()["desire"]["events"][0]
         self.assertEqual((event["icon"], event["url"]), ("📖", "/gc-admin/devotion?date=2026-11-01"))
+
+
+class OnePraiseReportADayTests(unittest.TestCase):
+    def test_more_praise_goes_below_the_days_report(self):
+        with patch("services.faithfulness.query_one", return_value={"id": 6, "body": "God gave me the job!\n"}), \
+             patch("services.faithfulness.execute") as execute:
+            out = faith.save_day_praise(TODAY, "And rest, salamat po", created_by="duet")
+        self.assertEqual(out, (6, True))
+        sql, params = execute.call_args.args
+        self.assertTrue(sql.startswith("UPDATE praise_reports SET body"))
+        self.assertEqual(params[0], "God gave me the job!\n\nAnd rest, salamat po")
+        self.assertEqual(params[2], 6)
+
+    def test_an_empty_day_starts_the_report(self):
+        with patch("services.faithfulness.query_one", return_value=None), \
+             patch("services.faithfulness.add_praise_report", return_value=9) as add:
+            out = faith.save_day_praise(TODAY, "God provided", created_by="duet")
+        self.assertEqual(out, (9, False))
+        add.assert_called_once_with(TODAY, "God provided", created_by="duet")
+
+    def test_empty_text_is_refused(self):
+        with self.assertRaises(faith.FaithError):
+            faith.save_day_praise(TODAY, "   ")

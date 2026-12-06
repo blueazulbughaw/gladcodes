@@ -613,13 +613,16 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   tile. The day arrows are `_day_nav.html`, shared with the check-in pages.
 - **Faithfulness Journal** (Faith nav, by request Dec 2026; the page and menu
   item are called **His Promises**, by request): Praise report
-  `/gc-admin/praise` (several a day, so its own `praise_reports` table and
+  `/gc-admin/praise` (its own `praise_reports` table and
   `blueprints/admin/faithfulness.py`, not a `checkin.SECTIONS` page; plain
-  forms that work without JS; with JS the new-report box autosaves (the
-  first pause adds the report and returns its id, later pauses edit it;
-  "Write another" reloads for a fresh box; once the day has a report, e.g.
-  one Duet saved, that report is the first box and the empty one waits
-  behind "Another praise report"), edit in place, on-page delete confirm, "This
+  forms that work without JS). **One praise report a day, written like a
+  prayer paragraph** (by request): Duet's `save_praise_report` goes through
+  `faithfulness.save_day_praise`, which adds the text below the day's latest
+  report as a new paragraph (never replacing it) or starts it; the page shows
+  that one box (autosaving, edit in place) and has no "add another". An empty
+  day shows the new box (the first pause adds the report and returns its id,
+  later pauses edit it). Older days with several reports still show each.
+  On-page delete confirm, "This
   answers a prayer…" picker) and the heart page `/gc-admin/faithfulness`
   (`faithfulness.html` + `static/js/faithfulness.js`: D3 v7 d3-force from
   jsDelivr + GSAP 3.12.5, loaded only there; data inlined as `faithData`
@@ -662,7 +665,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   panel lists them under "📖 Passages" (each passage links to that day's
   devotion, date beside it, newest first), not in the timeline; they never
   count as prayers or toward the want level. Praise vs
-  grateful: a praise report is one specific event (one per event), the
+  grateful: a praise report is what God did (one per day, more goes below), the
   grateful list is the day's blessings; follow her choice, split "both"
   without rewording, ask when unclear (rule in INSTRUCTIONS and both tool
   descriptions). `save_prayer` adds a `next_step` hint to call `tag_desires`,

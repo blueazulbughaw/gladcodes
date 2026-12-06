@@ -1,7 +1,8 @@
 {% extends "admin/_shell.html" %}
 
-{# Praise report (faithfulness.praise_page): several a day, so its own table
-   (praise_reports), not a checkin.SECTIONS page. Every action is a plain
+{# Praise report (faithfulness.praise_page): one report a day, written like a
+   prayer paragraph (Duet adds more praise below it); older days may hold
+   several. Its own table (praise_reports), not a checkin.SECTIONS page. Every action is a plain
    form (works without JS); the script below only saves edits in place and
    filters the "This answers a prayer…" list. #}
 
@@ -31,7 +32,7 @@
       <input type="hidden" name="report_id" value="{{ r.id }}">
       <input type="hidden" name="action" value="edit">
       <label class="{{ 'praise-first-label' if loop.first else 'visually-hidden' }}" for="praiseBody{{ r.id }}">{{ 'What did God do?' if loop.first else 'Praise report' }}</label>
-      <textarea id="praiseBody{{ r.id }}" name="body" rows="3" required>{{ r.body }}</textarea>
+      <textarea id="praiseBody{{ r.id }}" name="body" rows="6" required>{{ r.body }}</textarea>
       <noscript><button type="submit" class="btn-secondary-admin">Save</button></noscript>
     </form>
 
@@ -94,21 +95,8 @@
   </article>
   {% endfor %}
 
-  {% if reports %}
-  <details class="card checkin-card praise-new praise-new--more">
-    <summary><i data-lucide="plus"></i> Another praise report</summary>
-    <form method="post" action="{{ url_for('admin.praise_page') }}" data-autosave data-new>
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <input type="hidden" name="report_date" value="{{ day.isoformat() }}">
-      <input type="hidden" name="action" value="add">
-      <input type="hidden" name="report_id" value="">
-      <label class="admin-field"><span>What did God do?</span>
-        <textarea name="body" rows="4" required placeholder="Big or small, write it down…"></textarea></label>
-      <noscript><button type="submit" class="btn btn-primary"><i data-lucide="plus"></i> Save</button></noscript>
-      <button type="button" class="btn-secondary-admin praise-another" hidden><i data-lucide="plus"></i> Write another</button>
-    </form>
-  </details>
-  {% else %}
+  {% if not reports %}
+  {# The day's one praise report: the first pause creates it, later ones edit it. #}
   <section class="card checkin-card praise-new">
     <form method="post" action="{{ url_for('admin.praise_page') }}" data-autosave data-new>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -116,13 +104,11 @@
       <input type="hidden" name="action" value="add">
       <input type="hidden" name="report_id" value="">
       <label class="admin-field"><span>What did God do?</span>
-        <textarea name="body" rows="4" required placeholder="Big or small, write it down…"></textarea></label>
+        <textarea name="body" rows="6" required placeholder="Big or small, write it down…"></textarea></label>
       <noscript><button type="submit" class="btn btn-primary"><i data-lucide="plus"></i> Save</button></noscript>
-      <button type="button" class="btn-secondary-admin praise-another" hidden><i data-lucide="plus"></i> Write another</button>
     </form>
   </section>
   {% endif %}
-
 
   <section class="card checkin-card praise-grateful">
     <form method="post" action="{{ url_for('admin.praise_page') }}" data-autosave data-allow-empty>
@@ -161,7 +147,6 @@
             if (res.id && form.hasAttribute("data-new")) {  // created: from now on it's an edit
               form.elements.action.value = "edit";
               form.elements.report_id.value = res.id;
-              form.querySelector(".praise-another").hidden = false;
             }
             if (loaded) loaded.value = sending;  // what the box holds now, for Duet's guard
             show("Saved " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), "is-saved"); })
@@ -171,9 +156,6 @@
       form.addEventListener("focusout", save);
       form.addEventListener("submit", function (e) { e.preventDefault(); save(); });
     });
-
-    var another = document.querySelector(".praise-another");
-    if (another) another.addEventListener("click", function () { location.reload(); });
 
     // Search the prayers list.
     document.querySelectorAll(".praise-link-form").forEach(function (form) {
