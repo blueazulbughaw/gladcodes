@@ -53,9 +53,9 @@ INSTRUCTIONS = (
     "for that might answer a desire, ask her 'Is this an answer to your prayer for ___?' and call link_answer "
     "only after she says yes; daily asks are ordinary answers unless she says it was very particular. Only call "
     "get_unscanned when Glad asks to catch up or update her Faithfulness Journal; never re-read old days on your own. "
-    "Devotions are read too (source devotion: the passage, your written devotion and her own thoughts): tag the "
-    "desires a devotion speaks to (intensity 1 touches on it, 2 clearly about it, 3 speaks right into it); they "
-    "show on that desire's page but never count as prayers. "
+    "Devotions come through get_unscanned too, once Glad has written her own thoughts (source devotion: the "
+    "passage and her thoughts): tag the desires it speaks to (intensity 1 touches on it, 2 clearly about it, "
+    "3 speaks right into it); they show on that desire's page but never count as prayers. "
     + PRAISE_VS_THANKS + " After saving, confirm in one line, e.g. 'Saved 1 praise report and your grateful list "
     "for today.' After the evening prayer, ask once: 'Any praise report or something you're grateful for today?' "
     "and don't push if she says no. If Glad says God said no to a desire, ask 'Should I mark this as a closed door?' "
@@ -474,9 +474,7 @@ def call_tool(name, args, today: date) -> dict:
                     "message": _needs_choice_message("a devotion")}
         reminders.notify_ready("devotion_ready", day)
         return {"saved": True, "date": day.isoformat(), "bible_passage": result["bible_passage"],
-                "chapters_recorded": result["chapters"], "added_below_existing": result["added"],
-                "next_step": f"If it speaks to any of her heart's desires, call tag_desires (source devotion, "
-                             f"date {day.isoformat()})."}
+                "chapters_recorded": result["chapters"], "added_below_existing": result["added"]}
     if name == "get_day":
         return devotion.get_day(_day(args, today))
     if name == "get_bible_progress":

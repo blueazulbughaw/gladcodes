@@ -815,7 +815,9 @@ class PraiseAutosaveTests(PageTests):
 
     def test_new_report_box_autosaves_with_no_add_button(self):
         body = self.client.get("/gc-admin/praise").get_data(as_text=True)
-        new_box = body.split('class="card checkin-card praise-new"')[1].split("</section>")[0]
+        new_box = body.split('class="card checkin-card praise-new')[1].split("</details>")[0]
+        self.assertIn("Another praise report", new_box)  # the day has a report: the empty box waits behind this
+        self.assertIn('class="praise-first-label"', body)  # that report is the first box, labelled like it
         self.assertIn("data-autosave data-new", new_box)
         self.assertNotIn('value="add" class="btn', new_box)
         self.assertIn("What are you grateful for today?", body)
@@ -833,10 +835,9 @@ class PraiseAutosaveTests(PageTests):
 class DevotionSourceTests(unittest.TestCase):
     ROW = {"bible_passage": "John 15", "devotion_markdown": "Abide in Me.", "devotion_thoughts": "Lord, the green card"}
 
-    def test_devotion_is_one_text_of_passage_devotion_and_thoughts(self):
-        self.assertEqual(faith.devotion_text(self.ROW),
-                         "Passage: John 15\n\nDevotion:\nAbide in Me.\n\nMy thoughts:\nLord, the green card")
-        self.assertIsNone(faith.devotion_text({"bible_passage": " ", "devotion_markdown": None}))
+    def test_devotion_is_passage_and_her_thoughts_only_once_thoughts_exist(self):
+        self.assertEqual(faith.devotion_text(self.ROW), "Passage: John 15\n\nMy thoughts:\nLord, the green card")
+        self.assertIsNone(faith.devotion_text({"bible_passage": "John 15", "devotion_markdown": "Abide in Me."}))
         self.assertEqual(faith.source_ref("devotion"), 0)
 
     def test_unread_devotions_are_handed_out(self):
@@ -846,7 +847,7 @@ class DevotionSourceTests(unittest.TestCase):
         self.assertEqual([(t[1], t[3][:16]) for t in texts], [("devotion", "Passage: John 15")])
 
     def test_tagging_a_devotion_never_counts_as_prayer(self):
-        cursor = FakeCursor({"SELECT bible_passage, devotion_markdown": self.ROW,
+        cursor = FakeCursor({"SELECT bible_passage, devotion_thoughts": self.ROW,
                              "SELECT id, title, status FROM heart_desires WHERE id": {"id": 4, "title": "D", "status": "praying"}})
         with patch("services.faithfulness.transaction", fake_transaction(cursor)):
             result = faith.tag_item(TODAY, "devotion", 0, [{"desire_id": 4, "intensity": 2}])
@@ -854,12 +855,12 @@ class DevotionSourceTests(unittest.TestCase):
         s = faith.score_desires([desire(4)], [mention(4, 1, source="devotion")], TODAY, [])
         self.assertEqual(s[4]["times_prayed"], 0)
 
-    def test_save_devotion_hints_to_tag_it(self):
+    def test_save_devotion_does_not_ask_to_tag_it_right_away(self):
         with patch("services.mcp_server.devotion.save_devotion", return_value={
                 "saved": True, "bible_passage": "John 15", "chapters": ["John 15"], "added": False}), \
              patch("services.mcp_server.reminders.notify_ready"):
             res = json.loads(rpc("save_devotion", {"chapters": ["John 15"], "written_devotion": "x"})["content"][0]["text"])
-        self.assertIn("source devotion", res["next_step"])
+        self.assertNotIn("next_step", res)  # read once later, after her thoughts are written
         tools = {t["name"]: t for t in mcp_server.TOOLS}
         self.assertIn("devotion", tools["tag_desires"]["inputSchema"]["properties"]["source"]["enum"])
         self.assertEqual(tools["close_door"]["inputSchema"]["required"], ["desire_id"])

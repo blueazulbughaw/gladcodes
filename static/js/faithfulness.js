@@ -580,11 +580,7 @@
     const timeline = h("ol", { class: "faith-timeline" });
     story.events.forEach((ev) => {
       if (ev.type === "prayer" && ev.source === "devotion") {
-        timeline.appendChild(h("li", { class: "faith-ev faith-ev--devotion" }, [
-          h("span", { class: "faith-ev-icon", "aria-hidden": "true", text: ev.icon }),
-          h("a", { href: ev.url, text: fmtDay(ev.date) }),
-          h("span", { class: "faith-ev-devotion", text: ev.passage ? `Devotion · ${ev.passage}` : "Devotion" }),
-        ]));
+        return;  // listed under Passages instead
       } else if (ev.type === "prayer") {
         timeline.appendChild(h("li", { class: "faith-ev" }, [
           h("span", { class: "faith-ev-icon", "aria-hidden": "true", text: ev.icon }),
@@ -613,7 +609,17 @@
         ]));
       }
     });
-    if (!story.events.length) timeline.appendChild(h("li", { class: "faith-ev admin-meta", text: "No prayers tagged yet." }));
+    // Every devotion Duet linked to this desire: its passage (a link to that
+    // day's devotion) and the date, newest first.
+    const devotions = story.events.filter((ev) => ev.source === "devotion").reverse();
+    const passages = devotions.length ? h("section", { class: "faith-passages", "aria-label": "Passages" }, [
+      h("p", { class: "faith-panel-label", text: "📖 Passages" }),
+      h("ul", {}, devotions.map((ev) => h("li", {}, [
+        h("a", { href: ev.url, text: ev.passage || "Devotion" }),
+        h("span", { class: "faith-passage-date", text: fmtDay(ev.date) }),
+      ]))),
+    ]) : null;
+    if (!timeline.children.length) timeline.appendChild(h("li", { class: "faith-ev admin-meta", text: "No prayers tagged yet." }));
 
     const others = data.desires.filter((o) => o.id !== id);
     const mergeSelect = h("select", { "aria-label": "Merge into" }, others.map((o) => h("option", { value: o.id, text: o.title })));
@@ -694,6 +700,7 @@
      closed ? closedCard : h("label", { class: "faith-status" }, [h("span", { class: "faith-panel-label", text: "Status" }), status]),
      cameAfter,
      h("p", { class: "faith-summary", text: summary }),
+     passages,
      h("p", { class: "faith-panel-error", role: "alert" }),
      timeline, closeForm, merge].forEach((el) => el && panelBody.appendChild(el));
   }

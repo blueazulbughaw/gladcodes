@@ -29,11 +29,12 @@ from database.db import execute, query, query_one, transaction, utc_now
 
 KINDS = ("life", "daily")
 STATUSES = ("praying", "answered", "paused", "closed")
-# devotion = the day's devotion as one text (passage + Duet's written
-# devotion + Glad's own thoughts); Duet tags the desires it speaks to. Like
-# grateful and praise, it never counts as a prayer.
+# devotion = the day's passage + Glad's own devotion thoughts as one text,
+# handed to Duet only once her thoughts are written (so it's read once, not
+# again when she adds them) and never Duet's long written devotion (tokens).
+# Duet tags the desires it speaks to; like grateful and praise, it never
+# counts as a prayer.
 SOURCES = ("morning", "devotion", "evening", "grateful", "praise")
-DEVOTION_COLUMNS = ("bible_passage", "devotion_markdown", "devotion_thoughts")
 ANSWER_SOURCES = ("praise", "grateful")
 PRAYER_SOURCES = ("morning", "evening")  # what "times prayed" and the want level count
 # daily_checkins column holding each source's text (fixed names, never input).
@@ -246,21 +247,20 @@ def merge_desires(keep_id, merge_id) -> dict:
 # ---------- text, mentions and scans ----------
 
 def devotion_text(row):
-    """The day's devotion as one piece of text for Duet to read, or None."""
+    """The day's devotion for Duet to read: the passage and Glad's own
+    thoughts. None until her thoughts are written."""
     row = row or {}
-    parts = []
-    for label, column in (("Passage", "bible_passage"), ("Devotion", "devotion_markdown"),
-                          ("My thoughts", "devotion_thoughts")):
-        value = (row.get(column) or "").strip()
-        if value:
-            parts.append(f"{label}: {value}" if column == "bible_passage" else f"{label}:\n{value}")
-    return "\n\n".join(parts) or None
+    thoughts = (row.get("devotion_thoughts") or "").strip()
+    if not thoughts:
+        return None
+    passage = (row.get("bible_passage") or "").strip()
+    return (f"Passage: {passage}\n\n" if passage else "") + f"My thoughts:\n{thoughts}"
 
 
 def _fetch_text(run, day, source, ref):
     """The text as stored now, or None. run(sql, params) -> row or None."""
     if source == "devotion":
-        return devotion_text(run("SELECT bible_passage, devotion_markdown, devotion_thoughts FROM daily_checkins "
+        return devotion_text(run("SELECT bible_passage, devotion_thoughts FROM daily_checkins "
                                  "WHERE checkin_date = %s", (day,)))
     if source == "praise":
         row = run("SELECT body, report_date FROM praise_reports WHERE id = %s", (ref,))
@@ -329,10 +329,9 @@ def _all_texts():
     """Every non-empty piece of text: [(day, source, ref, text)], oldest first."""
     items = []
     rows = query(
-        "SELECT checkin_date, morning_prayer_note, night_prayer_note, grateful, bible_passage, devotion_markdown, "
-        "devotion_thoughts FROM daily_checkins WHERE morning_prayer_note <> '' OR night_prayer_note <> '' "
-        "OR grateful <> '' OR bible_passage <> '' OR devotion_markdown <> '' OR devotion_thoughts <> '' "
-        "ORDER BY checkin_date")
+        "SELECT checkin_date, morning_prayer_note, night_prayer_note, grateful, bible_passage, devotion_thoughts "
+        "FROM daily_checkins WHERE morning_prayer_note <> '' OR night_prayer_note <> '' OR grateful <> '' "
+        "OR devotion_thoughts <> '' ORDER BY checkin_date")
     for row in rows:
         for source, column in CHECKIN_COLUMNS.items():
             if (row.get(column) or "").strip():

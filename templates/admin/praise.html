@@ -23,21 +23,6 @@
   <div class="checkin-pastday"><i data-lucide="history"></i><p>You're adding to <strong>{{ day.strftime('%A') }}, {{ day|human_date }}</strong>. <a href="{{ url_for(endpoint) }}">Back to today</a></p></div>
   {% endif %}
 
-  <section class="card checkin-card praise-new">
-    {# Saves itself like the check-in pages: the first pause creates the
-       report, later ones edit it. "Write another" starts a fresh one. #}
-    <form method="post" action="{{ url_for('admin.praise_page') }}" data-autosave data-new>
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <input type="hidden" name="report_date" value="{{ day.isoformat() }}">
-      <input type="hidden" name="action" value="add">
-      <input type="hidden" name="report_id" value="">
-      <label class="admin-field"><span>What did God do?</span>
-        <textarea name="body" rows="4" required placeholder="Big or small, write it down…"></textarea></label>
-      <noscript><button type="submit" class="btn btn-primary"><i data-lucide="plus"></i> Save</button></noscript>
-      <button type="button" class="btn-secondary-admin praise-another" hidden><i data-lucide="plus"></i> Write another</button>
-    </form>
-  </section>
-
   {% for r in reports %}
   <article class="card checkin-card praise-card" id="praise-{{ r.id }}">
     <form method="post" action="{{ url_for('admin.praise_page') }}" class="praise-edit" data-autosave>
@@ -45,7 +30,7 @@
       <input type="hidden" name="report_date" value="{{ day.isoformat() }}">
       <input type="hidden" name="report_id" value="{{ r.id }}">
       <input type="hidden" name="action" value="edit">
-      <label class="visually-hidden" for="praiseBody{{ r.id }}">Praise report</label>
+      <label class="{{ 'praise-first-label' if loop.first else 'visually-hidden' }}" for="praiseBody{{ r.id }}">{{ 'What did God do?' if loop.first else 'Praise report' }}</label>
       <textarea id="praiseBody{{ r.id }}" name="body" rows="3" required>{{ r.body }}</textarea>
       <noscript><button type="submit" class="btn-secondary-admin">Save</button></noscript>
     </form>
@@ -107,9 +92,37 @@
       </details>
     </div>
   </article>
-  {% else %}
-  <p class="card praise-empty">{{ 'Nothing written yet today.' if is_today else 'No praise reports this day.' }}</p>
   {% endfor %}
+
+  {% if reports %}
+  <details class="card checkin-card praise-new praise-new--more">
+    <summary><i data-lucide="plus"></i> Another praise report</summary>
+    <form method="post" action="{{ url_for('admin.praise_page') }}" data-autosave data-new>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="report_date" value="{{ day.isoformat() }}">
+      <input type="hidden" name="action" value="add">
+      <input type="hidden" name="report_id" value="">
+      <label class="admin-field"><span>What did God do?</span>
+        <textarea name="body" rows="4" required placeholder="Big or small, write it down…"></textarea></label>
+      <noscript><button type="submit" class="btn btn-primary"><i data-lucide="plus"></i> Save</button></noscript>
+      <button type="button" class="btn-secondary-admin praise-another" hidden><i data-lucide="plus"></i> Write another</button>
+    </form>
+  </details>
+  {% else %}
+  <section class="card checkin-card praise-new">
+    <form method="post" action="{{ url_for('admin.praise_page') }}" data-autosave data-new>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="report_date" value="{{ day.isoformat() }}">
+      <input type="hidden" name="action" value="add">
+      <input type="hidden" name="report_id" value="">
+      <label class="admin-field"><span>What did God do?</span>
+        <textarea name="body" rows="4" required placeholder="Big or small, write it down…"></textarea></label>
+      <noscript><button type="submit" class="btn btn-primary"><i data-lucide="plus"></i> Save</button></noscript>
+      <button type="button" class="btn-secondary-admin praise-another" hidden><i data-lucide="plus"></i> Write another</button>
+    </form>
+  </section>
+  {% endif %}
+
 
   <section class="card checkin-card praise-grateful">
     <form method="post" action="{{ url_for('admin.praise_page') }}" data-autosave data-allow-empty>

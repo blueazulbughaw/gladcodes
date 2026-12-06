@@ -617,7 +617,9 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   `blueprints/admin/faithfulness.py`, not a `checkin.SECTIONS` page; plain
   forms that work without JS; with JS the new-report box autosaves (the
   first pause adds the report and returns its id, later pauses edit it;
-  "Write another" reloads for a fresh box), edit in place, on-page delete confirm, "This
+  "Write another" reloads for a fresh box; once the day has a report, e.g.
+  one Duet saved, that report is the first box and the empty one waits
+  behind "Another praise report"), edit in place, on-page delete confirm, "This
   answers a prayer…" picker) and the heart page `/gc-admin/faithfulness`
   (`faithfulness.html` + `static/js/faithfulness.js`: D3 v7 d3-force from
   jsDelivr + GSAP 3.12.5, loaded only there; data inlined as `faithData`
@@ -652,11 +654,14 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   removes a desire; refuses status closed; sets/clears `redirected_to_id`),
   `close_door`. No tool deletes a praise report (the page can).
   `get_unscanned` reads the grateful box only for unread text. **Devotions**
-  are a read-once source too (`devotion` = the passage, Duet's written
-  devotion and Glad's thoughts as one text, `faithfulness.devotion_text`):
-  Duet tags the desires a devotion speaks to, they show in that desire's
-  timeline (📖 + passage, linking to the devotion page) but never count as
-  prayers or toward the want level; `save_devotion` hints to tag it. Praise vs
+  are a read-once source too (`devotion` = the passage + Glad's own
+  `devotion_thoughts`, `faithfulness.devotion_text`; handed out only once
+  her thoughts exist, so it's read once, and never Duet's long written
+  devotion, to save tokens): Duet tags the desires a devotion speaks to
+  during "Update His Promises" (no tag-right-after-saving step). A desire's
+  panel lists them under "📖 Passages" (each passage links to that day's
+  devotion, date beside it, newest first), not in the timeline; they never
+  count as prayers or toward the want level. Praise vs
   grateful: a praise report is one specific event (one per event), the
   grateful list is the day's blessings; follow her choice, split "both"
   without rewording, ask when unclear (rule in INSTRUCTIONS and both tool

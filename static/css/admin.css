@@ -1322,7 +1322,11 @@ a.overview-card { text-decoration: none; color: inherit; }
 .faith-closed { display: grid; gap: .45rem; padding: .9rem 1rem; border-radius: 14px; background: var(--silver-soft); border: 1px solid var(--silver); }
 .faith-closed p { margin: 0; }
 .faith-closed-head { font-weight: 600; color: var(--navy); }
-.faith-ev-devotion { font-size: .85rem; color: #5b6b7a; }
+.faith-passages { display: grid; gap: .3rem; }
+.faith-passages ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.faith-passages li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem; }
+.faith-passages a { font-weight: 600; color: var(--accent); }
+.faith-passage-date { font-size: .8rem; color: #6b7c8c; }
 .faith-closed-words { margin: 0; padding: .35rem .6rem .35rem .8rem; border: 1px solid transparent; border-left: 3px solid var(--silver);
   border-radius: 0 8px 8px 0; background: transparent; font: inherit; font-style: italic; font-size: 1.02rem; line-height: 1.5;
   width: 100%; box-sizing: border-box; resize: none; overflow: hidden; color: var(--navy); }
@@ -1355,5 +1359,9 @@ body.faith-panel-open { overflow: hidden; }
   .faith-node, .faith-chip, .faith-tip, .faith-bubble-face, .faith-answer-row { transition: none; }
 }
 .praise-new .admin-field { width: 100%; }
+.praise-first-label { display: block; margin-bottom: .35rem; font-size: .9rem; font-weight: 600; color: var(--navy); }
+.praise-new--more summary { display: inline-flex; align-items: center; gap: .4rem; cursor: pointer; font-weight: 600; color: var(--accent); }
+.praise-new--more summary svg { width: 18px; height: 18px; }
+.praise-new--more[open] summary { margin-bottom: .6rem; }
 .faith-bubble.is-paused .faith-bubble-face { padding: 5%; }
 .faith-list.card { background: var(--card); }
