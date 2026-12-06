@@ -842,12 +842,25 @@ class PraiseAutosaveTests(PageTests):
 
 
 class DevotionSourceTests(unittest.TestCase):
-    ROW = {"bible_passage": "John 15", "devotion_markdown": "Abide in Me.", "devotion_thoughts": "Lord, the green card"}
+    GRAPHIC = {"title": "Abide", "subtitle": "Staying close", "key_verse": {"text": "Abide in Me", "ref": "John 15:4"},
+               "cards": [{"title": "The vine", "passage": "John 15:1-5", "summary": "LONG SUMMARY"}],
+               "tiles": [{"title": "Waiting well", "text": "LONG TILE"}]}
+    ROW = {"bible_passage": "John 15", "devotion_markdown": "# Abide\n\nA long written devotion.",
+           "devotion_infographic": json.dumps([GRAPHIC]), "devotion_thoughts": "Lord, the green card"}
 
-    def test_devotion_is_passage_and_her_thoughts_only_once_thoughts_exist(self):
-        self.assertEqual(faith.devotion_text(self.ROW), "Passage: John 15\n\nMy thoughts:\nLord, the green card")
-        self.assertIsNone(faith.devotion_text({"bible_passage": "John 15", "devotion_markdown": "Abide in Me."}))
+    def test_devotion_is_a_short_digest_of_duets_devotion(self):
+        text = faith.devotion_text(self.ROW)
+        self.assertEqual(text, "Passage: John 15\nAbide\nStaying close\nKey verse: Abide in Me (John 15:4)\n"
+                               "- The vine (John 15:1-5)\n- Waiting well")
+        self.assertNotIn("LONG", text)  # never the summaries: tokens
+        self.assertNotIn("green card", text)  # never her own thoughts: read once, when Duet saves it
+        self.assertIsNone(faith.devotion_text({"bible_passage": "John 15", "devotion_thoughts": "x"}))
         self.assertEqual(faith.source_ref("devotion"), 0)
+
+    def test_devotion_without_an_infographic_uses_headings_and_opening(self):
+        text = faith.devotion_text({"bible_passage": "Ps 23", "devotion_markdown": "# Rest\n\n" + "word " * 200})
+        self.assertTrue(text.startswith("Passage: Ps 23\nRest\nword word"))
+        self.assertLess(len(text), 450)
 
     def test_unread_devotions_are_handed_out(self):
         rows = [dict(self.ROW, checkin_date=TODAY, morning_prayer_note="", night_prayer_note="", grateful="")]
@@ -856,7 +869,7 @@ class DevotionSourceTests(unittest.TestCase):
         self.assertEqual([(t[1], t[3][:16]) for t in texts], [("devotion", "Passage: John 15")])
 
     def test_tagging_a_devotion_never_counts_as_prayer(self):
-        cursor = FakeCursor({"SELECT bible_passage, devotion_thoughts": self.ROW,
+        cursor = FakeCursor({"SELECT bible_passage, devotion_markdown": self.ROW,
                              "SELECT id, title, status FROM heart_desires WHERE id": {"id": 4, "title": "D", "status": "praying"}})
         with patch("services.faithfulness.transaction", fake_transaction(cursor)):
             result = faith.tag_item(TODAY, "devotion", 0, [{"desire_id": 4, "intensity": 2}])
@@ -869,7 +882,7 @@ class DevotionSourceTests(unittest.TestCase):
                 "saved": True, "bible_passage": "John 15", "chapters": ["John 15"], "added": False}), \
              patch("services.mcp_server.reminders.notify_ready"):
             res = json.loads(rpc("save_devotion", {"chapters": ["John 15"], "written_devotion": "x"})["content"][0]["text"])
-        self.assertNotIn("next_step", res)  # read once later, after her thoughts are written
+        self.assertNotIn("next_step", res)  # read once later, during "Update His Promises"
         tools = {t["name"]: t for t in mcp_server.TOOLS}
         self.assertIn("devotion", tools["tag_desires"]["inputSchema"]["properties"]["source"]["enum"])
         self.assertEqual(tools["close_door"]["inputSchema"]["required"], ["desire_id"])

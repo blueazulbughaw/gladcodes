@@ -687,10 +687,13 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   removes a desire; refuses status closed; sets/clears `redirected_to_id`),
   `close_door`. No tool deletes a praise report (the page can).
   `get_unscanned` reads the grateful box only for unread text. **Devotions**
-  are a read-once source too (`devotion` = the passage + Glad's own
-  `devotion_thoughts`, `faithfulness.devotion_text`; handed out only once
-  her thoughts exist, so it's read once, and never Duet's long written
-  devotion, to save tokens): Duet tags the desires a devotion speaks to
+  are a read-once source too (`devotion` = the devotion **Duet saved**, the
+  infographic ones, by request; `faithfulness.devotion_text` makes a short
+  digest: passage + infographic title, subtitle, key verse, card titles with
+  their passages, tile titles, or the Markdown's headings + first 400
+  characters when there's no infographic; capped at 1,500 characters; never
+  the summaries, never Glad's `devotion_thoughts`, so it's read once, right
+  after Duet saves it): Duet tags the desires a devotion speaks to
   during "Update His Promises" (no tag-right-after-saving step). A desire's
   panel lists them under "📖 Passages" (each passage links to that day's
   devotion, date beside it, newest first), not in the timeline; they never
