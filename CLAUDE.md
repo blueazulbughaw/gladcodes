@@ -482,7 +482,9 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   Morning (`morning_prayer_note`) and Evening (`night_prayer_note`);
   **Devotions** (its own page, by request) = Bible passage, Duet's saved
   devotion read-only, `devotion_thoughts`;
-  **My emotions** = mood + why, energy, gratitude; **Body** =
+  **My emotions** = mood + why, energy (the thankful box moved to the
+  Praise report page by request: an autosaving `grateful` box, action
+  `grateful`, guarded by `DUET_BOXES` like prayers); **Body** =
   sleep/Instagram tracked, moved, period; **Nutrition** (`food` section) =
   meals (`food_breakfast/lunch/dinner/snacks`) plus **water** = 8 tappable
   glasses saved as `water_glasses` 0-8 (tapping glass N fills 1..N, tapping
@@ -499,7 +501,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
 - **My dashboard is emojis and checks only, no sentences** (by request):
   a Today strip of plain shortcut tiles, no checks or counts (by request,
   `personal.TODAY_TILES`: Prayers, Devotions, Praise, Trivia, Emotions, Nutrition,
-  Body, Medications, Learnings, Ledger), then Weekly (Sunday–Saturday) / Monthly tabs with
+  Body, Medications, Learnings; Ledger removed by request), then Weekly (Sunday–Saturday) / Monthly tabs with
   prev/next (`?view=week|month&d=YYYY-MM-DD`, no future periods) and
   collapsible `<details>` sections (open/closed remembered per device in
   localStorage; charts drawn when their section first opens): Prayer &

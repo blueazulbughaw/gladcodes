@@ -1291,7 +1291,8 @@ a.overview-card { text-decoration: none; color: inherit; }
 .faith-panel-close { position: absolute; top: .7rem; right: .8rem; width: 2.4rem; height: 2.4rem; border: 0; border-radius: 50%;
   background: var(--cream); color: var(--navy); font-size: 1.5rem; line-height: 1; cursor: pointer; }
 #faithPanelBody { display: flex; flex-direction: column; gap: 1rem; }
-.faith-panel-title { font-family: var(--font-heading); font-size: 1.5rem; font-weight: 700; color: var(--navy); width: 100%;
+.faith-panel-title { font-family: var(--font-heading); font-size: 1.5rem; font-weight: 700; line-height: 1.25; color: var(--navy); width: 100%;
+  box-sizing: border-box; resize: none; overflow: hidden; overflow-wrap: anywhere; display: block;
   border: 1px solid transparent; border-radius: 10px; padding: .1rem .4rem; background: transparent; }
 .faith-panel-title:hover, .faith-panel-title:focus { border-color: var(--aqua); outline: none; background: var(--cream); }
 .faith-panel-label { display: block; font-size: .8rem; font-weight: 600; color: #5b6b7a; margin-bottom: .3rem; }

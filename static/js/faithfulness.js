@@ -613,9 +613,14 @@
   function renderPanel(story) {
     const d = story.desire, id = d.id;
     panelBody.textContent = "";
-    const title = h("input", { type: "text", class: "faith-panel-title", value: d.title, maxlength: 120, "aria-label": "Title" });
-    title.addEventListener("change", () => { if (title.value.trim() && title.value.trim() !== d.title) send(id, { action: "update", title: title.value }); });
+    // A textarea so a long title wraps instead of being cut off; it grows to fit.
+    const title = h("textarea", { class: "faith-panel-title", rows: 1, maxlength: 120, "aria-label": "Title" });
+    title.value = d.title;
+    const fit = () => { title.style.height = "auto"; title.style.height = `${title.scrollHeight}px`; };
+    title.addEventListener("input", () => { title.value = title.value.replace(/[\r\n]+/g, " "); fit(); });
+    title.addEventListener("change", () => { if (title.value.trim() && title.value.trim() !== d.title) send(id, { action: "update", title: title.value.trim() }); });
     title.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); title.blur(); } });
+    requestAnimationFrame(fit);
 
     const kinds = h("div", { class: "faith-seg", role: "group", "aria-label": "Kind" }, [["life", "Life desire"], ["daily", "Daily ask"]].map(([k, text]) =>
       h("button", { type: "button", "aria-pressed": d.kind === k ? "true" : "false", text,

@@ -166,7 +166,6 @@ TODAY_TILES = (
     ("💪", "Body", "admin.checkin_body"),
     ("💊", "Medications", "admin.checkin_medicine"),
     ("📚", "Learnings", "admin.checkin_learnings"),
-    ("📒", "Ledger", "admin.money_index"),
 )
 
 

@@ -150,7 +150,7 @@ SECTIONS = {
     "devotion": {"title": "Devotions", "icon": "book-heart", "endpoint": "admin.checkin_devotion",
                  "fields": ("bible_passage", "devotion_thoughts")},
     "emotions": {"title": "My emotions", "icon": "heart", "endpoint": "admin.checkin_emotions",
-                 "fields": ("mood", "mood_reason", "energy", "grateful")},
+                 "fields": ("mood", "mood_reason", "energy")},  # thankful box lives on the Praise report page
     "food": {"title": "Nutrition", "icon": "utensils", "endpoint": "admin.checkin_food",
              "fields": ("food_breakfast", "food_lunch", "food_dinner", "food_snacks", "water_glasses")},
     "body": {"title": "Body", "icon": "heart-pulse", "endpoint": "admin.checkin_body",
@@ -171,6 +171,7 @@ DUET_BOXES = {
     "morning_prayer_note": ("morning_prayer_note", "morning_prayer"),
     "night_prayer_note": ("night_prayer_note", "night_prayer"),
     "bible_passage": ("bible_passage",),
+    "grateful": ("grateful",),  # save_grateful (on the Praise report page)
 }
 
 

@@ -193,13 +193,14 @@ class PersonalDashboardTests(unittest.TestCase):
 
     def test_today_strip_is_plain_shortcuts_in_order(self):
         strip = self.section(self.render("/gc-admin/me"), "today")
-        pages = ["prayer", "devotion", "praise", "trivia", "emotions", "food", "body", "medicine", "learnings", "finance/ledger"]
+        pages = ["prayer", "devotion", "praise", "trivia", "emotions", "food", "body", "medicine", "learnings"]
         hrefs = [f'class="today-item" href="/gc-admin/{p}"' for p in pages]
         positions = [strip.index(h) for h in hrefs]
         self.assertEqual(positions, sorted(positions))
         for label in ("Prayers", "Devotions", "Praise", "Trivia", "Emotions", "Nutrition", "Body", "Medications",
-                      "Learnings", "Ledger"):
+                      "Learnings"):
             self.assertIn(label, strip)
+        self.assertNotIn("Ledger", strip)  # removed from the strip, by request
         self.assertNotIn("today-item--", strip)  # no checks or counts, by request
         self.assertNotIn(">1/2<", strip)
 

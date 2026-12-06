@@ -109,9 +109,9 @@ class SectionPageTests(unittest.TestCase):
 
     def test_emotions_page(self):
         body, _ = self.render("/gc-admin/emotions")
-        for text in ("How are you feeling?", "Why do you feel that way?", "Slept well", "Energy",
-                     "What are you thankful for today?", "Coffee"):
+        for text in ("How are you feeling?", "Why do you feel that way?", "Slept well", "Energy"):
             self.assertIn(text, body)
+        self.assertNotIn('name="grateful"', body)  # the thankful box moved to the Praise report page
         self.assertNotIn("My prayer", body)
 
     def test_body_page(self):
@@ -156,7 +156,7 @@ class SectionPageTests(unittest.TestCase):
             "prayer": {"morning_prayer_note": "Thank you for today", "morning_prayer": 1,
                        "night_prayer_note": "Goodnight prayer", "night_prayer": 1},
             "devotion": {"bible_passage": "John 15", "devotion_thoughts": "Trust"},
-            "emotions": {"mood": None, "mood_reason": "Good sleep", "energy": 4, "grateful": None},  # 9 is out of range
+            "emotions": {"mood": None, "mood_reason": "Good sleep", "energy": 4},  # 9 is out of range
             "body": {"exercised": 0, "period_day": 1},
             "food": {"food_breakfast": "Eggs", "food_lunch": None, "food_dinner": None, "food_snacks": "Nuts",
                      "water_glasses": 3},

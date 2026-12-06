@@ -107,9 +107,15 @@
   {% endfor %}
 
   <section class="card checkin-card praise-grateful">
-    <h2><i data-lucide="heart"></i> Thankful for today</h2>
-    {% if grateful %}<p class="praise-grateful-text">{{ grateful }}</p>{% else %}<p class="admin-meta">Nothing written yet.</p>{% endif %}
-    <a href="{{ url_for('admin.checkin_emotions') if is_today else url_for('admin.checkin_emotions', date=day.isoformat()) }}">Edit on My emotions</a>
+    <form method="post" action="{{ url_for('admin.praise_page') }}" data-autosave data-allow-empty>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="report_date" value="{{ day.isoformat() }}">
+      <input type="hidden" name="action" value="grateful">
+      <input type="hidden" name="loaded_grateful" value="{{ grateful or '' }}">
+      <label class="admin-field"><span><i data-lucide="heart"></i> {{ 'What are you thankful for today?' if is_today else 'What were you thankful for?' }}</span>
+        <textarea name="grateful" rows="4" placeholder="1.&#10;2.&#10;3.">{{ grateful or '' }}</textarea></label>
+      <noscript><button type="submit" class="btn-secondary-admin">Save</button></noscript>
+    </form>
   </section>
 </div>
 {% endblock %}
@@ -123,15 +129,17 @@
 
     // Edit in place: saves a moment after you stop typing, like the check-in pages.
     document.querySelectorAll("form[data-autosave]").forEach(function (form) {
-      var timer = null, last = form.elements.body.value;
+      var box = form.querySelector("textarea"), loaded = form.elements.loaded_grateful;
+      var timer = null, last = box.value, allowEmpty = form.hasAttribute("data-allow-empty");
       function save() {
         clearTimeout(timer);
-        if (form.elements.body.value === last || !form.elements.body.value.trim()) return;
-        var sending = form.elements.body.value;
+        if (box.value === last || (!allowEmpty && !box.value.trim())) return;
+        var sending = box.value;
         show("Saving…");
         fetch(form.action, { method: "POST", body: new FormData(form), credentials: "same-origin",
                              headers: { "X-Requested-With": "fetch" } })
           .then(function (r) { if (!r.ok) throw new Error(r.status); last = sending;
+            if (loaded) loaded.value = sending;  // what the box holds now, for Duet's guard
             show("Saved " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), "is-saved"); })
           .catch(function () { show("Not saved: check your connection", "is-error"); });
       }

@@ -192,7 +192,7 @@ def message(key, entry=None, medicine_left=0):
         "breakfast": ("Breakfast 🍳", "What are you having? Log it."),
         "lunch": ("Lunch 🥗", "Take a break and log your lunch."),
         "dinner": ("Dinner 🍲", "Log what you had for dinner."),
-        "emotions": ("How are you feeling? 😊", "Take a moment: your mood, your energy and one thing you're thankful for."),
+        "emotions": ("How are you feeling? 😊", "Take a moment: your mood and your energy."),
         "learnings": ("What did you learn today? 📚", "Your reading, a learning and today's win."),
     }[key]
 

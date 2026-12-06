@@ -774,3 +774,22 @@ class ClosedDoorPageTests(PageTests):
         self.assertEqual(page["closed"][0]["id"], 2)
         self.assertIn('data-filter="closed"', body)
         self.assertIn("His Promises", body)
+
+
+class ThankfulBoxOnPraisePageTests(PageTests):
+    def test_praise_page_has_the_editable_thankful_box(self):
+        body = self.client.get("/gc-admin/praise").get_data(as_text=True)
+        self.assertIn('name="grateful"', body)
+        self.assertIn('name="loaded_grateful" value="Thankful for rest"', body)
+        self.assertIn('value="grateful"', body)
+
+    def test_saving_the_thankful_box_needs_csrf_and_writes_only_grateful(self):
+        resp = self.client.post("/gc-admin/praise", data={"action": "grateful", "grateful": "Rest"},
+                                headers={"X-Requested-With": "fetch"})
+        self.assertEqual(resp.status_code, 400)
+        with patch("blueprints.admin.faithfulness.save_checkin") as save:
+            resp = self.client.post("/gc-admin/praise", headers={"X-Requested-With": "fetch"},
+                                    data={"csrf_token": "test-csrf", "action": "grateful", "grateful": "Rest",
+                                          "loaded_grateful": "", "report_date": "2026-12-04"})
+        save.assert_called_once_with(date(2026, 12, 4), ("grateful",))
+        self.assertTrue(resp.get_json()["ok"])

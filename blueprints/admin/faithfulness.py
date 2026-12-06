@@ -14,7 +14,7 @@ from flask import abort, jsonify, redirect, render_template, request, url_for
 from services import faithfulness as faith
 
 from . import admin_bp
-from .checkin import local_today, parse_day
+from .checkin import local_today, parse_day, save_checkin
 
 TIMELINE_ICONS = {"morning": "🌅", "evening": "🌙", "grateful": "🙏", "praise": "✨", "closed": "🚪"}
 
@@ -92,6 +92,11 @@ def _praise_post(today):
             answer_id = _int_field("answer_id")
             if answer_id is None or not faith.unlink_answer(answer_id):
                 abort(404)
+        elif action == "grateful":
+            # The day's thankful list (daily_checkins.grateful); only that
+            # column, and only if changed since the page loaded (Duet may
+            # have saved it meanwhile, checkin.DUET_BOXES).
+            save_checkin(day, ("grateful",))
         else:
             abort(400)
     except faith.FaithError as err:
@@ -117,7 +122,7 @@ def _timeline_json(desire_id, today):
     for event in story["events"]:
         event["icon"] = TIMELINE_ICONS.get(event["source"], "•")
         endpoint = {"morning": "admin.checkin_prayer", "evening": "admin.checkin_prayer",
-                    "grateful": "admin.checkin_emotions", "praise": "admin.praise_page"}.get(event["source"])
+                    "grateful": "admin.praise_page", "praise": "admin.praise_page"}.get(event["source"])
         event["url"] = url_for(endpoint, date=event["date"]) if endpoint else None
     return story
 
