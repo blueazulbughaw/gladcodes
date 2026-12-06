@@ -144,7 +144,7 @@ def build_grid(days, by_day, meds, taken, today):
         "mind": [
             row("😊", "Mood", lambda d, e: {"text": mood_emoji.get(e["mood"], ""), "state": "emoji"} if e and e["mood"] else {"text": "", "state": "empty"}),
             row("⚡", "Energy", lambda d, e: {"text": ENERGY_EMOJI.get(e["energy"], ""), "state": "emoji"} if e and e["energy"] else {"text": "", "state": "empty"}),
-            row("🌻", "Thankful", field("grateful")),
+            row("🌻", "Grateful", field("grateful")),
         ],
         "health": health,
         "food": food,

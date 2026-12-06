@@ -64,9 +64,10 @@ def _praise_post(today):
     action = request.form.get("action")
     day = parse_day(request.form.get("report_date"), today)
     error = None
+    new_id = None
     try:
         if action == "add":
-            faith.add_praise_report(day, request.form.get("body", ""))
+            new_id = faith.add_praise_report(day, request.form.get("body", ""))
         elif action == "edit":
             report_id = _int_field("report_id")
             if report_id is None or not faith.update_praise_report(report_id, request.form.get("body", "")):
@@ -93,7 +94,7 @@ def _praise_post(today):
             if answer_id is None or not faith.unlink_answer(answer_id):
                 abort(404)
         elif action == "grateful":
-            # The day's thankful list (daily_checkins.grateful); only that
+            # The day's grateful list (daily_checkins.grateful); only that
             # column, and only if changed since the page loaded (Duet may
             # have saved it meanwhile, checkin.DUET_BOXES).
             save_checkin(day, ("grateful",))
@@ -102,7 +103,7 @@ def _praise_post(today):
     except faith.FaithError as err:
         error = str(err)
     if _wants_json():
-        return jsonify({"ok": error is None, "error": error}), (400 if error else 200)
+        return jsonify({"ok": error is None, "error": error, "id": new_id}), (400 if error else 200)
     # Plain-form fallback: back to the day (an error just means nothing saved).
     return redirect(_praise_url(day, today))
 

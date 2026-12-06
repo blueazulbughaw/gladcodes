@@ -122,7 +122,7 @@ flask run
   water (several times; skipped when on track for 8 glasses), medicines
   (skipped when every due dose is taken; as-needed never counts), breakfast,
   lunch, dinner, emotions, growth & learnings, praise report (21:15, skipped once today has one or the
-  thankful box is filled; the tick passes today's count like it does
+  grateful box is filled; the tick passes today's count like it does
   `medicine_left`; Settings → Notifications picks what a tap opens:
   the Praise report page or a new Claude chat, `reminders.CLAUDE_URL`, stored
   as `"open"` in its settings; the service worker opens any URL outside the
@@ -482,7 +482,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   Morning (`morning_prayer_note`) and Evening (`night_prayer_note`);
   **Devotions** (its own page, by request) = Bible passage, Duet's saved
   devotion read-only, `devotion_thoughts`;
-  **My emotions** = mood + why, energy (the thankful box moved to the
+  **My emotions** = mood + why, energy (the grateful box moved to the
   Praise report page by request: an autosaving `grateful` box, action
   `grateful`, guarded by `DUET_BOXES` like prayers); **Body** =
   sleep/Instagram tracked, moved, period; **Nutrition** (`food` section) =
@@ -615,7 +615,9 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   item are called **His Promises**, by request): Praise report
   `/gc-admin/praise` (several a day, so its own `praise_reports` table and
   `blueprints/admin/faithfulness.py`, not a `checkin.SECTIONS` page; plain
-  forms that work without JS, edit in place, on-page delete confirm, "This
+  forms that work without JS; with JS the new-report box autosaves (the
+  first pause adds the report and returns its id, later pauses edit it;
+  "Write another" reloads for a fresh box), edit in place, on-page delete confirm, "This
   answers a prayer…" picker) and the heart page `/gc-admin/faithfulness`
   (`faithfulness.html` + `static/js/faithfulness.js`: D3 v7 d3-force from
   jsDelivr + GSAP 3.12.5, loaded only there; data inlined as `faithData`
@@ -643,29 +645,33 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   unlinking a life desire's last answer puts it back to praying. Connector
   tools (SERVER_VERSION 1.2.0): `list_desires`, `tag_desires`,
   `get_unscanned`, `save_praise_report` (word for word, always adds),
-  `save_grateful` (the thankful box, word for word, same ask/replace/add rule
+  `save_grateful` (the grateful box, word for word, same ask/replace/add rule
   as prayers; the one connector write to `daily_checkins` besides prayers and
   devotions, and only the `grateful` column), `link_answer` (only after Glad
   says yes), `update_desire` (incl. `merge_into_id`, the only way a tool
   removes a desire; refuses status closed; sets/clears `redirected_to_id`),
   `close_door`. No tool deletes a praise report (the page can).
   `get_unscanned` reads the grateful box only for unread text. Praise vs
-  thankful: a praise report is one specific event (one per event), the
-  thankful list is the day's blessings; follow her choice, split "both"
+  grateful: a praise report is one specific event (one per event), the
+  grateful list is the day's blessings; follow her choice, split "both"
   without rewording, ask when unclear (rule in INSTRUCTIONS and both tool
   descriptions). `save_prayer` adds a `next_step` hint to call `tag_desires`,
-  and after the evening prayer to ask once about a praise report or thankful
+  and after the evening prayer to ask once about a praise report or grateful
   list. **Closed doors** (`status = 'closed'`, `closed_at`, `closed_words`,
   `redirected_to_id`): only life desires (a daily ask is paused instead),
   only when Glad says so (Duet asks first; "not yet" isn't one), her words
   verbatim. Reopening (status praying) clears all three; merge carries them
   over and repoints redirects; `compact_list` leaves closed doors out unless
   `include_answered`; they don't count toward the score maxima and aren't
-  bubbles. On the page: answered life desires are small red hearts (an
-  emoji) in the "Answered" row, closed doors a silvered heart with a door
-  badge (`--silver`), a thin silver-to-gold thread to where a door led (lit
-  on hover/focus/tap), a gentler silver fly-up (no burst, one normal beat;
-  same `gc-faith-seen` memory), the panel's closed-door card / "Mark as a
+  bubbles. On the page (by request): "Great is Thy faithfulness" sits at
+  the top of the scene; answered life desires and closed doors are a list in
+  the "Answered prayers" card below it (a red heart each, a silvered heart for
+  a closed door, the date in smaller lighter type, "led to …", newest first,
+  each row opens the panel). A newly answered one glows and sinks into that
+  card, then its row lights up (closed doors: silver, no burst, one normal
+  beat; same `gc-faith-seen` memory). The list view shows only what's still
+  prayed for. UI and Duet wording say "grateful", never "thankful" (by
+  request). the panel's closed-door card / "Mark as a
   closed door…" form / "Set where it led" picker (actions `close`,
   `redirect`), and a "Closed doors" filter. The big heart is red (by
   request). The admin never loads Caveat, so faith pages use Space Grotesk /

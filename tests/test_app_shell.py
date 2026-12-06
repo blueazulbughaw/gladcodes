@@ -160,7 +160,7 @@ class ReminderTickTests(unittest.TestCase):
     def test_praise_report_reminder_skipped_once_one_is_written(self):
         claim, send = self._tick(datetime(2026, 10, 16, 21, 20), {"night_prayer": 1, "learnings": "x"})
         claim.assert_called_once_with(date(2026, 10, 16), "praise_report@21:15")
-        self.assertEqual(send.call_args[0][:3], ("Praise report ✨", "What did God do today? And what are you thankful for?",
+        self.assertEqual(send.call_args[0][:3], ("Praise report ✨", "What did God do today? And what are you grateful for?",
                                                  "/gc-admin/praise"))
         claim, send = self._tick(datetime(2026, 10, 16, 21, 20), {"night_prayer": 1, "learnings": "x"}, praise=1)
         claim.assert_not_called()
@@ -249,7 +249,7 @@ def tearDownModule():
 
 
 class PraiseReminderChoiceTests(ReminderTickTests):
-    def test_thankful_list_also_counts_as_done(self):
+    def test_grateful_list_also_counts_as_done(self):
         claim, send = self._tick(datetime(2026, 10, 16, 21, 20),
                                  {"night_prayer": 1, "learnings": "x", "grateful": "Rest and sunshine"})
         claim.assert_not_called()
@@ -262,7 +262,7 @@ class PraiseReminderChoiceTests(ReminderTickTests):
         _, send = self._tick(datetime(2026, 10, 16, 21, 20), {"night_prayer": 1, "learnings": "x"}, settings=settings)
         url = send.call_args[0][2]
         self.assertEqual(url, "https://claude.ai/new?q=Evening%20check-in%3A%20I%20want%20to%20share%20my%20praise"
-                              "%20report%20and%20what%20I%27m%20thankful%20for%20today.")
+                              "%20report%20and%20what%20I%27m%20grateful%20for%20today.")
 
     def test_open_choice_is_normalized(self):
         self.assertEqual(reminders.normalize({"reminders": {"praise_report": {"on": True, "open": "evil"}}})

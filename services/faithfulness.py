@@ -487,12 +487,12 @@ def set_redirect(desire_id, redirected_to_id) -> dict:
 # ---------- gratitude (Duet's one write to daily_checkins) ----------
 
 def save_grateful(day, text, if_exists="ask") -> dict:
-    """Glad's "What are you thankful for today?" box, word for word. Only
+    """Glad's "What are you grateful for today?" box, word for word. Only
     the grateful column of the day's row changes. A box that already has
     text: "ask" changes nothing and returns needs_choice; "add" puts the
     new text on a new line below; "replace" overwrites."""
     if not isinstance(text, str) or not text.strip():
-        raise FaithError("the thankful list is empty")
+        raise FaithError("the grateful list is empty")
     if if_exists not in IF_EXISTS:
         raise FaithError("if_exists must be ask, replace or add")
     with transaction() as cursor:
@@ -506,7 +506,7 @@ def save_grateful(day, text, if_exists="ask") -> dict:
         adding = bool(existing.strip()) and if_exists == "add"
         new_text = existing + "\n" + text if adding else text
         if len(new_text.encode("utf-8")) > MAX_REPORT_BYTES:
-            raise FaithError("the thankful list is too long")
+            raise FaithError("the grateful list is too long")
         cursor.execute("UPDATE daily_checkins SET grateful = %s, updated_at = %s WHERE checkin_date = %s",
                        (new_text, utc_now(), day))
     return {"saved": True, "added": adding}

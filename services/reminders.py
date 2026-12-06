@@ -56,7 +56,7 @@ _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 # The praise report reminder can open a new Claude chat instead of the page
 # (Settings → Notifications, "When I tap it, open"). Stored as "open".
 OPEN_CHOICES = ("page", "claude")
-CLAUDE_PROMPT = "Evening check-in: I want to share my praise report and what I'm thankful for today."
+CLAUDE_PROMPT = "Evening check-in: I want to share my praise report and what I'm grateful for today."
 CLAUDE_URL = "https://claude.ai/new?q=" + quote(CLAUDE_PROMPT, safe="")
 
 
@@ -139,7 +139,7 @@ def is_done(key, entry, slot, slots, medicine_left=0, praise_count=0):
     """Already logged, so skip it. slot/slots = which of the reminder's
     times this is (1-based) and how many there are (water spreads the goal).
     praise_count = today's praise reports (they're not in daily_checkins);
-    the praise reminder is also done once today's thankful list is written."""
+    the praise reminder is also done once today's grateful list is written."""
     if key == "morning_prayer":
         return bool(entry and entry.get("morning_prayer"))
     if key == "evening_prayer":
@@ -185,7 +185,7 @@ def message(key, entry=None, medicine_left=0):
         "trivia_ready": ("Today's trivia is ready 🧠", "Three new things to read."),
         "morning_prayer": ("Morning prayer 🙏", "Start the day with God, before anything else."),
         "evening_prayer": ("Evening prayer 🌙", "Close the day with God: thank Him for today."),
-        "praise_report": ("Praise report ✨", "What did God do today? And what are you thankful for?"
+        "praise_report": ("Praise report ✨", "What did God do today? And what are you grateful for?"
                           if not _text(entry, "grateful") else "What did God do today? Big or small, write it down."),
         "water": ("Time for water 💧", f"You're at {glasses} of {WATER_GOAL} glasses. Have one and tap it in."),
         "medicine": ("Medicine time 💊", f"{medicine_left} dose{'s' if medicine_left != 1 else ''} still to take today."),

@@ -38,10 +38,7 @@
 
   <div class="faith-stage" id="faithStage" data-filter="all" hidden>
     <div class="faith-specks" aria-hidden="true">{% for i in range(9) %}<span></span>{% endfor %}</div>
-    <div class="faith-sky">
-      <p class="faith-sky-title">Answered</p>
-      <p class="faith-sky-empty" id="faithSkyEmpty">Answered prayers will gather here.</p>
-    </div>
+    <p class="faith-caption" id="faithCaption">Great is Thy faithfulness <small>Lamentations 3:23</small></p>
     <svg class="faith-lines" id="faithLines" aria-hidden="true"></svg>
     <div class="faith-heart" id="faithHeart" aria-hidden="true">
       <span class="faith-heart-ring"></span>
@@ -56,7 +53,6 @@
         <ellipse cx="28" cy="22" rx="13" ry="8" transform="rotate(-30 28 22)" fill="#fff" opacity=".55"></ellipse>
       </svg>
     </div>
-    <p class="faith-caption" id="faithCaption">Great is Thy faithfulness <small>Lamentations 3:23</small></p>
     <div class="faith-nodes" id="faithNodes"></div>
     <div class="faith-empty" id="faithEmpty" hidden>
       <p>Your heart's desires will gather here as you pray.</p>
@@ -66,12 +62,13 @@
   </div>
 
   <section class="faith-list card" id="faithList" aria-label="Your heart's desires">
-    {% if data.desires %}
+    {% set praying = data.desires|rejectattr('status', 'in', ['answered', 'closed'])|list %}
+    {% if praying %}
     <ol class="faith-list-items" id="faithListItems">
-      {% for d in data.desires %}
+      {% for d in praying %}
       <li><button type="button" class="faith-list-row" data-id="{{ d.id }}">
         {{ want_hearts(d.want) }}
-        <span class="faith-list-title">{% if d.status == 'answered' %}❤️ {% elif d.status == 'closed' %}🚪 {% endif %}{{ d.title }}</span>
+        <span class="faith-list-title">{{ d.title }}</span>
         <span class="faith-list-meta">{{ 'Daily ask' if d.kind == 'daily' else 'Life desire' }} · prayed {{ d.times_prayed }} · answered {{ d.times_answered }}{% if d.status == 'paused' %} · paused{% endif %}</span>
       </button></li>
       {% endfor %}
@@ -79,6 +76,32 @@
     {% else %}
     <p class="faith-list-empty">Your heart's desires will gather here as you pray. Claude Duet adds them when it saves a prayer.</p>
     {% endif %}
+  </section>
+
+  {# Answered prayers: the script redraws this (newest first, nicer dates);
+     the markup here is the no-JS version. #}
+  <section class="card faith-answers" id="faithAnswers" aria-labelledby="faithAnswersTitle">
+    <h2 id="faithAnswersTitle"><span aria-hidden="true">❤️</span> Answered prayers</h2>
+    <div id="faithAnswersBody">
+      {% set answered = data.desires|selectattr('status', 'equalto', 'answered')|selectattr('kind', 'equalto', 'life')|list %}
+      {% set closed = data.desires|selectattr('status', 'equalto', 'closed')|list %}
+      {% if answered %}
+      <ol class="faith-answers-list">
+        {% for d in answered %}
+        <li><button type="button" class="faith-answer-row" data-id="{{ d.id }}"><span class="faith-answer-icon" aria-hidden="true">❤️</span><span class="faith-answer-title">{{ d.title }}</span><span class="faith-answer-date">Answered {{ d.answered_at or '' }}</span></button></li>
+        {% endfor %}
+      </ol>
+      {% endif %}
+      {% if closed %}
+      <h3 class="faith-answers-sub">Closed doors</h3>
+      <ol class="faith-answers-list">
+        {% for d in closed %}
+        <li><button type="button" class="faith-answer-row is-closed" data-id="{{ d.id }}"><span class="faith-answer-icon" aria-hidden="true">❤️</span><span class="faith-answer-title">{{ d.title }}</span><span class="faith-answer-date">Closed door {{ d.closed_at or '' }}</span></button></li>
+        {% endfor %}
+      </ol>
+      {% endif %}
+      {% if not answered and not closed %}<p class="faith-answers-empty">Answered prayers will gather here.</p>{% endif %}
+    </div>
   </section>
 
   <div class="faith-scrim" id="faithScrim" hidden></div>

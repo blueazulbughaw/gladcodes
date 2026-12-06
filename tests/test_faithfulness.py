@@ -269,7 +269,7 @@ class LinkAnswerTests(unittest.TestCase):
         cursor = FakeCursor()
         with patch("services.faithfulness.get_desire", return_value=desire(2, kind)), \
              patch("services.faithfulness.get_praise_report", return_value={"id": 6, "report_date": TODAY}), \
-             patch("services.faithfulness.text_for", return_value="Thankful for the visa"), \
+             patch("services.faithfulness.text_for", return_value="Grateful for the visa"), \
              patch("services.faithfulness.transaction", fake_transaction(cursor)):
             result = faith.link_answer(2, TODAY, source, 6, particular)
         return result, cursor
@@ -475,7 +475,7 @@ class PageTests(unittest.TestCase):
                               ("faith.reports_for_day", [{"id": 6, "body": "God gave me the job!", "answers": [
                                   {"id": 3, "desire_id": 1, "source_ref": 6, "is_particular": 1, "title": "A new job",
                                    "kind": "life"}]}]),
-                              ("faith.text_for", "Thankful for rest"), ("faith.compact_list", [])):
+                              ("faith.text_for", "Grateful for rest"), ("faith.compact_list", [])):
             patcher = patch(f"blueprints.admin.faithfulness.{target}", return_value=value)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -491,7 +491,7 @@ class PageTests(unittest.TestCase):
         self.assertIn("God gave me the job!", body)
         self.assertIn("A new job", body)                  # gold chip
         self.assertIn("This answers a prayer…", body)
-        self.assertIn("Thankful for rest", body)
+        self.assertIn("Grateful for rest", body)
         self.assertIn('href="/gc-admin/emotions"', body)
         self.assertIn('class="admin-back" href="/gc-admin/me"', body)
         self.assertNotIn("confirm(", body)               # delete confirms on the page
@@ -532,7 +532,7 @@ class PageTests(unittest.TestCase):
             resp = self.client.post("/gc-admin/praise", headers={"X-Requested-With": "fetch"},
                                     data={"csrf_token": "test-csrf", "action": "edit", "report_id": "6", "body": "New"})
         upd.assert_called_once_with(6, "New")
-        self.assertEqual(resp.get_json(), {"ok": True, "error": None})
+        self.assertEqual(resp.get_json(), {"ok": True, "error": None, "id": None})
         with patch("blueprints.admin.faithfulness.faith.delete_praise_report", return_value=True) as delete:
             self.client.post("/gc-admin/praise", data={"csrf_token": "test-csrf", "action": "delete", "report_id": "6"})
         delete.assert_called_once_with(6)
@@ -719,24 +719,24 @@ class NewConnectorToolTests(unittest.TestCase):
             res = json.loads(rpc("save_grateful", {"text": "Rest"})["content"][0]["text"])
         save.assert_called_once_with(TODAY, "Rest", "ask")
         self.assertTrue(res["needs_choice"])
-        self.assertEqual(res["existing_thankful_list"], "Coffee")
+        self.assertEqual(res["existing_grateful_list"], "Coffee")
         with patch("services.mcp_server.faithfulness.save_grateful", return_value={"saved": True, "added": True}) as save:
             res = json.loads(rpc("save_grateful", {"text": "Rest", "if_exists": "add"})["content"][0]["text"])
         save.assert_called_once_with(TODAY, "Rest", "add")
         self.assertIn("tag_desires (source grateful", res["next_step"])
 
-    def test_praise_vs_thankful_rule_is_in_both_tools_and_instructions(self, _):
+    def test_praise_vs_grateful_rule_is_in_both_tools_and_instructions(self, _):
         tools = {t["name"]: t for t in mcp_server.TOOLS}
         for text in (mcp_server.INSTRUCTIONS, tools["save_grateful"]["description"],
                      tools["save_praise_report"]["description"]):
-            self.assertIn("Should I save that as a praise report or in today's thankful list?", text)
+            self.assertIn("Should I save that as a praise report or in today's grateful list?", text)
         self.assertNotIn("closed", tools["update_desire"]["inputSchema"]["properties"]["status"]["enum"])
 
     def test_evening_prayer_next_step_asks_about_praise(self, _):
         with patch("services.mcp_server.devotion.save_prayer", return_value={"saved": True, "added": False}):
             evening = json.loads(rpc("save_prayer", {"part": "evening", "prayer_text": "Thank you Lord"})["content"][0]["text"])
             morning = json.loads(rpc("save_prayer", {"part": "morning", "prayer_text": "Lead me"})["content"][0]["text"])
-        self.assertIn("Any praise report or something you're thankful for today?", evening["next_step"])
+        self.assertIn("Any praise report or something you're grateful for today?", evening["next_step"])
         self.assertNotIn("praise report", morning["next_step"])
 
 
@@ -776,14 +776,14 @@ class ClosedDoorPageTests(PageTests):
         self.assertIn("His Promises", body)
 
 
-class ThankfulBoxOnPraisePageTests(PageTests):
-    def test_praise_page_has_the_editable_thankful_box(self):
+class GratefulBoxOnPraisePageTests(PageTests):
+    def test_praise_page_has_the_editable_grateful_box(self):
         body = self.client.get("/gc-admin/praise").get_data(as_text=True)
         self.assertIn('name="grateful"', body)
-        self.assertIn('name="loaded_grateful" value="Thankful for rest"', body)
+        self.assertIn('name="loaded_grateful" value="Grateful for rest"', body)
         self.assertIn('value="grateful"', body)
 
-    def test_saving_the_thankful_box_needs_csrf_and_writes_only_grateful(self):
+    def test_saving_the_grateful_box_needs_csrf_and_writes_only_grateful(self):
         resp = self.client.post("/gc-admin/praise", data={"action": "grateful", "grateful": "Rest"},
                                 headers={"X-Requested-With": "fetch"})
         self.assertEqual(resp.status_code, 400)
@@ -793,3 +793,29 @@ class ThankfulBoxOnPraisePageTests(PageTests):
                                           "loaded_grateful": "", "report_date": "2026-12-04"})
         save.assert_called_once_with(date(2026, 12, 4), ("grateful",))
         self.assertTrue(resp.get_json()["ok"])
+
+
+class PraiseAutosaveTests(PageTests):
+    def test_add_returns_the_new_id_so_the_box_keeps_editing_it(self):
+        with patch("blueprints.admin.faithfulness.faith.add_praise_report", return_value=41) as add:
+            resp = self.client.post("/gc-admin/praise", headers={"X-Requested-With": "fetch"},
+                                    data={"csrf_token": "test-csrf", "action": "add", "body": "God provided",
+                                          "report_date": "2026-12-05"})
+        add.assert_called_once_with(TODAY, "God provided")
+        self.assertEqual(resp.get_json(), {"ok": True, "error": None, "id": 41})
+
+    def test_new_report_box_autosaves_with_no_add_button(self):
+        body = self.client.get("/gc-admin/praise").get_data(as_text=True)
+        new_box = body.split('class="card checkin-card praise-new"')[1].split("</section>")[0]
+        self.assertIn("data-autosave data-new", new_box)
+        self.assertNotIn('value="add" class="btn', new_box)
+        self.assertIn("What are you grateful for today?", body)
+
+    def test_zero_clears_where_a_door_led(self):
+        with patch("services.mcp_server.faithfulness.update_desire", return_value={"id": 1}), \
+             patch("services.mcp_server.faithfulness.set_redirect") as redirect, \
+             patch("services.mcp_server.faithfulness.compact_list", return_value=COMPACT):
+            rpc("update_desire", {"desire_id": 1, "redirected_to_id": 0})
+        redirect.assert_called_once_with(1, None)
+        schema = {t["name"]: t for t in mcp_server.TOOLS}["update_desire"]["inputSchema"]["properties"]
+        self.assertEqual(schema["redirected_to_id"]["type"], "integer")

@@ -1,14 +1,15 @@
 /* His Promises (the Faithfulness Journal): the heart's desires as bubbles
-   floating around a beating red heart, answered life desires as small red
-   hearts in the "Answered" row, closed doors (God answered differently) as
-   silvered hearts with a door badge, and a thin silver-to-gold thread to
-   whatever a closed door led to. (The small hearts keep the faith-star class names.)
+   floating around a beating red heart under "Great is Thy faithfulness",
+   and below it the "Answered prayers" card: a list of answered life desires
+   (a red heart each, with the date answered) and closed doors (God answered
+   differently; a silvered heart and the date, plus where it led).
 
    Data comes from the page (#faithData JSON; admin URLs in data-* on #faith),
    so this public file names no private URL. D3 (d3-force only) lays the
-   bubbles out; GSAP does the heartbeat, orbit, bobbing, twinkle and the
-   fly-up. Without D3 the page keeps its server-rendered list view; with
-   prefers-reduced-motion the layout is computed once and drawn still. */
+   bubbles out; GSAP does the heartbeat, orbit, bobbing and the settle of a
+   newly answered desire into the card. Without D3 the page keeps its
+   server-rendered list view; with prefers-reduced-motion the layout is
+   computed once and drawn still. */
 (function () {
   "use strict";
 
@@ -26,9 +27,6 @@
   const SVGNS = "http://www.w3.org/2000/svg";
   const SEEN_KEY = "gc-faith-seen";
   const ORBIT_SECONDS = 90;
-  // Lucide "door-open", inline because Lucide only draws icons present at load.
-  const DOOR_PATHS = ["M11 20H2", "M11 4.562v16.157a1 1 0 0 0 1.242.97L19 20V5.562a2 2 0 0 0-1.515-1.94l-4-1A2 2 0 0 0 11 4.561z",
-                      "M11 4H8a2 2 0 0 0-2 2v14", "M14 12h.01", "M22 20h-3"];
 
   const $ = (id) => document.getElementById(id);
   const stage = $("faithStage");
@@ -43,6 +41,8 @@
   const panel = $("faithPanel");
   const panelBody = $("faithPanelBody");
   const scrim = $("faithScrim");
+  const answersEl = $("faithAnswers");
+  const answersBody = $("faithAnswersBody");
 
   // ---------- small helpers ----------
 
@@ -107,32 +107,65 @@
 
   // ---------- list view (also the screen-reader and no-D3 fallback) ----------
 
+  const stillPraying = () => data.desires.filter((d) => d.status !== "answered" && d.status !== "closed");
+
   function renderList() {
     listSection.textContent = "";
-    if (!data.desires.length) {
-      listSection.appendChild(h("p", { class: "faith-list-empty",
-        text: "Your heart's desires will gather here as you pray. Claude Duet adds them when it saves a prayer." }));
+    const praying = stillPraying();
+    if (!praying.length) {
+      listSection.appendChild(h("p", { class: "faith-list-empty", text: data.desires.length
+        ? "Nothing waiting right now: every desire is in Answered prayers below."
+        : "Your heart's desires will gather here as you pray. Claude Duet adds them when it saves a prayer." }));
       return;
     }
     const ol = h("ol", { class: "faith-list-items" });
-    let closedHead = false;
-    data.desires.forEach((d) => {  // server order: praying, answered, then closed doors
-      const closed = d.status === "closed";
-      if (closed && !closedHead) {
-        closedHead = true;
-        ol.appendChild(h("li", { class: "faith-list-group", text: "Closed doors" }));
-      }
-      const meta = closed ? `Closed door${d.closed_at ? ` · ${fmtLong(d.closed_at)}` : ""} · prayed ${d.times_prayed}`
-        : `${d.kind === "daily" ? "Daily ask" : "Life desire"} · prayed ${d.times_prayed} · answered ${d.times_answered}` +
-          (d.status === "paused" ? " · paused" : "");
-      ol.appendChild(h("li", {}, [h("button", { type: "button", class: `faith-list-row${closed ? " is-closed" : ""}`, "data-id": d.id }, [
+    praying.forEach((d) => {
+      const meta = `${d.kind === "daily" ? "Daily ask" : "Life desire"} · prayed ${d.times_prayed} · answered ${d.times_answered}` +
+                   (d.status === "paused" ? " · paused" : "");
+      ol.appendChild(h("li", {}, [h("button", { type: "button", class: "faith-list-row", "data-id": d.id }, [
         wantHearts(d.want),
-        h("span", { class: "faith-list-title", text: (d.status === "answered" ? "❤️ " : closed ? "🚪 " : "") + d.title }),
+        h("span", { class: "faith-list-title", text: d.title }),
         h("span", { class: "faith-list-meta", text: meta }),
       ])]));
     });
     listSection.appendChild(ol);
   }
+
+  // ---------- the Answered prayers card ----------
+
+  function answerRow(d, closed, desires) {
+    const when = closed ? d.closed_at : d.answered_at;
+    const led = closed && d.redirected_to_id ? desires.get(d.redirected_to_id) : null;
+    const meta = closed ? `Closed door${when ? ` · ${fmtLong(when)}` : ""}${led ? ` · led to ${led.title}` : ""}`
+                        : (when ? `Answered ${fmtLong(when)}` : "Answered");
+    return h("li", {}, [h("button", { type: "button", class: `faith-answer-row${closed ? " is-closed" : ""}`, "data-id": d.id }, [
+      h("span", { class: "faith-answer-icon", "aria-hidden": "true", text: "❤️" }),
+      h("span", { class: "faith-answer-title", text: d.title }),
+      h("span", { class: "faith-answer-date", text: meta }),
+    ])]);
+  }
+
+  function renderAnswers() {
+    answersBody.textContent = "";
+    const desires = byId();
+    const newest = (key) => (a, b) => (b[key] || "").localeCompare(a[key] || "");
+    const answered = data.desires.filter((d) => d.kind === "life" && d.status === "answered").sort(newest("answered_at"));
+    const closed = data.desires.filter((d) => d.status === "closed").sort(newest("closed_at"));
+    if (!answered.length && !closed.length) {
+      answersBody.appendChild(h("p", { class: "faith-answers-empty", text: "Answered prayers will gather here." }));
+      return;
+    }
+    if (answered.length) answersBody.appendChild(h("ol", { class: "faith-answers-list" }, answered.map((d) => answerRow(d, false, desires))));
+    if (closed.length) {
+      answersBody.appendChild(h("h3", { class: "faith-answers-sub", text: "Closed doors" }));
+      answersBody.appendChild(h("ol", { class: "faith-answers-list" }, closed.map((d) => answerRow(d, true, desires))));
+    }
+  }
+
+  answersEl.addEventListener("click", (e) => {
+    const row = e.target.closest(".faith-answer-row");
+    if (row && !flying) openPanel(Number(row.dataset.id), row);
+  });
 
   listSection.addEventListener("click", (e) => {
     const row = e.target.closest(".faith-list-row");
@@ -151,21 +184,16 @@
   const scene = { nodes: [], byId: new Map(), sim: null, tweens: [], orbit: 0, geo: null, positions: new Map() };
   let flying = false;
 
-  const starsPerRow = (W, phone) => Math.max(3, Math.floor((W - 40) / (phone ? 74 : 110)));
-
-  function geometry(starCount) {
+  function geometry() {
     const W = stage.clientWidth, H = stage.clientHeight;
     const phone = phoneQuery.matches;
-    const rows = Math.max(1, Math.ceil(starCount / starsPerRow(W, phone)));
-    const skyH = Math.max(phone ? 96 : 104, phone ? H * 0.21 : 0, 44 + rows * (phone ? 46 : 54));
+    const skyH = phone ? 64 : 76;  // the band for "Great is Thy faithfulness"
     const cx = W / 2, cy = skyH + (H - skyH) / 2;
     const heart = Math.max(64, Math.min(150, Math.min(W, H - skyH) * 0.2));
     const dailyR = phone ? 20 : 30;
-    // Desktop: wide enough that the two-line caption under the heart sits
-    // inside the ring. Phones: the caption moves to the bottom of the stage.
-    // The ring is an ellipse: the caption is wider than it is tall.
-    const ringR = phone ? heart * 0.5 + dailyR + 16 : heart * 0.45 + dailyR + 72;
-    const ringRx = phone ? ringR : ringR * 1.18, ringRy = phone ? ringR : ringR * 0.94;
+    // Daily asks orbit on an ellipse just outside the heart.
+    const ringR = heart * 0.5 + dailyR + (phone ? 16 : 28);
+    const ringRx = phone ? ringR : ringR * 1.2, ringRy = phone ? ringR : ringR * 0.95;
     return { W, H, phone, skyH, cx, cy, heart, dailyR, ringRx, ringRy,
              cap: phone ? 18 : 40, bubble: (want) => (phone ? 16 : 26) + want * (phone ? 4 : 6.5) };
   }
@@ -210,50 +238,14 @@
     return el;
   }
 
-  function makeStar(d) {
-    const icon = h("span", { class: "faith-shell", "aria-hidden": "true", text: "❤️" });
-    const closed = d.status === "closed";
-    const el = h("button", { type: "button", class: `faith-node faith-star${closed ? " faith-star--closed" : ""}`,
-                             "data-id": d.id, "aria-label": label(d) }, [
-      h("span", { class: "faith-twinkle" }), h("span", { class: "faith-star-label", text: d.title }),
-    ]);
-    el.firstChild.appendChild(icon);
-    if (closed) {
-      const door = svg("svg", { viewBox: "0 0 24 24", class: "faith-door", "aria-hidden": "true" });
-      DOOR_PATHS.forEach((path) => door.appendChild(svg("path", { d: path })));
-      el.firstChild.appendChild(door);
-    }
-    if (d.particular_answers) el.firstChild.appendChild(h("span", { class: "faith-praise-dot", "aria-hidden": "true", text: "✦" }));
-    return el;
-  }
-
   const place = (n) => { n.el.style.transform = `translate(${n.x - n.r}px, ${n.y - n.r}px)`; };
 
-  const starOf = (id) => (scene.stars || []).find((s) => s.id === id);
-
   function drawThreads() {
-    const lines = linesEl.querySelectorAll(".faith-thread");
-    lines.forEach((line) => {
+    linesEl.querySelectorAll(".faith-thread").forEach((line) => {
       const a = scene.byId.get(Number(line.dataset.a)), b = scene.byId.get(Number(line.dataset.b));
       if (!a || !b) return;
       line.setAttribute("x1", a.x); line.setAttribute("y1", a.y);
       line.setAttribute("x2", b.x); line.setAttribute("y2", b.y);
-    });
-    // Closed door (its silver star) -> where it led (a star, a bubble or a daily ask).
-    linesEl.querySelectorAll(".faith-redirect").forEach((line) => {
-      const a = starOf(Number(line.dataset.from)), to = Number(line.dataset.to);
-      const b = scene.byId.get(to) || starOf(to);
-      if (!a || !b) return;
-      [["x1", a.x], ["y1", a.y], ["x2", b.x], ["y2", b.y]].forEach(([k, v]) => {
-        line.setAttribute(k, v);
-        line.gradient.setAttribute(k, v);
-      });
-    });
-  }
-
-  function lightRedirects(id, on) {
-    linesEl.querySelectorAll(".faith-redirect").forEach((line) => {
-      if (Number(line.dataset.from) === id || Number(line.dataset.to) === id) line.classList.toggle("is-lit", on);
     });
   }
 
@@ -284,22 +276,18 @@
     killMotion();
     nodesEl.textContent = "";
     linesEl.textContent = "";
-    const closedDoors = data.desires.filter((d) => d.status === "closed");
-    const g = scene.geo = geometry(data.answered.length + closedDoors.length);
+    const g = scene.geo = geometry();
     linesEl.setAttribute("viewBox", `0 0 ${g.W} ${g.H}`);
     heartEl.style.cssText = `width:${g.heart}px;height:${g.heart * 0.9}px;left:${g.cx - g.heart / 2}px;top:${g.cy - g.heart * 0.45}px`;
-    $("faithCaption").style.top = g.phone ? "" : `${g.cy + g.heart * 0.45 + 6}px`;
     $("faithEmpty").hidden = data.desires.length > 0;
 
-    // Answered life desires. New ones (not seen on this device yet) start in
-    // the orbit and fly up once the layout settles.
+    // Newly answered desires and closed doors (not seen on this device yet)
+    // start as bubbles and settle into the Answered prayers card.
     const seen = seenIds();
-    const answered = data.answered.slice().sort((a, b) => (a.answered_at || "").localeCompare(b.answered_at || ""));
-    const closedSorted = closedDoors.slice().sort((a, b) => (a.closed_at || "").localeCompare(b.closed_at || ""));
-    const skyAll = [...answered, ...closedSorted];
+    const settled = data.desires.filter((d) => (d.kind === "life" && d.status === "answered") || d.status === "closed");
     let fresh = [];
-    if (seen === null || !gsap) markSeen(skyAll.map((d) => d.id));
-    else fresh = skyAll.filter((d) => !seen.has(d.id));
+    if (seen === null || !gsap) markSeen(settled.map((d) => d.id));
+    else fresh = settled.filter((d) => !seen.has(d.id));
     const freshIds = new Set(fresh.map((d) => d.id));
 
     const life = data.desires.filter((d) => d.kind === "life" && d.status !== "answered" && d.status !== "closed");
@@ -329,41 +317,11 @@
     scene.byId = new Map(scene.nodes.map((n) => [n.id, n]));
     scene.nodes.forEach((n) => { n.el = makeBubble(n.d, n.r, n.type, g); nodesEl.appendChild(n.el); place(n); });
 
-    // Stars in the Answered sky, in rows.
-    const stars = skyAll;  // gold stars, then the silver closed doors
-    $("faithSkyEmpty").hidden = stars.length > 0;
-    const perRow = starsPerRow(g.W, g.phone);
-    scene.stars = stars.map((d, i) => {
-      const row = Math.floor(i / perRow), inRow = Math.min(perRow, stars.length - row * perRow);
-      const col = i % perRow, step = (g.W - 40) / inRow;
-      const s = { id: d.id, d, r: g.phone ? 13 : 16, x: 20 + step * (col + 0.5), y: 52 + row * (g.phone ? 46 : 54) };
-      s.el = makeStar(d);
-      if (freshIds.has(d.id)) s.el.style.opacity = "0";
-      nodesEl.appendChild(s.el);
-      place(s);
-      return s;
-    });
-
     // Faint threads between desires often prayed together.
     data.connections.forEach((c) => {
       if (scene.byId.has(c.a) && scene.byId.has(c.b)) {
         linesEl.appendChild(svg("line", { class: "faith-thread", "data-a": c.a, "data-b": c.b }));
       }
-    });
-
-    // Silver-to-gold threads: where a closed door led.
-    const defs = svg("defs");
-    linesEl.appendChild(defs);
-    (data.redirects || []).forEach((r, i) => {
-      if (!starOf(r.from) || !(scene.byId.has(r.to) || starOf(r.to))) return;
-      const grad = svg("linearGradient", { id: `faithRedirect${i}`, gradientUnits: "userSpaceOnUse" });
-      grad.appendChild(svg("stop", { offset: "0", class: "faith-redirect-from" }));
-      grad.appendChild(svg("stop", { offset: "1", class: "faith-redirect-to" }));
-      defs.appendChild(grad);
-      const line = svg("line", { class: `faith-redirect${freshIds.has(r.from) ? " is-waiting" : ""}`,
-                                 "data-from": r.from, "data-to": r.to, stroke: `url(#faithRedirect${i})` });
-      line.gradient = grad;
-      linesEl.appendChild(line);
     });
 
     placeDaily();
@@ -394,14 +352,7 @@
       scene.nodes.forEach((n) => scene.tweens.push(gsap.to(n.el.querySelector(".faith-bob"), {
         x: rand(-3, 3), y: rand(-6, 6), duration: rand(3, 6), yoyo: true, repeat: -1, ease: "sine.inOut", delay: rand(0, 2),
       })));
-      scene.stars.forEach((s) => {
-        const silver = s.d.status === "closed";
-        scene.tweens.push(gsap.to(s.el.querySelector(".faith-twinkle"), {
-          opacity: silver ? 0.8 : 0.6, scale: silver ? 0.95 : 0.88, duration: silver ? rand(3.2, 5) : rand(1.4, 2.8),
-          yoyo: true, repeat: -1, ease: "sine.inOut", delay: rand(0, 2),
-        }));
-      });
-      if (fresh.length && !flying) setTimeout(() => flyUp(fresh.map((d) => d.id)), 1400);
+      if (fresh.length && !flying) setTimeout(() => settle(fresh.map((d) => d.id)), 1400);
     }
     applyFilter();
   }
@@ -452,54 +403,42 @@
       .to(heartEl, { scale: 1, duration: 0.3, ease: "power2.inOut" });
   }
 
-  // A newly answered desire glows in its old place, flies up on a curve,
-  // becomes a star with a burst of gold, and the heart beats once, harder.
-  // A closed door goes gentler: a soft silver glow, a slower, lower curve,
-  // a quiet shimmer instead of a burst, and one ordinary heartbeat.
-  function flyUp(ids) {
+  // A newly answered desire glows where it floated, then sinks to the
+  // Answered prayers card below and fades, and its row there lights up.
+  // Answered: a gold glow, a burst and one strong heartbeat. A closed door
+  // goes gentler: a soft silver glow, slower, no burst, an ordinary beat.
+  function settle(ids) {
     const id = ids.shift();
-    const node = scene.byId.get(id), star = starOf(id);
-    if (!node || !star) { markSeen([id]); if (ids.length) flyUp(ids); return; }
+    const node = scene.byId.get(id);
+    if (!node) { markSeen([id]); if (ids.length) settle(ids); return; }
     flying = true;
     if (scene.sim) scene.sim.stop();
     const silver = node.d.status === "closed";
-    const from = { x: node.x, y: node.y }, to = { x: star.x, y: star.y };
-    const bend = silver ? 60 : 120, lift = silver ? 24 : 60;
-    const ctrl = { x: (from.x + to.x) / 2 + (from.x < to.x ? -1 : 1) * bend, y: Math.min(from.y, to.y) - lift };
     const face = node.el.querySelector(".faith-bubble-face");
-    const p = { t: 0 };
+    const fromY = node.y, drop = scene.geo.H + node.r - fromY, p = { t: 0 };
+    const sink = silver ? 2.4 : 1.6;
     gsap.timeline({ onComplete: () => {
       node.el.remove();
       scene.nodes = scene.nodes.filter((n) => n !== node);
       scene.byId.delete(id);
       linesEl.querySelectorAll(`[data-a="${id}"], [data-b="${id}"]`).forEach((l) => l.remove());
-      if (silver) {
-        gsap.fromTo(star.el, { opacity: 0, scale: 0.85 }, { opacity: 1, scale: 1, duration: 1.2, ease: "sine.out" });
-        star.el.classList.add("is-shimmer");
-        setTimeout(() => star.el.classList.remove("is-shimmer"), 2200);
-        linesEl.querySelectorAll(`.faith-redirect[data-from="${id}"]`).forEach((l) => l.classList.remove("is-waiting"));
-        normalBeat();
-      } else {
-        gsap.fromTo(star.el, { opacity: 0, scale: 0.4 }, { opacity: 1, scale: 1, duration: 0.6, ease: "back.out(2.2)" });
-        burst(to.x, to.y);
-        strongBeat();
-      }
+      const row = answersEl.querySelector(`.faith-answer-row[data-id="${id}"]`);
+      if (row) { row.classList.add("is-new"); setTimeout(() => row.classList.remove("is-new"), 2600); }
       markSeen([id]);
       flying = false;
-      if (ids.length) setTimeout(() => flyUp(ids), 900);
+      if (ids.length) setTimeout(() => settle(ids), 700);
     } })
       .to(face, silver ? { boxShadow: "0 0 0 5px rgba(197, 208, 218, .35), 0 0 26px 6px rgba(197, 208, 218, .6)",
                            borderColor: "#C5D0DA", duration: 1.1, ease: "sine.inOut" }
                        : { boxShadow: "0 0 0 6px rgba(233, 185, 73, .35), 0 0 34px 8px rgba(233, 185, 73, .55)",
                            borderColor: "#E9B949", duration: 0.7, ease: "sine.inOut" })
-      .to(p, { t: 1, duration: silver ? 2.6 : 1.6, ease: silver ? "sine.inOut" : "power2.inOut", onUpdate: () => {
-        const t = p.t, u = 1 - t;
-        node.x = u * u * from.x + 2 * u * t * ctrl.x + t * t * to.x;
-        node.y = u * u * from.y + 2 * u * t * ctrl.y + t * t * to.y;
+      .call(() => { if (silver) normalBeat(); else { burst(node.x, node.y); strongBeat(); } })
+      .to(p, { t: 1, duration: sink, ease: "power2.in", onUpdate: () => {
+        node.y = fromY + drop * p.t;
         place(node);
         drawThreads();
       } })
-      .to(node.el.querySelector(".faith-bob"), { scale: 0.35, opacity: 0.2, duration: silver ? 2.6 : 1.6, ease: "power2.in" }, "<");
+      .to(node.el.querySelector(".faith-bob"), { scale: 0.5, opacity: 0, duration: sink, ease: "power1.in" }, "<");
   }
 
   // ---------- filters ----------
@@ -523,22 +462,13 @@
       el.setAttribute("aria-hidden", on ? "false" : "true");
     });
     linesEl.classList.toggle("is-dimmed", filter !== "all");
+    answersEl.querySelectorAll(".faith-answer-row").forEach((el) => el.classList.toggle("is-dimmed", !matches(el, filter, desires)));
   }
 
   root.querySelectorAll(".faith-chips .faith-chip").forEach((chip) => chip.addEventListener("click", () => {
     root.querySelectorAll(".faith-chips .faith-chip").forEach((c) => c.setAttribute("aria-pressed", c === chip ? "true" : "false"));
     stage.dataset.filter = chip.dataset.filter;
     applyFilter();
-  }));
-
-  // A redirect thread brightens while either end is hovered, focused or tapped.
-  ["mouseover", "focusin", "pointerdown"].forEach((type) => nodesEl.addEventListener(type, (e) => {
-    const node = e.target.closest(".faith-node");
-    if (node) lightRedirects(Number(node.dataset.id), true);
-  }));
-  ["mouseout", "focusout"].forEach((type) => nodesEl.addEventListener(type, (e) => {
-    const node = e.target.closest(".faith-node");
-    if (node && !node.contains(e.relatedTarget)) lightRedirects(Number(node.dataset.id), false);
   }));
 
   nodesEl.addEventListener("click", (e) => {
@@ -760,9 +690,11 @@
     w.hidden = !data.waiting;
     w.textContent = `${data.waiting} new ${data.waiting === 1 ? "entry is" : "entries are"} waiting. Tell Duet: “Update His Promises.”`;
     renderList();
+    renderAnswers();
     build();
   }
 
+  renderAnswers();
   if (!d3) return;  // CDN didn't load: the server-rendered list view stays
 
   stage.hidden = false;

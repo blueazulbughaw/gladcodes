@@ -111,7 +111,7 @@ class SectionPageTests(unittest.TestCase):
         body, _ = self.render("/gc-admin/emotions")
         for text in ("How are you feeling?", "Why do you feel that way?", "Slept well", "Energy"):
             self.assertIn(text, body)
-        self.assertNotIn('name="grateful"', body)  # the thankful box moved to the Praise report page
+        self.assertNotIn('name="grateful"', body)  # the grateful box moved to the Praise report page
         self.assertNotIn("My prayer", body)
 
     def test_body_page(self):
