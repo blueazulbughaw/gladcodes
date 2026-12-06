@@ -121,7 +121,8 @@ flask run
   after), and timed ones with editable times: morning/evening prayer,
   water (several times; skipped when on track for 8 glasses), medicines
   (skipped when every due dose is taken; as-needed never counts), breakfast,
-  lunch, dinner, emotions, growth & learnings. A time is due for an hour
+  lunch, dinner, emotions, growth & learnings, praise report (21:15, skipped once today has one;
+  the tick passes today's count like it does `medicine_left`). A time is due for an hour
   after it (stale ones don't send after a missed tick) and is skipped once
   that thing is logged today. Each send is claimed by `INSERT IGNORE` into
   `reminder_sends (send_date, kind)`; kinds are `devotion_ready`,
@@ -357,7 +358,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   to every public template as `settings`. Env `VAPID_*` vars override.
 - **Personal area is separate from the website CMS.** Menu order (by
   request, Dec 2026): View site, My dashboard (`/gc-admin/me`, top level),
-  then groups Faith (Prayers, Devotions), Wellbeing (Mental, Nutrition, Body,
+  then groups Faith (Prayers, Devotions, Praise report, Faithfulness), Wellbeing (Mental, Nutrition, Body,
   Medications), Growth (Trivia, Learnings, App ideas, Job search), Financials
   (Financial dashboard, Ledgers), Settings (Dashboard settings, Sign-in &
   devices, Connectors), then Website (Site dashboard `/gc-admin/` + all site
@@ -493,7 +494,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   to that section's page for the day.
 - **My dashboard is emojis and checks only, no sentences** (by request):
   a Today strip of plain shortcut tiles, no checks or counts (by request,
-  `personal.TODAY_TILES`: Prayers, Devotions, Trivia, Emotions, Nutrition,
+  `personal.TODAY_TILES`: Prayers, Devotions, Praise, Trivia, Emotions, Nutrition,
   Body, Medications, Learnings, Ledger), then Weekly (Sunday–Saturday) / Monthly tabs with
   prev/next (`?view=week|month&d=YYYY-MM-DD`, no future periods) and
   collapsible `<details>` sections (open/closed remembered per device in
@@ -553,7 +554,8 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   `services/devotion.py`, which only touches the prayer notes/flags,
   `bible_passage`, `devotion_markdown`, `devotion_infographic` and
   `bible_chapters_read`. It must never reach medicine/body/food/learnings/
-  emotions, never delete a day, and never write `devotion_thoughts`
+  emotions (one exception: the Faithfulness Journal's `get_unscanned` reads
+  the grateful box, see below), never delete a day, and never write `devotion_thoughts`
   (Glad's own box). Prayers are stored exactly as sent (no strip). A save
   into a box that already has text returns `needs_choice` and changes
   nothing until Claude calls again with `if_exists` replace/add (Glad asked
@@ -603,3 +605,39 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   devotion. Saving today's trivia sends the "Trivia ready" notification
   (see Notifications). My dashboard's Today strip has a 🧠 Trivia
   tile. The day arrows are `_day_nav.html`, shared with the check-in pages.
+- **Faithfulness Journal** (Faith nav, by request Dec 2026): Praise report
+  `/gc-admin/praise` (several a day, so its own `praise_reports` table and
+  `blueprints/admin/faithfulness.py`, not a `checkin.SECTIONS` page; plain
+  forms that work without JS, edit in place, on-page delete confirm, "This
+  answers a prayer…" picker) and the heart page `/gc-admin/faithfulness`
+  (`faithfulness.html` + `static/js/faithfulness.js`: D3 v7 d3-force from
+  jsDelivr + GSAP 3.12.5, loaded only there; data inlined as `faithData`
+  JSON; the static JS names no admin URL, they come from `data-*`). Tables:
+  `heart_desires` (kind `life` = answered once, then a gold star in the
+  "Answered" sky; `daily` = a recurring ask that never retires and counts
+  answers; `want_override` 1-5 or NULL = automatic), `desire_mentions` (one
+  row per desire per piece of text; `source` morning/evening/grateful/praise,
+  `source_ref` = praise report id or 0), `desire_answers`, `desire_scans`.
+  All data access is `services/faithfulness.py`. **The site never calls an
+  AI**: Claude Duet does the reading and tagging through the connector; the
+  site stores what it sends and does arithmetic. **Read-once rule**: each
+  piece of text (a morning/evening prayer, a grateful answer, a praise
+  report) is handed to Duet once; `tag_item` stores the SHA-1 of the text
+  as read in `desire_scans`, and only text whose hash isn't there (never
+  read, or edited since) is handed out again (`get_unscanned`, oldest first,
+  10 items / ~15 KB per call). `tag_item` replaces that text's mentions, so
+  re-tagging never double counts. Score (`score_desires`, pure; only
+  morning/evening prayer mentions count): recent = Σ intensity × 0.5^(age/45
+  days), lifetime = Σ intensity, raw = 0.6·recent/max_recent +
+  0.4·log1p(lifetime)/max_log_lifetime, want = override or 1 + round(raw×4).
+  "Connected" desires = mentioned in the same text 3+ times (top 2 each).
+  Answers: `link_answer` defaults life → particular (and sets it answered,
+  `answered_at` = earliest answer), daily → ordinary (stays praying);
+  unlinking a life desire's last answer puts it back to praying. Connector
+  tools (SERVER_VERSION 1.1.0): `list_desires`, `tag_desires`,
+  `get_unscanned`, `save_praise_report` (word for word, always adds),
+  `link_answer` (only after Glad says yes), `update_desire` (incl.
+  `merge_into_id`, the only way a tool removes a desire). No tool deletes a
+  praise report (the page can). `get_unscanned` is the only tool that reads
+  the grateful box, and only unread text; nothing on the connector writes it.
+  `save_prayer` is unchanged except a `next_step` hint to call `tag_desires`.

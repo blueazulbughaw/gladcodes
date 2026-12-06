@@ -74,6 +74,8 @@
       <div class="admin-nav-links">
         <a href="{{ url_for('admin.checkin_prayer') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_prayer' }}"><i data-lucide="hand-heart"></i><span>Prayers</span></a>
         <a href="{{ url_for('admin.checkin_devotion') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_devotion' }}"><i data-lucide="book-heart"></i><span>Devotions</span></a>
+        <a href="{{ url_for('admin.praise_page') }}" class="{{ 'active' if request.endpoint == 'admin.praise_page' }}"><i data-lucide="sparkles"></i><span>Praise report</span></a>
+        <a href="{{ url_for('admin.faithfulness_page') }}" class="{{ 'active' if request.endpoint == 'admin.faithfulness_page' }}"><i data-lucide="orbit"></i><span>Faithfulness</span></a>
       </div>
     </details>
     <details class="admin-nav-section" data-nav-group="wellbeing" open>

@@ -11,7 +11,7 @@ timed on Settings → Notifications (stored in checkin_app_state.reminder_settin
 - "Ready" ones: Claude Duet saved today's devotion / trivia. Sent right
   away by the connector (notify_ready), or by the next tick if Duet saved
   during quiet hours (22:00-06:00 by default), so nothing buzzes at night.
-- Timed ones: prayers, water, medicines, meals, emotions, learnings. Each
+- Timed ones: prayers, praise report, water, medicines, meals, emotions, learnings. Each
   time is due for an hour after it (a late tick still sends it; a stale one
   doesn't) and is skipped when that thing is already logged today.
 
@@ -38,6 +38,7 @@ REMINDERS = (
     ("trivia_ready", "🧠", "Trivia ready", "ready", (), "admin.trivia_page"),
     ("morning_prayer", "🙏", "Morning prayer", "timed", ("06:00",), "admin.checkin_prayer"),
     ("evening_prayer", "🌙", "Evening prayer", "timed", ("21:00",), "admin.checkin_prayer"),
+    ("praise_report", "✨", "Praise report", "timed", ("21:15",), "admin.praise_page"),
     ("water", "💧", "Water", "timed", ("10:00", "13:00", "16:00", "19:00"), "admin.checkin_food"),
     ("medicine", "💊", "Medicines", "timed", ("08:00", "20:00"), "admin.checkin_medicine"),
     ("breakfast", "🍳", "Breakfast", "timed", ("08:30",), "admin.checkin_food"),
@@ -123,9 +124,10 @@ def medicines_left(meds, taken, day, due):
     return left
 
 
-def is_done(key, entry, slot, slots, medicine_left=0):
+def is_done(key, entry, slot, slots, medicine_left=0, praise_count=0):
     """Already logged, so skip it. slot/slots = which of the reminder's
-    times this is (1-based) and how many there are (water spreads the goal)."""
+    times this is (1-based) and how many there are (water spreads the goal).
+    praise_count = today's praise reports (they're not in daily_checkins)."""
     if key == "morning_prayer":
         return bool(entry and entry.get("morning_prayer"))
     if key == "evening_prayer":
@@ -135,6 +137,8 @@ def is_done(key, entry, slot, slots, medicine_left=0):
         return glasses >= min(WATER_GOAL, math.ceil(WATER_GOAL * slot / slots))
     if key == "medicine":
         return medicine_left == 0
+    if key == "praise_report":
+        return praise_count > 0
     if key in ("breakfast", "lunch", "dinner"):
         return _text(entry, f"food_{key}")
     if key == "emotions":
@@ -144,7 +148,7 @@ def is_done(key, entry, slot, slots, medicine_left=0):
     return False
 
 
-def due_timed(now, settings, entry, medicine_left=0):
+def due_timed(now, settings, entry, medicine_left=0, praise_count=0):
     """[(key, "HH:MM", slot, slots)] whose time passed less than an hour ago
     and that aren't done yet. Claiming (once per day) is the caller's job."""
     due = []
@@ -155,7 +159,8 @@ def due_timed(now, settings, entry, medicine_left=0):
         times = item["times"]
         for slot, hhmm in enumerate(times, 1):
             start = _at(now.date(), hhmm)
-            if start <= now.replace(tzinfo=None) < start + DUE_WINDOW and not is_done(key, entry, slot, len(times), medicine_left):
+            if start <= now.replace(tzinfo=None) < start + DUE_WINDOW and not is_done(key, entry, slot, len(times),
+                                                                                       medicine_left, praise_count):
                 due.append((key, hhmm, slot, len(times)))
     return due
 
@@ -168,6 +173,7 @@ def message(key, entry=None, medicine_left=0):
         "trivia_ready": ("Today's trivia is ready 🧠", "Three new things to read."),
         "morning_prayer": ("Morning prayer 🙏", "Start the day with God, before anything else."),
         "evening_prayer": ("Evening prayer 🌙", "Close the day with God: thank Him for today."),
+        "praise_report": ("Praise report ✨", "What did God do today? Big or small, write it down."),
         "water": ("Time for water 💧", f"You're at {glasses} of {WATER_GOAL} glasses. Have one and tap it in."),
         "medicine": ("Medicine time 💊", f"{medicine_left} dose{'s' if medicine_left != 1 else ''} still to take today."),
         "breakfast": ("Breakfast 🍳", "What are you having? Log it."),

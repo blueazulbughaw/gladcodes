@@ -89,7 +89,8 @@ def back_url():
         return url_for("admin.money_index")
     if (resource in PERSONAL_RESOURCES or endpoint in SECTION_ENDPOINTS
             or endpoint in ("admin.connectors", "admin.dashboard_settings", "admin.security", "admin.notifications",
-                            "admin.money_index", "admin.money_dashboard", "admin.jobs_index", "admin.trivia_page")):
+                            "admin.money_index", "admin.money_dashboard", "admin.jobs_index", "admin.trivia_page",
+                            "admin.praise_page", "admin.faithfulness_page")):
         return url_for("admin.personal_dashboard")
     name = endpoint.split(".", 1)[-1]
     index = f"admin.{name.rsplit('_', 1)[0]}_index"  # journal_edit -> journal_index

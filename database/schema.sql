@@ -571,6 +571,79 @@ CREATE TABLE IF NOT EXISTS daily_checkins (
     updated_at DATETIME
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Faithfulness Journal (Dec 2026): praise reports, the heart's desires
+-- Claude Duet finds in Glad's prayers, and the answers to them. The site
+-- never calls an AI: Duet tags text through the connector
+-- (services/mcp_server.py) and services/faithfulness.py only stores it
+-- and does the arithmetic. Several praise reports a day is normal, so they
+-- get their own table instead of daily_checkins columns.
+CREATE TABLE IF NOT EXISTS praise_reports (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    report_date DATE NOT NULL,
+    body TEXT NOT NULL,
+    created_by VARCHAR(10) NOT NULL DEFAULT 'web',
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL,
+    INDEX idx_praise_date (report_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- kind: life (answered once) or daily (a recurring ask). want_override:
+-- 1-5 when Glad set it, NULL = worked out from her prayers. Titles are
+-- unique case-insensitively (the default utf8mb4 collation).
+CREATE TABLE IF NOT EXISTS heart_desires (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(120) NOT NULL,
+    kind VARCHAR(10) NOT NULL DEFAULT 'life',
+    want_override TINYINT NULL,
+    status VARCHAR(10) NOT NULL DEFAULT 'praying',
+    answered_at DATE NULL,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL,
+    UNIQUE KEY uq_desire_title (title)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- One row each time a desire shows up in one piece of text. source is
+-- morning, evening, grateful or praise; source_ref = praise_reports.id for
+-- praise, 0 otherwise (0, not NULL, so the unique key works). intensity:
+-- 1 passing mention, 2 clear ask, 3 pleading.
+CREATE TABLE IF NOT EXISTS desire_mentions (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    desire_id INT NOT NULL,
+    mention_date DATE NOT NULL,
+    source VARCHAR(10) NOT NULL,
+    source_ref INT NOT NULL DEFAULT 0,
+    intensity TINYINT NOT NULL DEFAULT 2,
+    created_at DATETIME NOT NULL,
+    UNIQUE KEY uq_mention (desire_id, mention_date, source, source_ref),
+    INDEX idx_mention_date (mention_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- An answered prayer: links a desire to the praise report (source praise,
+-- source_ref = its id) or gratitude note (source grateful, 0) that answered it.
+CREATE TABLE IF NOT EXISTS desire_answers (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    desire_id INT NOT NULL,
+    answer_date DATE NOT NULL,
+    source VARCHAR(10) NOT NULL,
+    source_ref INT NOT NULL DEFAULT 0,
+    is_particular TINYINT(1) NOT NULL DEFAULT 0,
+    note VARCHAR(300),
+    created_by VARCHAR(10) NOT NULL DEFAULT 'web',
+    created_at DATETIME NOT NULL,
+    UNIQUE KEY uq_answer (desire_id, answer_date, source, source_ref)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- "Duet has read this exact text": text_hash = SHA-1 of the text when it
+-- was read. Editing a prayer changes its hash, so it is handed out once more.
+CREATE TABLE IF NOT EXISTS desire_scans (
+    scan_date DATE NOT NULL,
+    source VARCHAR(10) NOT NULL,
+    source_ref INT NOT NULL DEFAULT 0,
+    text_hash CHAR(40) NOT NULL,
+    scanned_at DATETIME NOT NULL,
+    PRIMARY KEY (scan_date, source, source_ref)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- Browsers/devices that turned on check-in reminders (Web Push) from the
 -- installed /gc-admin app. Single-admin site, so no user column.
 CREATE TABLE IF NOT EXISTS push_subscriptions (

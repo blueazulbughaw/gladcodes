@@ -5,16 +5,25 @@ the official MCP SDK needs Python 3.10+ and the server runs 3.9.
 Devotion tools (services/devotion.py): save_prayer, save_devotion, get_day,
 get_bible_progress. Trivia tools (services/trivia.py, only the daily_trivia
 table): save_trivia, get_trivia. Job search tools (services/jobs.py): list_applications,
-add_application, update_application. None of them can delete anything or
-reach Medicine, Body, Food, Learnings, Emotions or Financial.
+add_application, update_application. Faithfulness Journal tools
+(services/faithfulness.py): list_desires, tag_desires, get_unscanned,
+save_praise_report, link_answer, update_desire.
+
+None of them can delete a day, a praise report or a desire (merging two
+desires with update_desire's merge_into_id is the one exception; replacing
+the mentions of a re-read text happens inside tag_desires). They never
+reach Medicine, Body, Food, Learnings or Financial. Of Emotions, only the
+gratitude box is ever read, by get_unscanned alone and only text Duet hasn't
+read yet; no tool writes it. The site itself never calls an AI: Duet does
+the reading, the site stores what it sends and does the arithmetic.
 """
 import json
 from datetime import date
 
-from services import devotion, jobs, reminders, trivia
+from services import devotion, faithfulness, jobs, reminders, trivia
 
 SERVER_NAME = "glad-codes-devotions"
-SERVER_VERSION = "1.0.0"
+SERVER_VERSION = "1.1.0"
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 
 INSTRUCTIONS = (
@@ -26,7 +35,14 @@ INSTRUCTIONS = (
     "It also keeps her daily trivia: save_trivia saves a day's 3 cards, get_trivia reads them back. "
     "It also holds Glad's job search tracker: list_applications to see roles, add_application "
     "for a new role (if it says duplicate, update the existing one instead), update_application "
-    "to change a status or next step. Use only facts Glad or the job posting gave; never invent them."
+    "to change a status or next step. Use only facts Glad or the job posting gave; never invent them. "
+    "It also keeps Glad's Faithfulness Journal. After saving a prayer, call tag_desires for it right away: "
+    "list the heart's desires in it, reusing existing titles from the list (short titles, e.g. 'A husband', "
+    "'Green card', 'Keep me safe today'), with intensity 1 passing, 2 clear ask, 3 pleading, and kind 'life' "
+    "(answered once) or 'daily' (a recurring ask). When Glad shares a praise report or something she's thankful "
+    "for that might answer a desire, ask her 'Is this an answer to your prayer for ___?' and call link_answer "
+    "only after she says yes; daily asks are ordinary answers unless she says it was very particular. Only call "
+    "get_unscanned when Glad asks to catch up or update her Faithfulness Journal; never re-read old days on your own."
 )
 
 _DATE = {"type": "string", "format": "date",
@@ -239,6 +255,117 @@ TOOLS += [
 ]
 
 
+_SOURCE = {"type": "string", "enum": list(faithfulness.SOURCES),
+           "description": "Which text: the morning or evening prayer, the grateful answer, or a praise report."}
+_PRAISE_ID = {"type": "integer", "minimum": 1, "description": "The praise report's id. Required when source is praise."}
+
+TOOLS += [
+    {
+        "name": "list_desires",
+        "title": "List heart's desires",
+        "description": "Glad's heart's desires in her Faithfulness Journal, compact: id, title, kind (life = "
+                       "answered once, daily = a recurring ask), status, want (1-5), times_prayed, last_prayed, "
+                       "times_answered. Answered life desires are left out unless include_answered.",
+        "inputSchema": {"type": "object", "properties": {"include_answered": {"type": "boolean", "default": False}},
+                        "additionalProperties": False},
+        "annotations": {"title": "List heart's desires", "readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "tag_desires",
+        "title": "Tag desires in a text",
+        "description": "Record which heart's desires one piece of text mentions: a prayer right after you save it, "
+                       "a praise report, or a text from get_unscanned. Replaces any earlier tags for that same text, "
+                       "so calling it twice never double counts. An empty mentions list means 'read, nothing in it'. "
+                       "Use desire_id for an existing desire; new_title (+ kind) only for a new one (a title that "
+                       "already exists is reused). intensity: 1 passing mention, 2 clear ask, 3 pleading.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "date": _DATE,
+                "source": _SOURCE,
+                "praise_report_id": _PRAISE_ID,
+                "mentions": {
+                    "type": "array", "maxItems": faithfulness.MAX_MENTIONS,
+                    "items": {"type": "object", "properties": {
+                        "desire_id": {"type": "integer"},
+                        "new_title": {"type": "string", "maxLength": faithfulness.MAX_TITLE,
+                                      "description": "Short, e.g. 'A husband', 'Keep me safe today'."},
+                        "kind": {"type": "string", "enum": list(faithfulness.KINDS)},
+                        "intensity": {"type": "integer", "minimum": 1, "maximum": 3},
+                    }, "additionalProperties": False},
+                },
+            },
+            "required": ["source", "mentions"],
+            "additionalProperties": False,
+        },
+        "annotations": {"title": "Tag desires", "readOnlyHint": False, "destructiveHint": False,
+                        "idempotentHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "get_unscanned",
+        "title": "Get entries not read yet",
+        "description": "Only when Glad asks to catch up or update her Faithfulness Journal. Returns prayers, "
+                       "grateful answers and praise reports you have never read (or that she edited since), "
+                       "oldest first, plus how many remain and the desire list. Call tag_desires for every item "
+                       "(an empty list if it mentions none), then tell Glad how many are left.",
+        "inputSchema": {"type": "object", "properties": {
+            "limit": {"type": "integer", "minimum": 1, "maximum": 25, "default": 10}},
+            "additionalProperties": False},
+        "annotations": {"title": "Get entries not read yet", "readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "save_praise_report",
+        "title": "Save praise report",
+        "description": "Save a praise report (what God did) for a day, EXACTLY as Glad said it, word for word: keep "
+                       "filler words, repeated words and Tagalog. Always adds a new one (several a day is normal). "
+                       "Returns its id and the desires she's still praying for: if it might answer one, ask her "
+                       "'Is this an answer to your prayer for ___?'. Then call tag_desires for it.",
+        "inputSchema": {"type": "object", "properties": {
+            "date": _DATE, "text": {"type": "string", "description": "The praise report, word for word."}},
+            "required": ["text"], "additionalProperties": False},
+        "annotations": {"title": "Save praise report", "readOnlyHint": False, "destructiveHint": False,
+                        "idempotentHint": False, "openWorldHint": False},
+    },
+    {
+        "name": "link_answer",
+        "title": "Link an answered prayer",
+        "description": "Mark a desire as answered by a praise report or by that day's grateful answer. ONLY call "
+                       "this after Glad said yes to 'Is this an answer to your prayer for ___?'. A life desire "
+                       "becomes answered (a particular answer by default); a daily ask stays open and counts one "
+                       "more answer (ordinary unless she says it was very particular: then particular true).",
+        "inputSchema": {"type": "object", "properties": {
+            "desire_id": {"type": "integer"},
+            "date": _DATE,
+            "source": {"type": "string", "enum": list(faithfulness.ANSWER_SOURCES)},
+            "praise_report_id": _PRAISE_ID,
+            "particular": {"type": "boolean", "description": "Leave out for the default."},
+            "note": {"type": "string", "maxLength": faithfulness.MAX_NOTE},
+        }, "required": ["desire_id", "source"], "additionalProperties": False},
+        "annotations": {"title": "Link an answered prayer", "readOnlyHint": False, "destructiveHint": False,
+                        "idempotentHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "update_desire",
+        "title": "Update a desire",
+        "description": "Change one desire when Glad tells you to: a new title, kind ('that's a daily ask'), "
+                       "want_level 1-5 ('I want that one so badly') or null for automatic, status (praying, "
+                       "paused, answered). merge_into_id folds this desire into another one (two names for the "
+                       "same thing): its prayers and answers move there and this one goes away. Only the fields "
+                       "you send change.",
+        "inputSchema": {"type": "object", "properties": {
+            "desire_id": {"type": "integer"},
+            "title": {"type": "string", "maxLength": faithfulness.MAX_TITLE},
+            "kind": {"type": "string", "enum": list(faithfulness.KINDS)},
+            "want_level": {"type": ["integer", "null"], "minimum": 1, "maximum": 5},
+            "status": {"type": "string", "enum": list(faithfulness.STATUSES)},
+            "merge_into_id": {"type": "integer"},
+        }, "required": ["desire_id"], "additionalProperties": False},
+        "annotations": {"title": "Update a desire", "readOnlyHint": False, "destructiveHint": False,
+                        "idempotentHint": True, "openWorldHint": False},
+    },
+]
+
+
 class RpcError(Exception):
     def __init__(self, code, message):
         super().__init__(message)
@@ -278,7 +405,8 @@ def call_tool(name, args, today: date) -> dict:
             return {"saved": False, "needs_choice": True, "date": day.isoformat(),
                     "existing_prayer": result["existing"],
                     "message": _needs_choice_message(f"{'a morning' if part == 'morning' else 'an evening'} prayer")}
-        return {"saved": True, "date": day.isoformat(), "part": part, "added_below_existing": result["added"]}
+        return {"saved": True, "date": day.isoformat(), "part": part, "added_below_existing": result["added"],
+                "next_step": f"Call tag_desires for this prayer (date {day.isoformat()}, source {part})."}
     if name == "save_devotion":
         day = _day(args, today)
         result = devotion.save_devotion(day, args.get("chapters"), args.get("written_devotion"),
@@ -330,7 +458,66 @@ def call_tool(name, args, today: date) -> dict:
         if row is None:
             raise jobs.JobError(f"No application with id {job_id}")
         return {"saved": True, "application": jobs.serialize(row)}
+    if name in FAITH_TOOLS:
+        return _faith_tool(name, args, today)
     raise RpcError(-32602, f"Unknown tool: {name}")
+
+
+FAITH_TOOLS = ("list_desires", "tag_desires", "get_unscanned", "save_praise_report", "link_answer", "update_desire")
+
+
+def _desire_id(args, key="desire_id"):
+    value = args.get(key)
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise faithfulness.FaithError(f"{key} must be a number from list_desires")
+    return value
+
+
+def _faith_tool(name, args, today):
+    """The Faithfulness Journal tools; all data access is services/faithfulness.py."""
+    if name == "list_desires":
+        return {"desires": faithfulness.compact_list(today, include_answered=bool(args.get("include_answered")))}
+    if name == "tag_desires":
+        day = _day(args, today)
+        source = args.get("source")
+        ref = faithfulness.source_ref(source, args.get("praise_report_id"))
+        result = faithfulness.tag_item(day, source, ref, args.get("mentions"))
+        return {"saved": True, **result, "desires": faithfulness.compact_list(today)}
+    if name == "get_unscanned":
+        limit = args.get("limit", 10)
+        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 25:
+            raise faithfulness.FaithError("limit must be 1 to 25")
+        items, waiting = faithfulness.unscanned_items(limit)
+        return {"items": items, "remaining": waiting - len(items), "desires": faithfulness.compact_list(today)}
+    if name == "save_praise_report":
+        day = _day(args, today)
+        report_id = faithfulness.add_praise_report(day, args.get("text"), created_by="duet")
+        return {"saved": True, "praise_report_id": report_id, "date": day.isoformat(),
+                "praying_for": faithfulness.compact_list(today, only_praying=True),
+                "next_step": "If it might answer one of these, ask Glad 'Is this an answer to your prayer for ___?'. "
+                             f"Then call tag_desires (source praise, praise_report_id {report_id})."}
+    if name == "link_answer":
+        desire_id = _desire_id(args)
+        day = _day(args, today)
+        source = args.get("source")
+        particular = args.get("particular")
+        if particular is not None and not isinstance(particular, bool):
+            raise faithfulness.FaithError("particular must be true or false")
+        ref = faithfulness.source_ref(source, args.get("praise_report_id")) if source in faithfulness.SOURCES else 0
+        result = faithfulness.link_answer(desire_id, day, source, ref, particular, args.get("note"), created_by="duet")
+        return {"saved": True, **result}
+    # update_desire
+    desire_id = _desire_id(args)
+    if args.get("merge_into_id") is not None:
+        result = faithfulness.merge_desires(_desire_id(args, "merge_into_id"), desire_id)
+        return {"saved": True, "merged_into": result["kept"], "title": result["title"]}
+    want = args["want_level"] if "want_level" in args else faithfulness.KEEP
+    row = faithfulness.update_desire(desire_id, today, title=args.get("title"), kind=args.get("kind"),
+                                     want_override=want, status=args.get("status"))
+    if row is None:
+        raise faithfulness.FaithError(f"No desire with id {desire_id}")
+    match = [d for d in faithfulness.compact_list(today, include_answered=True) if d["id"] == desire_id]
+    return {"saved": True, "desire": match[0] if match else {"id": desire_id, "title": row["title"]}}
 
 
 def _tool_result(data, is_error=False):
@@ -358,7 +545,7 @@ def _dispatch(method, params, today_fn):
         name = params.get("name")
         try:
             return _tool_result(call_tool(name, params.get("arguments") or {}, today_fn()))
-        except (devotion.DevotionError, trivia.TriviaError, jobs.JobError) as err:
+        except (devotion.DevotionError, trivia.TriviaError, jobs.JobError, faithfulness.FaithError) as err:
             return _tool_result(str(err), is_error=True)
     raise RpcError(-32601, f"Method not found: {method}")
 

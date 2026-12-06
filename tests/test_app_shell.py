@@ -136,8 +136,9 @@ class ReminderTickTests(unittest.TestCase):
         self.app.config.update(TESTING=True, VAPID_PUBLIC_KEY="pub", VAPID_PRIVATE_KEY="priv")
         self.client = self.app.test_client()
 
-    def _tick(self, when, entry=None, trivia_cards=(), claimed=True, settings=None):
+    def _tick(self, when, entry=None, trivia_cards=(), claimed=True, settings=None, praise=0):
         with patch("blueprints.admin.app_shell.local_now", return_value=when), \
+             patch("blueprints.admin.app_shell.faithfulness.praise_count", return_value=praise), \
              patch("blueprints.admin.app_shell.query_one", return_value=entry), \
              patch("blueprints.admin.app_shell.reminders.load_settings", return_value=settings or reminders.defaults()), \
              patch("blueprints.admin.app_shell.trivia.get_trivia", return_value=list(trivia_cards)), \
@@ -155,6 +156,15 @@ class ReminderTickTests(unittest.TestCase):
         claim.assert_called_once_with(date(2026, 10, 16), "morning_prayer@06:00")
         self.assertEqual(send.call_args[1]["tag"], "morning_prayer")
         self.assertEqual(send.call_args[0][2], "/gc-admin/prayer")
+
+    def test_praise_report_reminder_skipped_once_one_is_written(self):
+        claim, send = self._tick(datetime(2026, 10, 16, 21, 20), {"night_prayer": 1, "learnings": "x"})
+        claim.assert_called_once_with(date(2026, 10, 16), "praise_report@21:15")
+        self.assertEqual(send.call_args[0][:3], ("Praise report ✨", "What did God do today? Big or small, write it down.",
+                                                 "/gc-admin/praise"))
+        claim, send = self._tick(datetime(2026, 10, 16, 21, 20), {"night_prayer": 1, "learnings": "x"}, praise=1)
+        claim.assert_not_called()
+        send.assert_not_called()
 
     def test_already_claimed_is_not_resent(self):
         _, send = self._tick(datetime(2026, 10, 16, 6, 5), claimed=False)

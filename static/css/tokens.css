@@ -11,6 +11,9 @@
   --card: #FFFFFF;
   --success: #3BA55D;
   --warn: #E7A93C;
+  --gold: #E9B949;       /* answered prayers (Faithfulness Journal) */
+  --gold-soft: #F8EBC4;
+  --gold-rgb: 233, 185, 73;
 
   --navy-rgb: 26, 46, 68;
   --tint-rgb: 43, 116, 166;

@@ -1,0 +1,97 @@
+{% extends "admin/_shell.html" %}
+
+{# Faithfulness Journal (faithfulness.faithfulness_page): the heart's desires
+   as bubbles around a beating heart, answered life desires as gold stars in
+   the "Answered" sky. Drawn by static/js/faithfulness.js from the faithData
+   JSON below (no extra request on load). That script never names an admin
+   URL: the page hands them over in data-* attributes. The list view is
+   server-rendered too, so it reads with no JS (and if a CDN script fails). #}
+
+{% block title %}Faithfulness{% endblock %}
+
+{% macro want_hearts(n) %}<span class="faith-hearts" aria-label="want level {{ n }} of 5">{% for i in range(1, 6) %}<span class="{{ 'is-on' if i <= n }}" aria-hidden="true">♥</span>{% endfor %}</span>{% endmacro %}
+
+{% block content %}
+<div class="container faith" id="faith"
+     data-desire-url="{{ url_for('admin.faithfulness_page') }}/desire/"
+     data-csrf="{{ csrf_token }}">
+  <div class="admin-page-header">
+    <div>
+      <h1><i data-lucide="orbit" class="checkin-title-icon"></i> Faithfulness</h1>
+      <p class="praise-subtitle">The desires of your heart, and every answer.</p>
+    </div>
+  </div>
+
+  <div class="faith-toolbar">
+    <div class="faith-chips" role="group" aria-label="Show">
+      <button type="button" class="faith-chip" data-filter="all" aria-pressed="true">All</button>
+      <button type="button" class="faith-chip" data-filter="life" aria-pressed="false">Life desires</button>
+      <button type="button" class="faith-chip" data-filter="daily" aria-pressed="false">Daily asks</button>
+      <button type="button" class="faith-chip" data-filter="answered" aria-pressed="false">Answered</button>
+    </div>
+    <button type="button" class="faith-chip faith-listtoggle" id="faithListToggle" aria-pressed="false" hidden><i data-lucide="list"></i> List view</button>
+    <p class="faith-waiting" id="faithWaiting" {{ 'hidden' if not data.waiting }}>
+      <span id="faithWaitingCount">{{ data.waiting }}</span> new {{ 'entry is' if data.waiting == 1 else 'entries are' }} waiting. Tell Duet: “Update my Faithfulness Journal.”
+    </p>
+  </div>
+
+  <div class="faith-stage" id="faithStage" data-filter="all" hidden>
+    <div class="faith-specks" aria-hidden="true">{% for i in range(9) %}<span></span>{% endfor %}</div>
+    <div class="faith-sky">
+      <p class="faith-sky-title">Answered</p>
+      <p class="faith-sky-empty" id="faithSkyEmpty">Answered prayers will shine here.</p>
+    </div>
+    <svg class="faith-lines" id="faithLines" aria-hidden="true"></svg>
+    <div class="faith-heart" id="faithHeart" aria-hidden="true">
+      <span class="faith-heart-ring"></span>
+      <svg viewBox="0 0 100 90" class="faith-heart-svg">
+        <defs>
+          <linearGradient id="faithHeartFill" x1="0" y1="0" x2="0.4" y2="1">
+            <stop offset="0" style="stop-color: var(--aqua)"></stop>
+            <stop offset="1" style="stop-color: var(--aqua-soft)"></stop>
+          </linearGradient>
+        </defs>
+        <path d="M50 88 C20 66 0 47 0 26 C0 10 12 0 26 0 C37 0 45 6 50 15 C55 6 63 0 74 0 C88 0 100 10 100 26 C100 47 80 66 50 88 Z" fill="url(#faithHeartFill)"></path>
+        <ellipse cx="28" cy="22" rx="13" ry="8" transform="rotate(-30 28 22)" fill="#fff" opacity=".55"></ellipse>
+      </svg>
+    </div>
+    <p class="faith-caption" id="faithCaption">Great is Thy faithfulness <small>Lamentations 3:23</small></p>
+    <div class="faith-nodes" id="faithNodes"></div>
+    <div class="faith-empty" id="faithEmpty" hidden>
+      <p>Your heart's desires will gather here as you pray.</p>
+      <small>Claude Duet adds them when it saves a prayer.</small>
+    </div>
+    <button type="button" class="faith-chip faith-more" id="faithMore" hidden></button>
+  </div>
+
+  <section class="faith-list card" id="faithList" aria-label="Your heart's desires">
+    {% if data.desires %}
+    <ol class="faith-list-items" id="faithListItems">
+      {% for d in data.desires %}
+      <li><button type="button" class="faith-list-row" data-id="{{ d.id }}">
+        {{ want_hearts(d.want) }}
+        <span class="faith-list-title">{% if d.status == 'answered' %}⭐ {% endif %}{{ d.title }}</span>
+        <span class="faith-list-meta">{{ 'Daily ask' if d.kind == 'daily' else 'Life desire' }} · prayed {{ d.times_prayed }} · answered {{ d.times_answered }}{% if d.status == 'paused' %} · paused{% endif %}</span>
+      </button></li>
+      {% endfor %}
+    </ol>
+    {% else %}
+    <p class="faith-list-empty">Your heart's desires will gather here as you pray. Claude Duet adds them when it saves a prayer.</p>
+    {% endif %}
+  </section>
+
+  <div class="faith-scrim" id="faithScrim" hidden></div>
+  <aside class="faith-panel" id="faithPanel" role="dialog" aria-modal="true" aria-labelledby="faithPanelTitle" hidden>
+    <button type="button" class="faith-panel-close" id="faithPanelClose" aria-label="Close">×</button>
+    <div id="faithPanelBody"><p class="admin-meta">Loading…</p></div>
+  </aside>
+</div>
+<script type="application/json" id="faithData">{{ data|tojson }}</script>
+{% endblock %}
+
+{% block extra_scripts %}
+{{ super() }}
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" defer></script>
+<script src="{{ url_for('static', filename='js/faithfulness.js') }}" defer></script>
+{% endblock %}

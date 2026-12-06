@@ -159,6 +159,7 @@ def build_grid(days, by_day, meds, taken, today):
 TODAY_TILES = (
     ("🙏", "Prayers", "admin.checkin_prayer"),
     ("📖", "Devotions", "admin.checkin_devotion"),
+    ("✨", "Praise", "admin.praise_page"),
     ("🧠", "Trivia", "admin.trivia_page"),
     ("😊", "Emotions", "admin.checkin_emotions"),
     ("🥗", "Nutrition", "admin.checkin_food"),

@@ -109,7 +109,7 @@ class ServiceTests(unittest.TestCase):
 class ConnectorToolTests(unittest.TestCase):
     def test_tools_listed_without_delete(self):
         names = [t["name"] for t in mcp_server.TOOLS]
-        self.assertEqual(names[-3:], ["list_applications", "add_application", "update_application"])
+        self.assertEqual(names[6:9], ["list_applications", "add_application", "update_application"])
         self.assertFalse(any("delete" in n for n in names))
 
     @patch("services.mcp_server.jobs.status_counts", return_value={s: 0 for s in jobs.STATUSES})
