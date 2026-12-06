@@ -53,6 +53,9 @@ INSTRUCTIONS = (
     "for that might answer a desire, ask her 'Is this an answer to your prayer for ___?' and call link_answer "
     "only after she says yes; daily asks are ordinary answers unless she says it was very particular. Only call "
     "get_unscanned when Glad asks to catch up or update her Faithfulness Journal; never re-read old days on your own. "
+    "Devotions are read too (source devotion: the passage, your written devotion and her own thoughts): tag the "
+    "desires a devotion speaks to (intensity 1 touches on it, 2 clearly about it, 3 speaks right into it); they "
+    "show on that desire's page but never count as prayers. "
     + PRAISE_VS_THANKS + " After saving, confirm in one line, e.g. 'Saved 1 praise report and your grateful list "
     "for today.' After the evening prayer, ask once: 'Any praise report or something you're grateful for today?' "
     "and don't push if she says no. If Glad says God said no to a desire, ask 'Should I mark this as a closed door?' "
@@ -272,7 +275,8 @@ TOOLS += [
 
 
 _SOURCE = {"type": "string", "enum": list(faithfulness.SOURCES),
-           "description": "Which text: the morning or evening prayer, the grateful answer, or a praise report."}
+           "description": "Which text: the morning or evening prayer, the day's devotion, the grateful answer, "
+                          "or a praise report."}
 _PRAISE_ID = {"type": "integer", "minimum": 1, "description": "The praise report's id. Required when source is praise."}
 
 TOOLS += [
@@ -290,7 +294,7 @@ TOOLS += [
         "name": "tag_desires",
         "title": "Tag desires in a text",
         "description": "Record which heart's desires one piece of text mentions: a prayer right after you save it, "
-                       "a praise report, or a text from get_unscanned. Replaces any earlier tags for that same text, "
+                       "a praise report, a devotion (the desires it speaks to), or a text from get_unscanned. Replaces any earlier tags for that same text, "
                        "so calling it twice never double counts. An empty mentions list means 'read, nothing in it'. "
                        "Use desire_id for an existing desire; new_title (+ kind) only for a new one (a title that "
                        "already exists is reused). intensity: 1 passing mention, 2 clear ask, 3 pleading.",
@@ -321,7 +325,7 @@ TOOLS += [
         "name": "get_unscanned",
         "title": "Get entries not read yet",
         "description": "Only when Glad asks to catch up or update her Faithfulness Journal. Returns prayers, "
-                       "grateful answers and praise reports you have never read (or that she edited since), "
+                       "devotions, grateful answers and praise reports you have never read (or that she edited since), "
                        "oldest first, plus how many remain and the desire list. Call tag_desires for every item "
                        "(an empty list if it mentions none), then tell Glad how many are left.",
         "inputSchema": {"type": "object", "properties": {
@@ -360,15 +364,15 @@ TOOLS += [
         "name": "close_door",
         "title": "Mark a closed door",
         "description": "Mark a life desire as a closed door: God answered no or differently. ONLY call this after "
-                       "Glad said yes to 'Should I mark this as a closed door?'. Save her words exactly as she said "
+                       "Glad said yes to 'Should I mark this as a closed door?'. If she says what happened, save her words exactly as she said "
                        "them. If she says 'not yet' or 'wait', do NOT call this: the desire stays as it is. Daily asks "
                        "can't be closed doors. redirected_to_id = the desire this door led to, if she says so.",
         "inputSchema": {"type": "object", "properties": {
             "desire_id": {"type": "integer"},
             "date": _DATE,
-            "words": {"type": "string", "description": "What happened, in Glad's own words, word for word."},
+            "words": {"type": "string", "description": "Optional: what happened, in Glad's own words, word for word."},
             "redirected_to_id": {"type": "integer"},
-        }, "required": ["desire_id", "words"], "additionalProperties": False},
+        }, "required": ["desire_id"], "additionalProperties": False},
         "annotations": {"title": "Mark a closed door", "readOnlyHint": False, "destructiveHint": False,
                         "idempotentHint": True, "openWorldHint": False},
     },
@@ -470,7 +474,9 @@ def call_tool(name, args, today: date) -> dict:
                     "message": _needs_choice_message("a devotion")}
         reminders.notify_ready("devotion_ready", day)
         return {"saved": True, "date": day.isoformat(), "bible_passage": result["bible_passage"],
-                "chapters_recorded": result["chapters"], "added_below_existing": result["added"]}
+                "chapters_recorded": result["chapters"], "added_below_existing": result["added"],
+                "next_step": f"If it speaks to any of her heart's desires, call tag_desires (source devotion, "
+                             f"date {day.isoformat()})."}
     if name == "get_day":
         return devotion.get_day(_day(args, today))
     if name == "get_bible_progress":

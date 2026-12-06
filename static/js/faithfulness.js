@@ -579,7 +579,13 @@
 
     const timeline = h("ol", { class: "faith-timeline" });
     story.events.forEach((ev) => {
-      if (ev.type === "prayer") {
+      if (ev.type === "prayer" && ev.source === "devotion") {
+        timeline.appendChild(h("li", { class: "faith-ev faith-ev--devotion" }, [
+          h("span", { class: "faith-ev-icon", "aria-hidden": "true", text: ev.icon }),
+          h("a", { href: ev.url, text: fmtDay(ev.date) }),
+          h("span", { class: "faith-ev-devotion", text: ev.passage ? `Devotion · ${ev.passage}` : "Devotion" }),
+        ]));
+      } else if (ev.type === "prayer") {
         timeline.appendChild(h("li", { class: "faith-ev" }, [
           h("span", { class: "faith-ev-icon", "aria-hidden": "true", text: ev.icon }),
           h("a", { href: ev.url, text: fmtDay(ev.date) }),
@@ -623,8 +629,18 @@
                                       onclick: () => openPanel(o.id, opener) });
 
     // Closed door: the date, her words, where it led, and Reopen.
-    let closedCard = null;
+    let closedCard = null, closedWords = null;
     if (closed) {
+      // Her words about it: optional, editable, saved when she leaves the box.
+      closedWords = h("textarea", { class: "faith-closed-words", rows: 2, maxlength: 20000,
+                                    placeholder: "In your words, what happened? (optional)", "aria-label": "In your words" });
+      closedWords.value = d.closed_words || "";
+      const growWords = () => { closedWords.style.height = "auto"; closedWords.style.height = `${closedWords.scrollHeight}px`; };
+      closedWords.addEventListener("input", growWords);
+      closedWords.addEventListener("change", () => {
+        if (closedWords.value !== (d.closed_words || "")) send(id, { action: "closed_words", words: closedWords.value });
+      });
+      requestAnimationFrame(growWords);
       const pickList = h("datalist", { id: "faithLeadOptions" }, others.filter((o) => o.status !== "closed")
         .map((o) => h("option", { value: o.title })));
       const pick = h("input", { type: "search", list: "faithLeadOptions", placeholder: "Search your desires…",
@@ -638,7 +654,7 @@
       pick.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); choose(); } });
       closedCard = h("section", { class: "faith-closed", "aria-label": "Closed door" }, [
         h("p", { class: "faith-closed-head", text: `Closed door${d.closed_at ? ` · ${fmtLong(d.closed_at)}` : ""}` }),
-        d.closed_words ? h("blockquote", { class: "faith-closed-words", text: d.closed_words }) : null,
+        closedWords,
         h("p", { class: "faith-closed-note", text: "God answered differently" }),
         d.led_to ? h("p", { class: "faith-closed-led" }, ["This door led to → ", goTo(d.led_to)]) : null,
         h("details", { class: "faith-merge faith-lead" }, [
@@ -656,15 +672,14 @@
     let closeForm = null;
     if (!closed && d.kind === "life" && d.status !== "answered") {
       const date = h("input", { type: "date", value: todayIso(), max: todayIso(), required: true, "aria-label": "When" });
-      const words = h("textarea", { rows: 3, required: true, maxlength: 20000 });
+      const words = h("textarea", { rows: 3, maxlength: 20000, placeholder: "Optional" });
       const form = h("form", { class: "faith-close-form" }, [
         h("label", {}, [h("span", { class: "faith-panel-label", text: "When" }), date]),
-        h("label", {}, [h("span", { class: "faith-panel-label", text: "In your words, what happened?" }), words]),
+        h("label", {}, [h("span", { class: "faith-panel-label", text: "In your words, what happened? (optional)" }), words]),
         h("button", { type: "submit", class: "btn-secondary-admin", text: "Mark as a closed door" }),
       ]);
       form.addEventListener("submit", (e) => {
         e.preventDefault();
-        if (!words.value.trim()) { words.focus(); return; }
         send(id, { action: "close", date: date.value, words: words.value });
       });
       closeForm = h("details", { class: "faith-merge faith-close" }, [h("summary", { text: "Mark as a closed door…" }), form]);

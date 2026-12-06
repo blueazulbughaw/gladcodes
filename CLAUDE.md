@@ -625,7 +625,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   `heart_desires` (kind `life` = answered once, then a gold star in the
   "Answered" sky; `daily` = a recurring ask that never retires and counts
   answers; `want_override` 1-5 or NULL = automatic), `desire_mentions` (one
-  row per desire per piece of text; `source` morning/evening/grateful/praise,
+  row per desire per piece of text; `source` morning/devotion/evening/grateful/praise,
   `source_ref` = praise report id or 0), `desire_answers`, `desire_scans`.
   All data access is `services/faithfulness.py`. **The site never calls an
   AI**: Claude Duet does the reading and tagging through the connector; the
@@ -651,7 +651,12 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   says yes), `update_desire` (incl. `merge_into_id`, the only way a tool
   removes a desire; refuses status closed; sets/clears `redirected_to_id`),
   `close_door`. No tool deletes a praise report (the page can).
-  `get_unscanned` reads the grateful box only for unread text. Praise vs
+  `get_unscanned` reads the grateful box only for unread text. **Devotions**
+  are a read-once source too (`devotion` = the passage, Duet's written
+  devotion and Glad's thoughts as one text, `faithfulness.devotion_text`):
+  Duet tags the desires a devotion speaks to, they show in that desire's
+  timeline (📖 + passage, linking to the devotion page) but never count as
+  prayers or toward the want level; `save_devotion` hints to tag it. Praise vs
   grateful: a praise report is one specific event (one per event), the
   grateful list is the day's blessings; follow her choice, split "both"
   without rewording, ask when unclear (rule in INSTRUCTIONS and both tool
@@ -660,7 +665,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   list. **Closed doors** (`status = 'closed'`, `closed_at`, `closed_words`,
   `redirected_to_id`): only life desires (a daily ask is paused instead),
   only when Glad says so (Duet asks first; "not yet" isn't one), her words
-  verbatim. Reopening (status praying) clears all three; merge carries them
+  verbatim and optional (editable on the panel, action `closed_words`). Reopening (status praying) clears all three; merge carries them
   over and repoints redirects; `compact_list` leaves closed doors out unless
   `include_answered`; they don't count toward the score maxima and aren't
   bubbles. On the page (by request): "Great is Thy faithfulness" sits at

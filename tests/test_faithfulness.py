@@ -606,10 +606,19 @@ class ClosedDoorTests(unittest.TestCase):
         with self.assertRaisesRegex(faith.FaithError, "pause"):
             self.close(desire(1, "daily"))
 
-    def test_words_are_required(self):
+    def test_words_are_optional(self):
         for words in ("", "   ", None):
+            _, execute = self.close(desire(1), words)
+            self.assertIsNone(execute.call_args[0][1][1])
+
+    def test_closed_words_can_be_edited_or_cleared_on_a_closed_door_only(self):
+        with patch("services.faithfulness.get_desire", return_value=desire(1)):
             with self.assertRaises(faith.FaithError):
-                self.close(desire(1), words)
+                faith.set_closed_words(1, "x")
+        for words, stored in (("They chose  someone else.", "They chose  someone else."), ("  ", None)):
+            with patch("services.faithfulness.get_desire", return_value=desire(1, status="closed")),                  patch("services.faithfulness.execute") as execute:
+                faith.set_closed_words(1, words)
+            self.assertEqual(execute.call_args[0][1][0], stored)
 
     def test_redirect_not_to_itself_or_a_missing_desire(self):
         with self.assertRaisesRegex(faith.FaithError, "itself"):
@@ -819,3 +828,51 @@ class PraiseAutosaveTests(PageTests):
         redirect.assert_called_once_with(1, None)
         schema = {t["name"]: t for t in mcp_server.TOOLS}["update_desire"]["inputSchema"]["properties"]
         self.assertEqual(schema["redirected_to_id"]["type"], "integer")
+
+
+class DevotionSourceTests(unittest.TestCase):
+    ROW = {"bible_passage": "John 15", "devotion_markdown": "Abide in Me.", "devotion_thoughts": "Lord, the green card"}
+
+    def test_devotion_is_one_text_of_passage_devotion_and_thoughts(self):
+        self.assertEqual(faith.devotion_text(self.ROW),
+                         "Passage: John 15\n\nDevotion:\nAbide in Me.\n\nMy thoughts:\nLord, the green card")
+        self.assertIsNone(faith.devotion_text({"bible_passage": " ", "devotion_markdown": None}))
+        self.assertEqual(faith.source_ref("devotion"), 0)
+
+    def test_unread_devotions_are_handed_out(self):
+        rows = [dict(self.ROW, checkin_date=TODAY, morning_prayer_note="", night_prayer_note="", grateful="")]
+        with patch("services.faithfulness.query", side_effect=[rows, []]):
+            texts = faith._all_texts()
+        self.assertEqual([(t[1], t[3][:16]) for t in texts], [("devotion", "Passage: John 15")])
+
+    def test_tagging_a_devotion_never_counts_as_prayer(self):
+        cursor = FakeCursor({"SELECT bible_passage, devotion_markdown": self.ROW,
+                             "SELECT id, title, status FROM heart_desires WHERE id": {"id": 4, "title": "D", "status": "praying"}})
+        with patch("services.faithfulness.transaction", fake_transaction(cursor)):
+            result = faith.tag_item(TODAY, "devotion", 0, [{"desire_id": 4, "intensity": 2}])
+        self.assertEqual(result["source"], "devotion")
+        s = faith.score_desires([desire(4)], [mention(4, 1, source="devotion")], TODAY, [])
+        self.assertEqual(s[4]["times_prayed"], 0)
+
+    def test_save_devotion_hints_to_tag_it(self):
+        with patch("services.mcp_server.devotion.save_devotion", return_value={
+                "saved": True, "bible_passage": "John 15", "chapters": ["John 15"], "added": False}), \
+             patch("services.mcp_server.reminders.notify_ready"):
+            res = json.loads(rpc("save_devotion", {"chapters": ["John 15"], "written_devotion": "x"})["content"][0]["text"])
+        self.assertIn("source devotion", res["next_step"])
+        tools = {t["name"]: t for t in mcp_server.TOOLS}
+        self.assertIn("devotion", tools["tag_desires"]["inputSchema"]["properties"]["source"]["enum"])
+        self.assertEqual(tools["close_door"]["inputSchema"]["required"], ["desire_id"])
+
+
+class ClosedWordsPageTests(PageTests):
+    def test_closed_words_action(self):
+        story = {"desire": {"id": 1}, "events": [{"type": "prayer", "date": "2026-11-01", "source": "devotion",
+                                                  "intensity": 2, "passage": "John 15"}]}
+        with patch("blueprints.admin.faithfulness.faith.desire_timeline", return_value=story), \
+             patch("blueprints.admin.faithfulness.faith.set_closed_words") as words:
+            resp = self.client.post("/gc-admin/faithfulness/desire/1", headers={"X-Requested-With": "fetch"},
+                                    data={"csrf_token": "test-csrf", "action": "closed_words", "words": "Not this one"})
+        words.assert_called_once_with(1, "Not this one")
+        event = resp.get_json()["desire"]["events"][0]
+        self.assertEqual((event["icon"], event["url"]), ("📖", "/gc-admin/devotion?date=2026-11-01"))

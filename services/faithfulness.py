@@ -29,7 +29,11 @@ from database.db import execute, query, query_one, transaction, utc_now
 
 KINDS = ("life", "daily")
 STATUSES = ("praying", "answered", "paused", "closed")
-SOURCES = ("morning", "evening", "grateful", "praise")
+# devotion = the day's devotion as one text (passage + Duet's written
+# devotion + Glad's own thoughts); Duet tags the desires it speaks to. Like
+# grateful and praise, it never counts as a prayer.
+SOURCES = ("morning", "devotion", "evening", "grateful", "praise")
+DEVOTION_COLUMNS = ("bible_passage", "devotion_markdown", "devotion_thoughts")
 ANSWER_SOURCES = ("praise", "grateful")
 PRAYER_SOURCES = ("morning", "evening")  # what "times prayed" and the want level count
 # daily_checkins column holding each source's text (fixed names, never input).
@@ -90,7 +94,7 @@ def _int(value, where, low=None, high=None):
 def source_ref(source, praise_report_id=None) -> int:
     """(source, praise_report_id) -> the source_ref stored with it."""
     if source not in SOURCES:
-        raise FaithError("source must be morning, evening, grateful or praise")
+        raise FaithError("source must be morning, devotion, evening, grateful or praise")
     if source != "praise":
         return 0
     if praise_report_id in (None, ""):
@@ -241,8 +245,23 @@ def merge_desires(keep_id, merge_id) -> dict:
 
 # ---------- text, mentions and scans ----------
 
+def devotion_text(row):
+    """The day's devotion as one piece of text for Duet to read, or None."""
+    row = row or {}
+    parts = []
+    for label, column in (("Passage", "bible_passage"), ("Devotion", "devotion_markdown"),
+                          ("My thoughts", "devotion_thoughts")):
+        value = (row.get(column) or "").strip()
+        if value:
+            parts.append(f"{label}: {value}" if column == "bible_passage" else f"{label}:\n{value}")
+    return "\n\n".join(parts) or None
+
+
 def _fetch_text(run, day, source, ref):
     """The text as stored now, or None. run(sql, params) -> row or None."""
+    if source == "devotion":
+        return devotion_text(run("SELECT bible_passage, devotion_markdown, devotion_thoughts FROM daily_checkins "
+                                 "WHERE checkin_date = %s", (day,)))
     if source == "praise":
         row = run("SELECT body, report_date FROM praise_reports WHERE id = %s", (ref,))
         if not row or row["report_date"] != day:
@@ -254,8 +273,9 @@ def _fetch_text(run, day, source, ref):
 
 
 def text_for(day, source, ref=0):
-    """The current text of one piece: morning/evening prayer, the grateful
-    answer, or a praise report's body (None when there's nothing)."""
+    """The current text of one piece: morning/evening prayer, the day's
+    devotion, the grateful answer, or a praise report's body (None when
+    there's nothing)."""
     source_ref(source, ref if source == "praise" else None)
     return _fetch_text(query_one, day, source, ref)
 
@@ -309,12 +329,17 @@ def _all_texts():
     """Every non-empty piece of text: [(day, source, ref, text)], oldest first."""
     items = []
     rows = query(
-        "SELECT checkin_date, morning_prayer_note, night_prayer_note, grateful FROM daily_checkins "
-        "WHERE morning_prayer_note <> '' OR night_prayer_note <> '' OR grateful <> '' ORDER BY checkin_date")
+        "SELECT checkin_date, morning_prayer_note, night_prayer_note, grateful, bible_passage, devotion_markdown, "
+        "devotion_thoughts FROM daily_checkins WHERE morning_prayer_note <> '' OR night_prayer_note <> '' "
+        "OR grateful <> '' OR bible_passage <> '' OR devotion_markdown <> '' OR devotion_thoughts <> '' "
+        "ORDER BY checkin_date")
     for row in rows:
         for source, column in CHECKIN_COLUMNS.items():
             if (row.get(column) or "").strip():
                 items.append((row["checkin_date"], source, 0, row[column]))
+        devotion = devotion_text(row)
+        if devotion:
+            items.append((row["checkin_date"], "devotion", 0, devotion))
     for row in query("SELECT id, report_date, body FROM praise_reports ORDER BY report_date, id"):
         if (row["body"] or "").strip():
             items.append((row["report_date"], "praise", row["id"], row["body"]))
@@ -454,15 +479,35 @@ def _check_redirect(desire_id, target_id):
     return target_id
 
 
+def _optional_words(words):
+    """Glad's words for a closed door: optional, kept verbatim; blank = None."""
+    if words is None or (isinstance(words, str) and not words.strip()):
+        return None
+    return _words(words)
+
+
+def set_closed_words(desire_id, words) -> dict:
+    """Edit (or clear) what Glad wrote about a closed door."""
+    desire = get_desire(desire_id)
+    if desire is None:
+        raise FaithError(f"No desire with id {desire_id}")
+    if desire["status"] != "closed":
+        raise FaithError("Only a closed door has words to edit")
+    words = _optional_words(words)
+    execute("UPDATE heart_desires SET closed_words = %s, updated_at = %s WHERE id = %s", (words, utc_now(), desire_id))
+    return {"desire_id": desire_id, "closed_words": words}
+
+
 def close_door(desire_id, day, words, redirected_to_id=None) -> dict:
     """Glad says God answered no (or differently): a life desire becomes a
-    closed door with her words, verbatim. Daily asks can't (pause them)."""
+    closed door, with her words verbatim if she gave any (they're optional).
+    Daily asks can't (pause them)."""
     desire = get_desire(desire_id)
     if desire is None:
         raise FaithError(f"No desire with id {desire_id}")
     if desire["kind"] != "life":
         raise FaithError("Only life desires can be closed doors; pause a daily ask instead")
-    words = _words(words)
+    words = _optional_words(words)
     target = _check_redirect(desire_id, redirected_to_id)
     execute(
         "UPDATE heart_desires SET status = 'closed', closed_at = %s, closed_words = %s, redirected_to_id = %s, "
@@ -730,6 +775,10 @@ def desire_timeline(desire_id, today):
         or score_desires([desire], mentions, today, answers)[desire_id]
     events = [{"type": "prayer", "date": _iso(m["mention_date"]), "source": m["source"],
                "praise_report_id": m["source_ref"] or None, "intensity": m["intensity"]} for m in mentions]
+    for event, m in zip(events, mentions):
+        if m["source"] == "devotion":
+            row = query_one("SELECT bible_passage FROM daily_checkins WHERE checkin_date = %s", (m["mention_date"],))
+            event["passage"] = (row or {}).get("bible_passage") or ""
     for a in answers:
         if a["source"] == "praise":
             report = get_praise_report(a["source_ref"])

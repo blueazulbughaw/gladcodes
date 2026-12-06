@@ -16,7 +16,7 @@ from services import faithfulness as faith
 from . import admin_bp
 from .checkin import local_today, parse_day, save_checkin
 
-TIMELINE_ICONS = {"morning": "🌅", "evening": "🌙", "grateful": "🙏", "praise": "✨", "closed": "🚪"}
+TIMELINE_ICONS = {"morning": "🌅", "evening": "🌙", "devotion": "📖", "grateful": "🙏", "praise": "✨", "closed": "🚪"}
 
 
 def _wants_json() -> bool:
@@ -123,6 +123,7 @@ def _timeline_json(desire_id, today):
     for event in story["events"]:
         event["icon"] = TIMELINE_ICONS.get(event["source"], "•")
         endpoint = {"morning": "admin.checkin_prayer", "evening": "admin.checkin_prayer",
+                    "devotion": "admin.checkin_devotion",
                     "grateful": "admin.praise_page", "praise": "admin.praise_page"}.get(event["source"])
         event["url"] = url_for(endpoint, date=event["date"]) if endpoint else None
     return story
@@ -166,6 +167,8 @@ def faithfulness_desire_update(desire_id):
             # Glad marks it herself, in her own words (required, kept verbatim).
             day = parse_day(request.form.get("date"), today)
             faith.close_door(desire_id, day, request.form.get("words"), _int_field("redirected_to_id"))
+        elif action == "closed_words":
+            faith.set_closed_words(desire_id, request.form.get("words"))
         elif action == "redirect":
             # "Set where it led" picker; an empty choice is Clear.
             faith.set_redirect(desire_id, _int_field("redirected_to_id"))
