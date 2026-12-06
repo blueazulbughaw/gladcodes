@@ -48,7 +48,7 @@
     {% if r.answers %}
     <ul class="praise-chips" aria-label="Prayers this answers">
       {% for a in r.answers %}
-      <li class="praise-chip">{% if a.is_particular %}<span aria-label="very particular">⭐</span> {% endif %}{{ a.title }}
+      <li class="praise-chip">{% if a.is_particular %}<span aria-label="very particular">❤️</span> {% endif %}{{ a.title }}
         <form method="post" action="{{ url_for('admin.praise_page') }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <input type="hidden" name="report_date" value="{{ day.isoformat() }}">

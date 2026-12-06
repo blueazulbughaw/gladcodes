@@ -47,6 +47,8 @@ self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   const url = new URL((e.notification.data && e.notification.data.url) || "%(start)s", self.location.origin).href;
   e.waitUntil((async () => {
+    // Outside the app (e.g. a new Claude chat): always a new window, never the admin one.
+    if (!url.startsWith(self.registration.scope)) return clients.openWindow(url);
     const open = await clients.matchAll({ type: "window", includeUncontrolled: true });
     const win = open.find((c) => c.url.startsWith(self.registration.scope));
     if (!win) return clients.openWindow(url);
@@ -140,7 +142,8 @@ def notifications():
     if request.method == "POST" and request.form.get("action") == "save_schedule":
         reminders.save_settings({
             "reminders": {key: {"on": request.form.get(f"on_{key}") == "1",
-                                "times": request.form.getlist(f"times_{key}")}
+                                "times": request.form.getlist(f"times_{key}"),
+                                **({"open": request.form.get("open_praise_report")} if key == "praise_report" else {})}
                           for key in reminders.BY_KEY},
             "quiet": {"from": request.form.get("quiet_from"), "until": request.form.get("quiet_until")},
         })
@@ -197,5 +200,5 @@ def reminders_tick():
         for key, hhmm, _, _ in reminders.due_timed(now, settings, entry, medicine_left, praise_count):
             if reminders.claim(today, f"{key}@{hhmm}"):
                 send_to_all(*reminders.message(key, entry, medicine_left),
-                            url_for(reminders.BY_KEY[key][5]), tag=key)
+                            reminders.tap_url(key, settings, url_for(reminders.BY_KEY[key][5])), tag=key)
     return "", 204

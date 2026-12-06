@@ -160,7 +160,7 @@ class ReminderTickTests(unittest.TestCase):
     def test_praise_report_reminder_skipped_once_one_is_written(self):
         claim, send = self._tick(datetime(2026, 10, 16, 21, 20), {"night_prayer": 1, "learnings": "x"})
         claim.assert_called_once_with(date(2026, 10, 16), "praise_report@21:15")
-        self.assertEqual(send.call_args[0][:3], ("Praise report ✨", "What did God do today? Big or small, write it down.",
+        self.assertEqual(send.call_args[0][:3], ("Praise report ✨", "What did God do today? And what are you thankful for?",
                                                  "/gc-admin/praise"))
         claim, send = self._tick(datetime(2026, 10, 16, 21, 20), {"night_prayer": 1, "learnings": "x"}, praise=1)
         claim.assert_not_called()
@@ -246,3 +246,33 @@ def setUpModule():
 
 def tearDownModule():
     mfa_stub.stop()
+
+
+class PraiseReminderChoiceTests(ReminderTickTests):
+    def test_thankful_list_also_counts_as_done(self):
+        claim, send = self._tick(datetime(2026, 10, 16, 21, 20),
+                                 {"night_prayer": 1, "learnings": "x", "grateful": "Rest and sunshine"})
+        claim.assert_not_called()
+        send.assert_not_called()
+
+    def test_tap_opens_the_page_or_a_new_claude_chat(self):
+        settings = reminders.defaults()
+        self.assertEqual(settings["reminders"]["praise_report"]["open"], "page")
+        settings["reminders"]["praise_report"]["open"] = "claude"
+        _, send = self._tick(datetime(2026, 10, 16, 21, 20), {"night_prayer": 1, "learnings": "x"}, settings=settings)
+        url = send.call_args[0][2]
+        self.assertEqual(url, "https://claude.ai/new?q=Evening%20check-in%3A%20I%20want%20to%20share%20my%20praise"
+                              "%20report%20and%20what%20I%27m%20thankful%20for%20today.")
+
+    def test_open_choice_is_normalized(self):
+        self.assertEqual(reminders.normalize({"reminders": {"praise_report": {"on": True, "open": "evil"}}})
+                         ["reminders"]["praise_report"]["open"], "page")
+        self.assertEqual(reminders.normalize({"reminders": {"praise_report": {"on": True, "open": "claude"}}})
+                         ["reminders"]["praise_report"]["open"], "claude")
+        self.assertNotIn("open", reminders.normalize({})["reminders"]["water"])
+
+    def test_service_worker_opens_outside_urls_in_a_new_window(self):
+        sw = self.client.get("/gc-admin/sw.js").get_data(as_text=True)
+        rule = "if (!url.startsWith(self.registration.scope)) return clients.openWindow(url);"
+        self.assertIn(rule, sw)
+        self.assertLess(sw.index(rule), sw.index("clients.matchAll"))  # before any admin window is touched

@@ -7,15 +7,18 @@ get_bible_progress. Trivia tools (services/trivia.py, only the daily_trivia
 table): save_trivia, get_trivia. Job search tools (services/jobs.py): list_applications,
 add_application, update_application. Faithfulness Journal tools
 (services/faithfulness.py): list_desires, tag_desires, get_unscanned,
-save_praise_report, link_answer, update_desire.
+save_praise_report, save_grateful, link_answer, update_desire, close_door.
 
 None of them can delete a day, a praise report or a desire (merging two
 desires with update_desire's merge_into_id is the one exception; replacing
 the mentions of a re-read text happens inside tag_desires). They never
 reach Medicine, Body, Food, Learnings or Financial. Of Emotions, only the
-gratitude box is ever read, by get_unscanned alone and only text Duet hasn't
-read yet; no tool writes it. The site itself never calls an AI: Duet does
-the reading, the site stores what it sends and does the arithmetic.
+gratitude box is reachable: save_grateful writes it (word for word, asking
+before replacing) and get_unscanned reads only text Duet hasn't read yet;
+mood, energy and the rest of the row are never touched. A closed door is
+marked only after Glad says yes (close_door). The site itself never calls
+an AI: Duet does the reading, the site stores what it sends and does the
+arithmetic.
 """
 import json
 from datetime import date
@@ -23,8 +26,15 @@ from datetime import date
 from services import devotion, faithfulness, jobs, reminders, trivia
 
 SERVER_NAME = "glad-codes-devotions"
-SERVER_VERSION = "1.1.0"
+SERVER_VERSION = "1.2.0"
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
+
+PRAISE_VS_THANKS = (
+    "Praise report = one specific thing God did (an event, an answer, a breakthrough), one report per event. "
+    "Thankful list (save_grateful) = the day's blessings she's grateful for, usually short and ongoing. "
+    "If she names which, follow that; if she says both, split it without rewording (each event its own report, "
+    "the list to save_grateful); if unclear, ask 'Should I save that as a praise report or in today's thankful list?'"
+)
 
 INSTRUCTIONS = (
     "Saves Glad's prayers and morning devotions into her private glad.codes check-in, "
@@ -36,13 +46,19 @@ INSTRUCTIONS = (
     "It also holds Glad's job search tracker: list_applications to see roles, add_application "
     "for a new role (if it says duplicate, update the existing one instead), update_application "
     "to change a status or next step. Use only facts Glad or the job posting gave; never invent them. "
-    "It also keeps Glad's Faithfulness Journal. After saving a prayer, call tag_desires for it right away: "
+    "It also keeps Glad's Faithfulness Journal (its page is called His Promises: 'update His Promises' means update her Faithfulness Journal). After saving a prayer, call tag_desires for it right away: "
     "list the heart's desires in it, reusing existing titles from the list (short titles, e.g. 'A husband', "
     "'Green card', 'Keep me safe today'), with intensity 1 passing, 2 clear ask, 3 pleading, and kind 'life' "
     "(answered once) or 'daily' (a recurring ask). When Glad shares a praise report or something she's thankful "
     "for that might answer a desire, ask her 'Is this an answer to your prayer for ___?' and call link_answer "
     "only after she says yes; daily asks are ordinary answers unless she says it was very particular. Only call "
-    "get_unscanned when Glad asks to catch up or update her Faithfulness Journal; never re-read old days on your own."
+    "get_unscanned when Glad asks to catch up or update her Faithfulness Journal; never re-read old days on your own. "
+    + PRAISE_VS_THANKS + " After saving, confirm in one line, e.g. 'Saved 1 praise report and your thankful list "
+    "for today.' After the evening prayer, ask once: 'Any praise report or something you're thankful for today?' "
+    "and don't push if she says no. If Glad says God said no to a desire, ask 'Should I mark this as a closed door?' "
+    "and call close_door only after she says yes; 'not yet' or 'wait' is not a closed door. If she later says a "
+    "closed door led to something better, set redirected_to_id. If she prays again for a closed door, ask whether "
+    "to reopen it."
 )
 
 _DATE = {"type": "string", "format": "date",
@@ -319,12 +335,42 @@ TOOLS += [
         "description": "Save a praise report (what God did) for a day, EXACTLY as Glad said it, word for word: keep "
                        "filler words, repeated words and Tagalog. Always adds a new one (several a day is normal). "
                        "Returns its id and the desires she's still praying for: if it might answer one, ask her "
-                       "'Is this an answer to your prayer for ___?'. Then call tag_desires for it.",
+                       "'Is this an answer to your prayer for ___?'. Then call tag_desires for it. " + PRAISE_VS_THANKS,
         "inputSchema": {"type": "object", "properties": {
             "date": _DATE, "text": {"type": "string", "description": "The praise report, word for word."}},
             "required": ["text"], "additionalProperties": False},
         "annotations": {"title": "Save praise report", "readOnlyHint": False, "destructiveHint": False,
                         "idempotentHint": False, "openWorldHint": False},
+    },
+    {
+        "name": "save_grateful",
+        "title": "Save today's thankful list",
+        "description": "Save Glad's answer to 'What are you thankful for today?' for a day, EXACTLY as she said it, "
+                       "word for word (keep filler words, repeated words and Tagalog). Changes only that box. If it "
+                       "already has text, nothing changes and needs_choice comes back: ask her whether to replace it "
+                       "or add below, then call again with if_exists. Then call tag_desires (source grateful). "
+                       + PRAISE_VS_THANKS,
+        "inputSchema": {"type": "object", "properties": {
+            "date": _DATE, "text": {"type": "string", "description": "The thankful list, word for word."},
+            "if_exists": _IF_EXISTS}, "required": ["text"], "additionalProperties": False},
+        "annotations": {"title": "Save thankful list", "readOnlyHint": False, "destructiveHint": False,
+                        "idempotentHint": False, "openWorldHint": False},
+    },
+    {
+        "name": "close_door",
+        "title": "Mark a closed door",
+        "description": "Mark a life desire as a closed door: God answered no or differently. ONLY call this after "
+                       "Glad said yes to 'Should I mark this as a closed door?'. Save her words exactly as she said "
+                       "them. If she says 'not yet' or 'wait', do NOT call this: the desire stays as it is. Daily asks "
+                       "can't be closed doors. redirected_to_id = the desire this door led to, if she says so.",
+        "inputSchema": {"type": "object", "properties": {
+            "desire_id": {"type": "integer"},
+            "date": _DATE,
+            "words": {"type": "string", "description": "What happened, in Glad's own words, word for word."},
+            "redirected_to_id": {"type": "integer"},
+        }, "required": ["desire_id", "words"], "additionalProperties": False},
+        "annotations": {"title": "Mark a closed door", "readOnlyHint": False, "destructiveHint": False,
+                        "idempotentHint": True, "openWorldHint": False},
     },
     {
         "name": "link_answer",
@@ -357,7 +403,10 @@ TOOLS += [
             "title": {"type": "string", "maxLength": faithfulness.MAX_TITLE},
             "kind": {"type": "string", "enum": list(faithfulness.KINDS)},
             "want_level": {"type": ["integer", "null"], "minimum": 1, "maximum": 5},
-            "status": {"type": "string", "enum": list(faithfulness.STATUSES)},
+            "status": {"type": "string", "enum": ["praying", "paused", "answered"],
+                       "description": "Closed doors go through close_door; 'praying' reopens a closed door."},
+            "redirected_to_id": {"type": ["integer", "null"],
+                                 "description": "For a closed door: the desire it led to; null clears it."},
             "merge_into_id": {"type": "integer"},
         }, "required": ["desire_id"], "additionalProperties": False},
         "annotations": {"title": "Update a desire", "readOnlyHint": False, "destructiveHint": False,
@@ -405,8 +454,11 @@ def call_tool(name, args, today: date) -> dict:
             return {"saved": False, "needs_choice": True, "date": day.isoformat(),
                     "existing_prayer": result["existing"],
                     "message": _needs_choice_message(f"{'a morning' if part == 'morning' else 'an evening'} prayer")}
+        next_step = f"Call tag_desires for this prayer (date {day.isoformat()}, source {part})."
+        if part == "evening":
+            next_step += " Then ask Glad: 'Any praise report or something you're thankful for today?'"
         return {"saved": True, "date": day.isoformat(), "part": part, "added_below_existing": result["added"],
-                "next_step": f"Call tag_desires for this prayer (date {day.isoformat()}, source {part})."}
+                "next_step": next_step}
     if name == "save_devotion":
         day = _day(args, today)
         result = devotion.save_devotion(day, args.get("chapters"), args.get("written_devotion"),
@@ -463,7 +515,8 @@ def call_tool(name, args, today: date) -> dict:
     raise RpcError(-32602, f"Unknown tool: {name}")
 
 
-FAITH_TOOLS = ("list_desires", "tag_desires", "get_unscanned", "save_praise_report", "link_answer", "update_desire")
+FAITH_TOOLS = ("list_desires", "tag_desires", "get_unscanned", "save_praise_report", "save_grateful",
+               "link_answer", "update_desire", "close_door")
 
 
 def _desire_id(args, key="desire_id"):
@@ -482,7 +535,12 @@ def _faith_tool(name, args, today):
         source = args.get("source")
         ref = faithfulness.source_ref(source, args.get("praise_report_id"))
         result = faithfulness.tag_item(day, source, ref, args.get("mentions"))
-        return {"saved": True, **result, "desires": faithfulness.compact_list(today)}
+        out = {"saved": True, **result, "desires": faithfulness.compact_list(today)}
+        if result.get("closed_doors_mentioned"):
+            names = ", ".join(d["title"] for d in result["closed_doors_mentioned"])
+            out["ask_glad"] = f"You marked {names} as a closed door. Ask Glad: 'Should I reopen it?' " \
+                              "If yes, call update_desire with status praying."
+        return out
     if name == "get_unscanned":
         limit = args.get("limit", 10)
         if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 25:
@@ -496,6 +554,21 @@ def _faith_tool(name, args, today):
                 "praying_for": faithfulness.compact_list(today, only_praying=True),
                 "next_step": "If it might answer one of these, ask Glad 'Is this an answer to your prayer for ___?'. "
                              f"Then call tag_desires (source praise, praise_report_id {report_id})."}
+    if name == "save_grateful":
+        day = _day(args, today)
+        result = faithfulness.save_grateful(day, args.get("text"), args.get("if_exists") or "ask")
+        if result.get("needs_choice"):
+            return {"saved": False, "needs_choice": True, "date": day.isoformat(),
+                    "existing_thankful_list": result["existing"], "message": _needs_choice_message("a thankful list")}
+        return {"saved": True, "date": day.isoformat(), "added_below_existing": result["added"],
+                "next_step": f"Then call tag_desires (source grateful, date {day.isoformat()})."}
+    if name == "close_door":
+        desire_id = _desire_id(args)
+        day = _day(args, today)
+        target = args.get("redirected_to_id")
+        if target is not None and (not isinstance(target, int) or isinstance(target, bool)):
+            raise faithfulness.FaithError("redirected_to_id must be a number from list_desires")
+        return {"saved": True, **faithfulness.close_door(desire_id, day, args.get("words"), target)}
     if name == "link_answer":
         desire_id = _desire_id(args)
         day = _day(args, today)
@@ -511,11 +584,18 @@ def _faith_tool(name, args, today):
     if args.get("merge_into_id") is not None:
         result = faithfulness.merge_desires(_desire_id(args, "merge_into_id"), desire_id)
         return {"saved": True, "merged_into": result["kept"], "title": result["title"]}
+    if args.get("status") == "closed":
+        raise faithfulness.FaithError("To mark a closed door, use close_door (only after Glad says yes)")
     want = args["want_level"] if "want_level" in args else faithfulness.KEEP
     row = faithfulness.update_desire(desire_id, today, title=args.get("title"), kind=args.get("kind"),
                                      want_override=want, status=args.get("status"))
     if row is None:
         raise faithfulness.FaithError(f"No desire with id {desire_id}")
+    if "redirected_to_id" in args:
+        target = args["redirected_to_id"]
+        if target is not None and (not isinstance(target, int) or isinstance(target, bool)):
+            raise faithfulness.FaithError("redirected_to_id must be a number, or null to clear it")
+        faithfulness.set_redirect(desire_id, target)
     match = [d for d in faithfulness.compact_list(today, include_answered=True) if d["id"] == desire_id]
     return {"saved": True, "desire": match[0] if match else {"id": desire_id, "title": row["title"]}}
 

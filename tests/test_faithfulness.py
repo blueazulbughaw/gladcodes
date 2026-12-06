@@ -153,7 +153,7 @@ class ScanTests(unittest.TestCase):
     def test_after_tagging_it_is_not_handed_out_until_edited(self):
         day = TODAY - timedelta(2)
         cursor = FakeCursor({"SELECT morning_prayer_note": {"text": "Lord, please a husband"},
-                             "SELECT id FROM heart_desires WHERE id": {"id": 3}})
+                             "SELECT id, title, status FROM heart_desires WHERE id": {"id": 3, "title": "D", "status": "praying"}})
         with patch("services.faithfulness.transaction", fake_transaction(cursor)):
             faith.tag_item(day, "morning", 0, [{"desire_id": 3, "intensity": 3}])
         scan = cursor.sql("INSERT INTO desire_scans")[0][1]
@@ -195,7 +195,7 @@ class TagItemTests(unittest.TestCase):
             return faith.tag_item(TODAY, source, ref, mentions), cursor
 
     def test_replaces_instead_of_adding(self):
-        exists = {"SELECT id FROM heart_desires WHERE id": {"id": 4}}
+        exists = {"SELECT id, title, status FROM heart_desires WHERE id": {"id": 4, "title": "D", "status": "praying"}}
         for _ in range(2):  # tagging the same text twice never double counts
             result, cursor = self.tag([{"desire_id": 4, "intensity": 2}], exists)
             statements = [c[0].split(" ")[0] + " " + c[0].split(" ")[2] for c in cursor.calls
@@ -208,7 +208,7 @@ class TagItemTests(unittest.TestCase):
 
     def test_same_desire_twice_keeps_the_strongest(self):
         result, cursor = self.tag([{"desire_id": 4, "intensity": 1}, {"desire_id": 4, "intensity": 3}],
-                                  {"SELECT id FROM heart_desires WHERE id": {"id": 4}})
+                                  {"SELECT id, title, status FROM heart_desires WHERE id": {"id": 4, "title": "D", "status": "praying"}})
         self.assertEqual(len(cursor.sql("INSERT INTO desire_mentions")), 1)
         self.assertEqual(result["mentions"], [{"desire_id": 4, "intensity": 3}])
 
@@ -367,7 +367,7 @@ COMPACT = [{"id": 1, "title": "A husband", "kind": "life", "status": "praying", 
 @patch("services.mcp_server.faithfulness.compact_list", return_value=COMPACT)
 class ConnectorToolTests(unittest.TestCase):
     def test_version_and_instructions(self, _):
-        self.assertEqual(mcp_server.SERVER_VERSION, "1.1.0")
+        self.assertEqual(mcp_server.SERVER_VERSION, "1.2.0")
         self.assertIn("Faithfulness Journal", mcp_server.INSTRUCTIONS)
         self.assertIn("call link_answer only after she says yes", mcp_server.INSTRUCTIONS)
 
@@ -561,7 +561,7 @@ class PageTests(unittest.TestCase):
         body = self.client.get("/gc-admin/praise").get_data(as_text=True)
         nav = body.split('data-nav-group="faith"')[1].split("</details>")[0]
         self.assertLess(nav.index("Devotions"), nav.index("Praise report"))
-        self.assertLess(nav.index("Praise report"), nav.index("Faithfulness"))
+        self.assertLess(nav.index("Praise report"), nav.index("His Promises"))
         self.assertIn('data-lucide="orbit"', nav)
 
 
@@ -582,3 +582,195 @@ class ReminderTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---------- closed doors, gratitude by voice ----------
+
+class ClosedDoorTests(unittest.TestCase):
+    def close(self, row, words="The company closed the role.  I'm at peace.", target=None, others=None):
+        lookup = {row["id"]: row, **(others or {})}
+        with patch("services.faithfulness.get_desire", side_effect=lambda i: lookup.get(i)), \
+             patch("services.faithfulness.execute") as execute:
+            result = faith.close_door(row["id"], TODAY, words, target)
+        return result, execute
+
+    def test_life_desire_closes_with_her_words_verbatim(self):
+        words = "The company closed the role.  I'm at peace."
+        result, execute = self.close(desire(1), words)
+        sql, params = execute.call_args[0]
+        self.assertIn("status = 'closed'", sql)
+        self.assertEqual(params[:3], (TODAY, words, None))
+        self.assertEqual(result["status"], "closed")
+
+    def test_daily_ask_is_refused(self):
+        with self.assertRaisesRegex(faith.FaithError, "pause"):
+            self.close(desire(1, "daily"))
+
+    def test_words_are_required(self):
+        for words in ("", "   ", None):
+            with self.assertRaises(faith.FaithError):
+                self.close(desire(1), words)
+
+    def test_redirect_not_to_itself_or_a_missing_desire(self):
+        with self.assertRaisesRegex(faith.FaithError, "itself"):
+            self.close(desire(1), target=1)
+        with self.assertRaisesRegex(faith.FaithError, "No desire"):
+            self.close(desire(1), target=42)
+        _, execute = self.close(desire(1), target=2, others={2: desire(2)})
+        self.assertEqual(execute.call_args[0][1][2], 2)
+
+    def test_set_redirect_only_on_a_closed_door_and_clears(self):
+        with patch("services.faithfulness.get_desire", return_value=desire(1)):
+            with self.assertRaises(faith.FaithError):
+                faith.set_redirect(1, 2)
+        with patch("services.faithfulness.get_desire", return_value=desire(1, status="closed")), \
+             patch("services.faithfulness.execute") as execute:
+            faith.set_redirect(1, None)
+        self.assertIsNone(execute.call_args[0][1][0])
+
+    def test_reopen_clears_the_closed_fields(self):
+        row = dict(desire(1, status="closed"), closed_at=TODAY, closed_words="No.", redirected_to_id=2)
+        execute = UpdateDesireTests.update(self, row, status="praying")
+        sql = execute.call_args[0][0]
+        for field in ("closed_at = NULL", "closed_words = NULL", "redirected_to_id = NULL"):
+            self.assertIn(field, sql)
+
+    def test_update_desire_never_closes_and_closed_cant_turn_daily(self):
+        with self.assertRaisesRegex(faith.FaithError, "close_door"):
+            UpdateDesireTests.update(self, desire(1), status="closed")
+        with self.assertRaises(faith.FaithError):
+            UpdateDesireTests.update(self, desire(1, status="closed"), kind="daily")
+
+    def test_merge_points_redirects_at_the_kept_desire(self):
+        cursor = FakeCursor()
+        rows = {1: desire(1), 2: dict(desire(2, status="closed"), closed_at=TODAY, closed_words="No.", redirected_to_id=None)}
+        with patch("services.faithfulness.get_desire", side_effect=lambda i: rows[i]), \
+             patch("services.faithfulness.transaction", fake_transaction(cursor)):
+            faith.merge_desires(1, 2)
+        moved = cursor.sql("UPDATE heart_desires SET redirected_to_id = %s WHERE redirected_to_id = %s")
+        self.assertEqual(moved[0][1], (1, 2))
+        self.assertTrue(cursor.sql("UPDATE heart_desires SET redirected_to_id = NULL WHERE id = %s"))
+
+    def test_compact_list_leaves_closed_doors_out_by_default(self):
+        rows = [desire(1), dict(desire(2, status="closed"), redirected_to_id=1), desire(3, status="answered")]
+        with patch("services.faithfulness._load", return_value=(rows, [], [])):
+            ids = [d["id"] for d in faith.compact_list(TODAY)]
+            everything = {d["id"]: d for d in faith.compact_list(TODAY, include_answered=True)}
+        self.assertEqual(ids, [1])
+        self.assertEqual(set(everything), {1, 2, 3})
+        self.assertEqual(everything[1]["came_after_closed_door"], "Desire 2")
+
+
+class SaveGratefulTests(unittest.TestCase):
+    def save(self, existing, text="Rest, sunshine, and my sister", if_exists="ask"):
+        cursor = FakeCursor({"SELECT grateful FROM daily_checkins": {"grateful": existing}})
+        with patch("services.faithfulness.transaction", fake_transaction(cursor)):
+            return faith.save_grateful(TODAY, text, if_exists), cursor
+
+    def updates(self, cursor):
+        return cursor.sql("UPDATE daily_checkins")
+
+    def test_empty_box_saves_word_for_word_and_touches_only_grateful(self):
+        text = "Rest,  sunshine, and um my sister"
+        result, cursor = self.save(None, text)
+        self.assertEqual(result, {"saved": True, "added": False})
+        (sql, params), = self.updates(cursor)
+        self.assertEqual(sql, "UPDATE daily_checkins SET grateful = %s, updated_at = %s WHERE checkin_date = %s")
+        self.assertEqual(params[0], text)
+
+    def test_filled_box_asks_first(self):
+        result, cursor = self.save("Coffee")
+        self.assertEqual(result, {"saved": False, "needs_choice": True, "existing": "Coffee"})
+        self.assertEqual(self.updates(cursor), [])
+
+    def test_replace_and_add(self):
+        _, cursor = self.save("Coffee", "Rest", "replace")
+        self.assertEqual(self.updates(cursor)[0][1][0], "Rest")
+        result, cursor = self.save("Coffee", "Rest", "add")
+        self.assertEqual(self.updates(cursor)[0][1][0], "Coffee\nRest")
+        self.assertTrue(result["added"])
+
+
+@patch("services.mcp_server.faithfulness.compact_list", return_value=COMPACT)
+class NewConnectorToolTests(unittest.TestCase):
+    def test_close_door_tool(self, _):
+        with patch("services.mcp_server.faithfulness.close_door",
+                   return_value={"desire_id": 1, "title": "A job", "status": "closed"}) as close:
+            res = rpc("close_door", {"desire_id": 1, "words": "They chose someone else.", "date": "2026-12-04"})
+        close.assert_called_once_with(1, date(2026, 12, 4), "They chose someone else.", None)
+        self.assertFalse(res.get("isError"))
+
+    def test_update_desire_refuses_closed(self, _):
+        with patch("services.mcp_server.faithfulness.update_desire") as upd:
+            res = rpc("update_desire", {"desire_id": 1, "status": "closed"})
+        self.assertTrue(res["isError"])
+        self.assertIn("close_door", res["content"][0]["text"])
+        upd.assert_not_called()
+
+    def test_update_desire_sets_or_clears_redirect(self, _):
+        with patch("services.mcp_server.faithfulness.update_desire", return_value={"id": 1}), \
+             patch("services.mcp_server.faithfulness.set_redirect") as redirect:
+            rpc("update_desire", {"desire_id": 1, "redirected_to_id": None})
+        redirect.assert_called_once_with(1, None)
+
+    def test_save_grateful_tool(self, _):
+        with patch("services.mcp_server.faithfulness.save_grateful",
+                   return_value={"saved": False, "needs_choice": True, "existing": "Coffee"}) as save:
+            res = json.loads(rpc("save_grateful", {"text": "Rest"})["content"][0]["text"])
+        save.assert_called_once_with(TODAY, "Rest", "ask")
+        self.assertTrue(res["needs_choice"])
+        self.assertEqual(res["existing_thankful_list"], "Coffee")
+        with patch("services.mcp_server.faithfulness.save_grateful", return_value={"saved": True, "added": True}) as save:
+            res = json.loads(rpc("save_grateful", {"text": "Rest", "if_exists": "add"})["content"][0]["text"])
+        save.assert_called_once_with(TODAY, "Rest", "add")
+        self.assertIn("tag_desires (source grateful", res["next_step"])
+
+    def test_praise_vs_thankful_rule_is_in_both_tools_and_instructions(self, _):
+        tools = {t["name"]: t for t in mcp_server.TOOLS}
+        for text in (mcp_server.INSTRUCTIONS, tools["save_grateful"]["description"],
+                     tools["save_praise_report"]["description"]):
+            self.assertIn("Should I save that as a praise report or in today's thankful list?", text)
+        self.assertNotIn("closed", tools["update_desire"]["inputSchema"]["properties"]["status"]["enum"])
+
+    def test_evening_prayer_next_step_asks_about_praise(self, _):
+        with patch("services.mcp_server.devotion.save_prayer", return_value={"saved": True, "added": False}):
+            evening = json.loads(rpc("save_prayer", {"part": "evening", "prayer_text": "Thank you Lord"})["content"][0]["text"])
+            morning = json.loads(rpc("save_prayer", {"part": "morning", "prayer_text": "Lead me"})["content"][0]["text"])
+        self.assertIn("Any praise report or something you're thankful for today?", evening["next_step"])
+        self.assertNotIn("praise report", morning["next_step"])
+
+
+class ClosedDoorPageTests(PageTests):
+    def test_close_and_redirect_need_csrf(self):
+        for fields in ({"action": "close", "words": "No.", "date": "2026-12-01"},
+                       {"action": "redirect", "redirected_to_id": "2"}):
+            resp = self.client.post("/gc-admin/faithfulness/desire/1", data=fields,
+                                    headers={"X-Requested-With": "fetch"})
+            self.assertEqual(resp.status_code, 400, fields)
+
+    def test_close_and_redirect_actions(self):
+        story = {"desire": {"id": 1}, "events": [{"type": "closed", "date": "2026-12-01", "source": "closed", "words": "No."}]}
+        with patch("blueprints.admin.faithfulness.faith.desire_timeline", return_value=story), \
+             patch("blueprints.admin.faithfulness.faith.close_door") as close, \
+             patch("blueprints.admin.faithfulness.faith.set_redirect") as redirect:
+            resp = self.client.post("/gc-admin/faithfulness/desire/1", headers={"X-Requested-With": "fetch"},
+                                    data={"csrf_token": "test-csrf", "action": "close", "words": "No.  Amen",
+                                          "date": "2026-12-01"})
+            self.client.post("/gc-admin/faithfulness/desire/1", headers={"X-Requested-With": "fetch"},
+                             data={"csrf_token": "test-csrf", "action": "redirect", "redirected_to_id": ""})
+        close.assert_called_once_with(1, date(2026, 12, 1), "No.  Amen", None)
+        redirect.assert_called_once_with(1, None)
+        out = resp.get_json()
+        self.assertTrue(out["ok"])
+        self.assertIsNone(out["desire"]["events"][0]["url"])  # a closed event links nowhere
+
+    def test_page_json_has_closed_and_redirects(self):
+        data = dict(DATA, closed=[{"id": 2, "title": "A job", "closed_at": "2026-11-01", "closed_words": "No.",
+                                   "redirected_to_id": 1}], redirects=[{"from": 2, "to": 1}])
+        with patch("blueprints.admin.faithfulness.faith.journal_data", return_value=data):
+            body = self.client.get("/gc-admin/faithfulness").get_data(as_text=True)
+        page = json.loads(body.split('id="faithData">')[1].split("</script>")[0])
+        self.assertEqual(page["redirects"], [{"from": 2, "to": 1}])
+        self.assertEqual(page["closed"][0]["id"], 2)
+        self.assertIn('data-filter="closed"', body)
+        self.assertIn("His Promises", body)

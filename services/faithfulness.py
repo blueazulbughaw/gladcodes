@@ -11,9 +11,15 @@ one gratitude answer, one praise report) is handed to Duet once. tag_item
 records the SHA-1 of the text as it was read in desire_scans; only text
 whose hash isn't there (never read, or edited since) is handed out again.
 
+Closed doors: a life desire God answered "no" (or differently) is marked
+closed by Glad alone (close_door), with her words kept verbatim. It is an
+answer too, drawn as a silver star, and can point at the desire it led to
+(redirected_to_id). "Not yet" is not a closed door.
+
 Tables: praise_reports, heart_desires, desire_mentions, desire_answers,
-desire_scans. Reads daily_checkins' prayer notes and grateful box but never
-writes daily_checkins. Private like all of /gc-admin; never log the text.
+desire_scans. Reads daily_checkins' prayer notes and grateful box; the only
+daily_checkins column it ever writes is grateful (save_grateful, for Duet).
+Private like all of /gc-admin; never log the text.
 """
 import hashlib
 import math
@@ -22,7 +28,7 @@ from datetime import date
 from database.db import execute, query, query_one, transaction, utc_now
 
 KINDS = ("life", "daily")
-STATUSES = ("praying", "answered", "paused")
+STATUSES = ("praying", "answered", "paused", "closed")
 SOURCES = ("morning", "evening", "grateful", "praise")
 ANSWER_SOURCES = ("praise", "grateful")
 PRAYER_SOURCES = ("morning", "evening")  # what "times prayed" and the want level count
@@ -32,7 +38,8 @@ CHECKIN_COLUMNS = {"morning": "morning_prayer_note", "evening": "night_prayer_no
 MAX_TITLE = 120
 MAX_NOTE = 300
 MAX_MENTIONS = 15
-MAX_REPORT_BYTES = 60_000  # TEXT column
+MAX_REPORT_BYTES = 60_000  # TEXT column (praise reports, closed-door words, gratitude)
+IF_EXISTS = ("ask", "replace", "add")
 HALF_LIFE_DAYS = 45
 CONNECTION_MIN = 3   # prayed together this often = connected
 CONNECTIONS_PER_DESIRE = 2
@@ -161,6 +168,10 @@ def update_desire(desire_id, today, title=None, kind=None, want_override=KEEP, s
         sets.append("title = %s")
         params.append(title)
     new_kind = row["kind"] if kind is None else _kind(kind)
+    if status == "closed":
+        raise FaithError("Use close_door to mark a closed door (only after Glad says yes)")
+    if row["status"] == "closed" and new_kind == "daily" and status in (None, "closed"):
+        raise FaithError("A closed door can't become a daily ask; reopen it first")
     if kind is not None:
         sets.append("kind = %s")
         params.append(new_kind)
@@ -171,7 +182,7 @@ def update_desire(desire_id, today, title=None, kind=None, want_override=KEEP, s
         params.append(want_override)
     new_status = row["status"] if status is None else status
     if new_status not in STATUSES:
-        raise FaithError("status must be praying, answered or paused")
+        raise FaithError("status must be praying, answered, paused or closed")
     if new_kind == "daily" and new_status == "answered":
         if status == "answered":
             raise FaithError("A daily ask stays open; link an answer to it instead")
@@ -185,6 +196,9 @@ def update_desire(desire_id, today, title=None, kind=None, want_override=KEEP, s
             params.append(today)
     elif row["answered_at"]:
         sets.append("answered_at = NULL")
+    if row["status"] == "closed" and new_status != "closed":
+        # Reopened: the closed door's date, words and redirect go.
+        sets.append("closed_at = NULL, closed_words = NULL, redirected_to_id = NULL")
     if sets:
         execute(f"UPDATE heart_desires SET {', '.join(sets)}, updated_at = %s WHERE id = %s",
                 (*params, utc_now(), desire_id))
@@ -204,8 +218,17 @@ def merge_desires(keep_id, merge_id) -> dict:
         for table in ("desire_mentions", "desire_answers"):  # fixed names
             cursor.execute(f"UPDATE IGNORE {table} SET desire_id = %s WHERE desire_id = %s", (keep_id, merge_id))
             cursor.execute(f"DELETE FROM {table} WHERE desire_id = %s", (merge_id,))
+        # Keep the merged one's closed-door story if this one has none, and
+        # point any door that led to the merged desire at this one instead.
+        cursor.execute(
+            "UPDATE heart_desires SET closed_at = COALESCE(closed_at, %s), closed_words = COALESCE(closed_words, %s), "
+            "redirected_to_id = COALESCE(redirected_to_id, %s) WHERE id = %s",
+            (gone.get("closed_at"), gone.get("closed_words"), gone.get("redirected_to_id"), keep_id))
+        cursor.execute("UPDATE heart_desires SET redirected_to_id = %s WHERE redirected_to_id = %s", (keep_id, merge_id))
+        cursor.execute("UPDATE heart_desires SET redirected_to_id = NULL WHERE id = %s AND redirected_to_id = %s",
+                       (keep_id, keep_id))
         cursor.execute("DELETE FROM heart_desires WHERE id = %s", (merge_id,))
-        if keep["kind"] == "life":
+        if keep["kind"] == "life" and keep["status"] != "closed":
             # Answers that came with the merged one answer this one too.
             cursor.execute("SELECT MIN(answer_date) AS first FROM desire_answers WHERE desire_id = %s", (keep_id,))
             first = (cursor.fetchone() or {}).get("first")
@@ -252,12 +275,15 @@ def tag_item(day, source, ref, mentions) -> dict:
         text = _fetch_text(run, day, source, ref)
         if not (text or "").strip():
             raise FaithError(f"There's no {source} text on {day.isoformat()} to tag")
-        resolved, created = {}, []
+        resolved, created, closed = {}, [], []
         for m in cleaned:
             if "desire_id" in m:
-                if not run("SELECT id FROM heart_desires WHERE id = %s", (m["desire_id"],)):
+                found = run("SELECT id, title, status FROM heart_desires WHERE id = %s", (m["desire_id"],))
+                if not found:
                     raise FaithError(f"No desire with id {m['desire_id']}")
                 desire_id = m["desire_id"]
+                if found.get("status") == "closed":
+                    closed.append({"id": desire_id, "title": found.get("title")})
             else:
                 desire_id, new = _find_or_create(cursor, m["title"], m["kind"])
                 if new:
@@ -276,7 +302,7 @@ def tag_item(day, source, ref, mentions) -> dict:
             (day, source, ref, text_hash(text), now))
     return {"date": day.isoformat(), "source": source, "praise_report_id": ref or None,
             "mentions": [{"desire_id": d, "intensity": i} for d, i in resolved.items()],
-            "new_desire_ids": created}
+            "new_desire_ids": created, "closed_doors_mentioned": closed}
 
 
 def _all_texts():
@@ -407,6 +433,85 @@ def praise_count(day) -> int:
     return int(row["n"]) if row else 0
 
 
+# ---------- closed doors ----------
+
+def _words(words, what="words"):
+    if not isinstance(words, str) or not words.strip():
+        raise FaithError(f"{what} are required: Glad's own words for what happened")
+    if len(words.encode("utf-8")) > MAX_REPORT_BYTES:
+        raise FaithError(f"{what} are too long")
+    return words  # stored exactly as given
+
+
+def _check_redirect(desire_id, target_id):
+    if target_id is None:
+        return None
+    target_id = _int(target_id, "redirected_to_id", 1)
+    if target_id == desire_id:
+        raise FaithError("a closed door can't lead to itself")
+    if get_desire(target_id) is None:
+        raise FaithError(f"No desire with id {target_id}")
+    return target_id
+
+
+def close_door(desire_id, day, words, redirected_to_id=None) -> dict:
+    """Glad says God answered no (or differently): a life desire becomes a
+    closed door with her words, verbatim. Daily asks can't (pause them)."""
+    desire = get_desire(desire_id)
+    if desire is None:
+        raise FaithError(f"No desire with id {desire_id}")
+    if desire["kind"] != "life":
+        raise FaithError("Only life desires can be closed doors; pause a daily ask instead")
+    words = _words(words)
+    target = _check_redirect(desire_id, redirected_to_id)
+    execute(
+        "UPDATE heart_desires SET status = 'closed', closed_at = %s, closed_words = %s, redirected_to_id = %s, "
+        "answered_at = NULL, updated_at = %s WHERE id = %s", (day, words, target, utc_now(), desire_id))
+    return {"desire_id": desire_id, "title": desire["title"], "status": "closed", "closed_at": day.isoformat(),
+            "redirected_to_id": target}
+
+
+def set_redirect(desire_id, redirected_to_id) -> dict:
+    """"That closed door led to this." None clears it."""
+    desire = get_desire(desire_id)
+    if desire is None:
+        raise FaithError(f"No desire with id {desire_id}")
+    if desire["status"] != "closed":
+        raise FaithError("Only a closed door can lead somewhere; mark it with close_door first")
+    target = _check_redirect(desire_id, redirected_to_id)
+    execute("UPDATE heart_desires SET redirected_to_id = %s, updated_at = %s WHERE id = %s",
+            (target, utc_now(), desire_id))
+    return {"desire_id": desire_id, "redirected_to_id": target}
+
+
+# ---------- gratitude (Duet's one write to daily_checkins) ----------
+
+def save_grateful(day, text, if_exists="ask") -> dict:
+    """Glad's "What are you thankful for today?" box, word for word. Only
+    the grateful column of the day's row changes. A box that already has
+    text: "ask" changes nothing and returns needs_choice; "add" puts the
+    new text on a new line below; "replace" overwrites."""
+    if not isinstance(text, str) or not text.strip():
+        raise FaithError("the thankful list is empty")
+    if if_exists not in IF_EXISTS:
+        raise FaithError("if_exists must be ask, replace or add")
+    with transaction() as cursor:
+        cursor.execute(
+            "INSERT INTO daily_checkins (checkin_date, updated_at) VALUES (%s, %s) "
+            "ON DUPLICATE KEY UPDATE checkin_date = checkin_date", (day, utc_now()))
+        cursor.execute("SELECT grateful FROM daily_checkins WHERE checkin_date = %s FOR UPDATE", (day,))
+        existing = (cursor.fetchone() or {}).get("grateful") or ""
+        if existing.strip() and if_exists == "ask":
+            return {"saved": False, "needs_choice": True, "existing": existing}
+        adding = bool(existing.strip()) and if_exists == "add"
+        new_text = existing + "\n" + text if adding else text
+        if len(new_text.encode("utf-8")) > MAX_REPORT_BYTES:
+            raise FaithError("the thankful list is too long")
+        cursor.execute("UPDATE daily_checkins SET grateful = %s, updated_at = %s WHERE checkin_date = %s",
+                       (new_text, utc_now(), day))
+    return {"saved": True, "added": adding}
+
+
 # ---------- answers ----------
 
 def link_answer(desire_id, day, source, ref=0, particular=None, note=None, created_by="web") -> dict:
@@ -488,8 +593,10 @@ def score_desires(desires, mentions, today, answers=()) -> dict:
         if s is not None:
             s["times_answered"] += 1
             s["particular_answers"] += 1 if a["is_particular"] else 0
-    max_recent = max((s["recent"] for s in stats.values()), default=0)
-    max_log = max((math.log1p(s["lifetime"]) for s in stats.values()), default=0)
+    # Closed doors aren't in orbit any more, so they don't set the scale.
+    scale = [stats[d["id"]] for d in desires if d.get("status") != "closed"]
+    max_recent = max((s["recent"] for s in scale), default=0)
+    max_log = max((math.log1p(s["lifetime"]) for s in scale), default=0)
     for d in desires:
         s = stats[d["id"]]
         raw = (0.6 * (s["recent"] / max_recent if max_recent else 0)
@@ -538,7 +645,8 @@ def _desire_out(d, s):
             "want": s["want"], "auto_want": s["auto_want"], "want_override": d.get("want_override"),
             "raw": s["raw"], "times_prayed": s["times_prayed"], "first_prayed": _iso(s["first_prayed"]),
             "last_prayed": _iso(s["last_prayed"]), "times_answered": s["times_answered"],
-            "particular_answers": s["particular_answers"], "answered_at": _iso(d.get("answered_at"))}
+            "particular_answers": s["particular_answers"], "answered_at": _iso(d.get("answered_at")),
+            "closed_at": _iso(d.get("closed_at")), "redirected_to_id": d.get("redirected_to_id")}
 
 
 def compact_list(today, include_answered=False, only_praying=False) -> list:
@@ -546,14 +654,23 @@ def compact_list(today, include_answered=False, only_praying=False) -> list:
     timelines or prayer text."""
     desires, mentions, answers = _load()
     stats = score_desires(desires, mentions, today, answers)
+    came_after = {}
+    for d in desires:
+        if d["status"] == "closed" and d.get("redirected_to_id"):
+            came_after.setdefault(d["redirected_to_id"], d["title"])
     out = []
     for d in desires:
-        if (only_praying and d["status"] != "praying") or (not include_answered and d["status"] == "answered"):
+        if only_praying and d["status"] != "praying":
+            continue
+        if not include_answered and d["status"] in ("answered", "closed"):
             continue
         s = stats[d["id"]]
-        out.append({"id": d["id"], "title": d["title"], "kind": d["kind"], "status": d["status"],
-                    "want": s["want"], "times_prayed": s["times_prayed"], "last_prayed": _iso(s["last_prayed"]),
-                    "times_answered": s["times_answered"]})
+        row = {"id": d["id"], "title": d["title"], "kind": d["kind"], "status": d["status"],
+               "want": s["want"], "times_prayed": s["times_prayed"], "last_prayed": _iso(s["last_prayed"]),
+               "times_answered": s["times_answered"]}
+        if d["id"] in came_after:
+            row["came_after_closed_door"] = came_after[d["id"]]
+        out.append(row)
     out.sort(key=lambda r: (r["status"] != "praying", -r["want"], r["title"].lower()))
     return out
 
@@ -568,7 +685,11 @@ def journal_data(today) -> dict:
     desires, mentions, answers = _load()
     stats = score_desires(desires, mentions, today, answers)
     out = [_desire_out(d, stats[d["id"]]) for d in desires]
-    out.sort(key=lambda d: (-d["raw"], d["title"].lower()))
+    # Still praying first (strongest first), then answered, then closed doors.
+    rank = {"answered": 1, "closed": 2}
+    out.sort(key=lambda d: (rank.get(d["status"], 0), -d["raw"], d["title"].lower()))
+    ids = {d["id"] for d in desires}
+    closed = [d for d in desires if d["status"] == "closed"]
     reports = {r["id"]: r for r in query(
         "SELECT id, report_date, body FROM praise_reports ORDER BY report_date DESC, id DESC LIMIT 200")}
     gold = [{"id": a["id"], "desire_id": a["desire_id"], "date": _iso(a["answer_date"]), "source": a["source"],
@@ -579,6 +700,11 @@ def journal_data(today) -> dict:
         "today": today.isoformat(),
         "desires": out,
         "answered": [d for d in out if d["kind"] == "life" and d["status"] == "answered"],
+        "closed": [{"id": d["id"], "title": d["title"], "closed_at": _iso(d.get("closed_at")),
+                    "closed_words": _excerpt(d.get("closed_words")), "redirected_to_id": d.get("redirected_to_id")}
+                   for d in closed],
+        "redirects": [{"from": d["id"], "to": d["redirected_to_id"]} for d in closed
+                      if d.get("redirected_to_id") in ids],
         "connections": connections(mentions),
         "particular_answers": gold,
         "praise": [{"id": r["id"], "date": _iso(r["report_date"]), "text": _excerpt(r["body"])}
@@ -613,6 +739,16 @@ def desire_timeline(desire_id, today):
         events.append({"type": "answer", "id": a["id"], "date": _iso(a["answer_date"]), "source": a["source"],
                        "praise_report_id": a["source_ref"] or None, "particular": bool(a["is_particular"]),
                        "note": a["note"], "text": text})
-    order = {"prayer": 0, "answer": 1}
+    if desire["status"] == "closed" and desire.get("closed_at"):
+        events.append({"type": "closed", "date": _iso(desire["closed_at"]), "source": "closed",
+                       "words": desire.get("closed_words") or ""})
+    order = {"prayer": 0, "answer": 1, "closed": 2}
     events.sort(key=lambda e: (e["date"], order[e["type"]]))
-    return {"desire": _desire_out(desire, stats), "events": events}
+    out = _desire_out(desire, stats)
+    out["closed_words"] = desire.get("closed_words")
+    target = get_desire(desire["redirected_to_id"]) if desire.get("redirected_to_id") else None
+    out["led_to"] = {"id": target["id"], "title": target["title"]} if target else None
+    out["came_after"] = [{"id": r["id"], "title": r["title"]} for r in query(
+        "SELECT id, title FROM heart_desires WHERE redirected_to_id = %s AND status = 'closed' ORDER BY closed_at",
+        (desire_id,))]
+    return {"desire": out, "events": events}

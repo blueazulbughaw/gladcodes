@@ -57,6 +57,13 @@
             <input type="time" name="times_{{ key }}" value="" class="notify-add" aria-label="Add a {{ label|lower }} time" title="Add a time">
           </span>
           {% endif %}
+          {% if key == "praise_report" %}
+          <fieldset class="notify-open">
+            <legend>When I tap it, open:</legend>
+            <label><input type="radio" name="open_praise_report" value="page" {{ 'checked' if item.open != 'claude' }}> the Praise report page</label>
+            <label><input type="radio" name="open_praise_report" value="claude" {{ 'checked' if item.open == 'claude' }}> a new Claude chat</label>
+          </fieldset>
+          {% endif %}
         </li>
         {% endfor %}
       </ul>

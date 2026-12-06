@@ -24,6 +24,7 @@ import logging
 import math
 import re
 from datetime import datetime, time, timedelta
+from urllib.parse import quote
 
 from database.db import execute, query_one, transaction, utc_now
 
@@ -52,6 +53,12 @@ MAX_TIMES = 8
 DEFAULT_QUIET = {"from": "22:00", "until": "06:00"}
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
+# The praise report reminder can open a new Claude chat instead of the page
+# (Settings → Notifications, "When I tap it, open"). Stored as "open".
+OPEN_CHOICES = ("page", "claude")
+CLAUDE_PROMPT = "Evening check-in: I want to share my praise report and what I'm thankful for today."
+CLAUDE_URL = "https://claude.ai/new?q=" + quote(CLAUDE_PROMPT, safe="")
+
 
 # ---------- settings ----------
 
@@ -61,8 +68,10 @@ def clean_time(value):
 
 
 def defaults():
-    return {"reminders": {key: {"on": True, "times": list(times)} for key, _, _, _, times, _ in REMINDERS},
-            "quiet": dict(DEFAULT_QUIET)}
+    out = {"reminders": {key: {"on": True, "times": list(times)} for key, _, _, _, times, _ in REMINDERS},
+           "quiet": dict(DEFAULT_QUIET)}
+    out["reminders"]["praise_report"]["open"] = "page"
+    return out
 
 
 def normalize(raw):
@@ -77,6 +86,8 @@ def normalize(raw):
         if BY_KEY[key][3] == "timed" and isinstance(item.get("times"), list):
             times = sorted({t for t in (clean_time(v) for v in item["times"]) if t})[:MAX_TIMES]
             out["reminders"][key]["times"] = times
+        if key == "praise_report" and item.get("open") in OPEN_CHOICES:
+            out["reminders"][key]["open"] = item["open"]
     quiet = raw.get("quiet") or {}
     for edge in ("from", "until"):
         out["quiet"][edge] = clean_time(quiet.get(edge)) or DEFAULT_QUIET[edge]
@@ -127,7 +138,8 @@ def medicines_left(meds, taken, day, due):
 def is_done(key, entry, slot, slots, medicine_left=0, praise_count=0):
     """Already logged, so skip it. slot/slots = which of the reminder's
     times this is (1-based) and how many there are (water spreads the goal).
-    praise_count = today's praise reports (they're not in daily_checkins)."""
+    praise_count = today's praise reports (they're not in daily_checkins);
+    the praise reminder is also done once today's thankful list is written."""
     if key == "morning_prayer":
         return bool(entry and entry.get("morning_prayer"))
     if key == "evening_prayer":
@@ -138,7 +150,7 @@ def is_done(key, entry, slot, slots, medicine_left=0, praise_count=0):
     if key == "medicine":
         return medicine_left == 0
     if key == "praise_report":
-        return praise_count > 0
+        return praise_count > 0 or _text(entry, "grateful")
     if key in ("breakfast", "lunch", "dinner"):
         return _text(entry, f"food_{key}")
     if key == "emotions":
@@ -173,7 +185,8 @@ def message(key, entry=None, medicine_left=0):
         "trivia_ready": ("Today's trivia is ready 🧠", "Three new things to read."),
         "morning_prayer": ("Morning prayer 🙏", "Start the day with God, before anything else."),
         "evening_prayer": ("Evening prayer 🌙", "Close the day with God: thank Him for today."),
-        "praise_report": ("Praise report ✨", "What did God do today? Big or small, write it down."),
+        "praise_report": ("Praise report ✨", "What did God do today? And what are you thankful for?"
+                          if not _text(entry, "grateful") else "What did God do today? Big or small, write it down."),
         "water": ("Time for water 💧", f"You're at {glasses} of {WATER_GOAL} glasses. Have one and tap it in."),
         "medicine": ("Medicine time 💊", f"{medicine_left} dose{'s' if medicine_left != 1 else ''} still to take today."),
         "breakfast": ("Breakfast 🍳", "What are you having? Log it."),
@@ -182,6 +195,14 @@ def message(key, entry=None, medicine_left=0):
         "emotions": ("How are you feeling? 😊", "Take a moment: your mood, your energy and one thing you're thankful for."),
         "learnings": ("What did you learn today? 📚", "Your reading, a learning and today's win."),
     }[key]
+
+
+def tap_url(key, settings, page_url):
+    """Where tapping the notification goes: its page, or for the praise
+    report (if chosen) a new Claude chat with the evening check-in typed in."""
+    if key == "praise_report" and settings["reminders"]["praise_report"].get("open") == "claude":
+        return CLAUDE_URL
+    return page_url
 
 
 # ---------- sending ----------

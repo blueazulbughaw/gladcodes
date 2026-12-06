@@ -16,7 +16,7 @@ from services import faithfulness as faith
 from . import admin_bp
 from .checkin import local_today, parse_day
 
-TIMELINE_ICONS = {"morning": "🌅", "evening": "🌙", "grateful": "🙏", "praise": "✨"}
+TIMELINE_ICONS = {"morning": "🌅", "evening": "🌙", "grateful": "🙏", "praise": "✨", "closed": "🚪"}
 
 
 def _wants_json() -> bool:
@@ -117,8 +117,8 @@ def _timeline_json(desire_id, today):
     for event in story["events"]:
         event["icon"] = TIMELINE_ICONS.get(event["source"], "•")
         endpoint = {"morning": "admin.checkin_prayer", "evening": "admin.checkin_prayer",
-                    "grateful": "admin.checkin_emotions", "praise": "admin.praise_page"}[event["source"]]
-        event["url"] = url_for(endpoint, date=event["date"])
+                    "grateful": "admin.checkin_emotions", "praise": "admin.praise_page"}.get(event["source"])
+        event["url"] = url_for(endpoint, date=event["date"]) if endpoint else None
     return story
 
 
@@ -156,6 +156,13 @@ def faithfulness_desire_update(desire_id):
                 raise faith.FaithError("Choose the desire to merge into.")
             faith.merge_desires(keep_id, desire_id)
             desire_id = keep_id
+        elif action == "close":
+            # Glad marks it herself, in her own words (required, kept verbatim).
+            day = parse_day(request.form.get("date"), today)
+            faith.close_door(desire_id, day, request.form.get("words"), _int_field("redirected_to_id"))
+        elif action == "redirect":
+            # "Set where it led" picker; an empty choice is Clear.
+            faith.set_redirect(desire_id, _int_field("redirected_to_id"))
         elif action == "unlink":
             answer_id = _int_field("answer_id")
             if answer_id is None or not faith.unlink_answer(answer_id):

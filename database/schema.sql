@@ -602,6 +602,12 @@ CREATE TABLE IF NOT EXISTS heart_desires (
     UNIQUE KEY uq_desire_title (title)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Closed doors (Dec 2026): God answered no, or differently. status 'closed',
+-- the day, Glad's words verbatim, and the desire that door later led to.
+ALTER TABLE heart_desires ADD COLUMN IF NOT EXISTS closed_at DATE NULL;
+ALTER TABLE heart_desires ADD COLUMN IF NOT EXISTS closed_words TEXT NULL;
+ALTER TABLE heart_desires ADD COLUMN IF NOT EXISTS redirected_to_id INT NULL;
+
 -- One row each time a desire shows up in one piece of text. source is
 -- morning, evening, grateful or praise; source_ref = praise_reports.id for
 -- praise, 0 otherwise (0, not NULL, so the unique key works). intensity:

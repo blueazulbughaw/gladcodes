@@ -121,8 +121,12 @@ flask run
   after), and timed ones with editable times: morning/evening prayer,
   water (several times; skipped when on track for 8 glasses), medicines
   (skipped when every due dose is taken; as-needed never counts), breakfast,
-  lunch, dinner, emotions, growth & learnings, praise report (21:15, skipped once today has one;
-  the tick passes today's count like it does `medicine_left`). A time is due for an hour
+  lunch, dinner, emotions, growth & learnings, praise report (21:15, skipped once today has one or the
+  thankful box is filled; the tick passes today's count like it does
+  `medicine_left`; Settings → Notifications picks what a tap opens:
+  the Praise report page or a new Claude chat, `reminders.CLAUDE_URL`, stored
+  as `"open"` in its settings; the service worker opens any URL outside the
+  admin scope in a new window, never the admin one). A time is due for an hour
   after it (stale ones don't send after a missed tick) and is skipped once
   that thing is logged today. Each send is claimed by `INSERT IGNORE` into
   `reminder_sends (send_date, kind)`; kinds are `devotion_ready`,
@@ -358,7 +362,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   to every public template as `settings`. Env `VAPID_*` vars override.
 - **Personal area is separate from the website CMS.** Menu order (by
   request, Dec 2026): View site, My dashboard (`/gc-admin/me`, top level),
-  then groups Faith (Prayers, Devotions, Praise report, Faithfulness), Wellbeing (Mental, Nutrition, Body,
+  then groups Faith (Prayers, Devotions, Praise report, His Promises), Wellbeing (Mental, Nutrition, Body,
   Medications), Growth (Trivia, Learnings, App ideas, Job search), Financials
   (Financial dashboard, Ledgers), Settings (Dashboard settings, Sign-in &
   devices, Connectors), then Website (Site dashboard `/gc-admin/` + all site
@@ -605,7 +609,8 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   devotion. Saving today's trivia sends the "Trivia ready" notification
   (see Notifications). My dashboard's Today strip has a 🧠 Trivia
   tile. The day arrows are `_day_nav.html`, shared with the check-in pages.
-- **Faithfulness Journal** (Faith nav, by request Dec 2026): Praise report
+- **Faithfulness Journal** (Faith nav, by request Dec 2026; the page and menu
+  item are called **His Promises**, by request): Praise report
   `/gc-admin/praise` (several a day, so its own `praise_reports` table and
   `blueprints/admin/faithfulness.py`, not a `checkin.SECTIONS` page; plain
   forms that work without JS, edit in place, on-page delete confirm, "This
@@ -634,10 +639,32 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   Answers: `link_answer` defaults life → particular (and sets it answered,
   `answered_at` = earliest answer), daily → ordinary (stays praying);
   unlinking a life desire's last answer puts it back to praying. Connector
-  tools (SERVER_VERSION 1.1.0): `list_desires`, `tag_desires`,
+  tools (SERVER_VERSION 1.2.0): `list_desires`, `tag_desires`,
   `get_unscanned`, `save_praise_report` (word for word, always adds),
-  `link_answer` (only after Glad says yes), `update_desire` (incl.
-  `merge_into_id`, the only way a tool removes a desire). No tool deletes a
-  praise report (the page can). `get_unscanned` is the only tool that reads
-  the grateful box, and only unread text; nothing on the connector writes it.
-  `save_prayer` is unchanged except a `next_step` hint to call `tag_desires`.
+  `save_grateful` (the thankful box, word for word, same ask/replace/add rule
+  as prayers; the one connector write to `daily_checkins` besides prayers and
+  devotions, and only the `grateful` column), `link_answer` (only after Glad
+  says yes), `update_desire` (incl. `merge_into_id`, the only way a tool
+  removes a desire; refuses status closed; sets/clears `redirected_to_id`),
+  `close_door`. No tool deletes a praise report (the page can).
+  `get_unscanned` reads the grateful box only for unread text. Praise vs
+  thankful: a praise report is one specific event (one per event), the
+  thankful list is the day's blessings; follow her choice, split "both"
+  without rewording, ask when unclear (rule in INSTRUCTIONS and both tool
+  descriptions). `save_prayer` adds a `next_step` hint to call `tag_desires`,
+  and after the evening prayer to ask once about a praise report or thankful
+  list. **Closed doors** (`status = 'closed'`, `closed_at`, `closed_words`,
+  `redirected_to_id`): only life desires (a daily ask is paused instead),
+  only when Glad says so (Duet asks first; "not yet" isn't one), her words
+  verbatim. Reopening (status praying) clears all three; merge carries them
+  over and repoints redirects; `compact_list` leaves closed doors out unless
+  `include_answered`; they don't count toward the score maxima and aren't
+  bubbles. On the page: answered life desires are small red hearts (an
+  emoji) in the "Answered" row, closed doors a silvered heart with a door
+  badge (`--silver`), a thin silver-to-gold thread to where a door led (lit
+  on hover/focus/tap), a gentler silver fly-up (no burst, one normal beat;
+  same `gc-faith-seen` memory), the panel's closed-door card / "Mark as a
+  closed door…" form / "Set where it led" picker (actions `close`,
+  `redirect`), and a "Closed doors" filter. The big heart is red (by
+  request). The admin never loads Caveat, so faith pages use Space Grotesk /
+  Inter, never `--font-script` (it fell back to Comic Sans on Windows).
