@@ -6,7 +6,7 @@ Devotion tools (services/devotion.py): save_prayer, save_devotion, get_day,
 get_bible_progress. Trivia tools (services/trivia.py, only the daily_trivia
 table): save_trivia, get_trivia. Job search tools (services/jobs.py): list_applications,
 add_application, update_application. Apply queue tools (services/job_drafts.py):
-add_draft, list_drafts (never submit an application anywhere: Glad applies herself). Faithfulness Journal tools
+add_draft, update_draft, list_drafts (never submit an application anywhere: Glad applies herself). Faithfulness Journal tools
 (services/faithfulness.py): list_desires, tag_desires, get_unscanned,
 save_praise_report, save_grateful, link_answer, update_desire, close_door.
 
@@ -49,7 +49,7 @@ INSTRUCTIONS = (
     "for a new role (if it says duplicate, update the existing one instead), update_application "
     "to change a status or next step. Use only facts Glad or the job posting gave; never invent them. "
     "Her apply queue holds application drafts for her review: add_draft saves a tailored draft (fit notes with "
-    "red flags, cover letter, form answers) and list_drafts reads them. Drafts never send anything: Glad approves "
+    "red flags, cover letter, form answers), update_draft fills in more later, and list_drafts reads them. Drafts never send anything: Glad approves "
     "a draft and submits it herself on the company's page. "
     "It also keeps Glad's Faithfulness Journal (its page is called His Promises: 'update His Promises' means update her Faithfulness Journal). After saving a prayer, call tag_desires for it right away: "
     "list the heart's desires in it, reusing existing titles from the list (short titles, e.g. 'A husband', "
@@ -316,6 +316,22 @@ TOOLS += [
         },
         "annotations": {"title": "Add an application draft", "readOnlyHint": False, "destructiveHint": False,
                         "idempotentHint": False, "openWorldHint": False},
+    },
+    {
+        "name": "update_draft",
+        "title": "Update an application draft",
+        "description": "Change fields of one draft in Glad's apply queue by its id (from list_drafts), e.g. add the "
+                       "cover letter or resume file name once Glad picks the role. Only the fields you send change; "
+                       "answers, if sent, replace the whole list. Only drafts To review or Approved; can't change "
+                       "the status, submit or remove a draft.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"id": {"type": "integer"}, **_DRAFT_PROPS},
+            "required": ["id"],
+            "additionalProperties": False,
+        },
+        "annotations": {"title": "Update an application draft", "readOnlyHint": False, "destructiveHint": False,
+                        "idempotentHint": True, "openWorldHint": False},
     },
     {
         "name": "list_drafts",
@@ -585,6 +601,14 @@ def call_tool(name, args, today: date) -> dict:
         tracked = result.get("already_in_tracker")
         return {"saved": True, "id": result["id"],
                 "already_in_tracker": jobs.serialize(tracked) if tracked else None}
+    if name == "update_draft":
+        draft_id = args.get("id")
+        if not isinstance(draft_id, int) or isinstance(draft_id, bool):
+            raise job_drafts.DraftError("id must be a number from list_drafts")
+        row = job_drafts.update_from_claude(draft_id, {k: v for k, v in args.items() if k != "id"})
+        if row is None:
+            raise job_drafts.DraftError(f"No draft with id {draft_id}")
+        return {"saved": True, "draft": job_drafts.serialize(row)}
     if name == "list_drafts":
         rows = job_drafts.list_drafts(args.get("status"), args.get("limit") or 50)
         return {"counts": job_drafts.status_counts(), "returned": len(rows),

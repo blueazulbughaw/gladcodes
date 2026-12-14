@@ -129,6 +129,31 @@ class ConnectorToolTests(unittest.TestCase):
         mock_list.assert_called_once_with("To review", 50)
         self.assertEqual(out["drafts"][0]["answers"][0]["answer"], "Because.")
 
+    @patch("services.job_drafts.update_draft")
+    @patch("services.job_drafts.get_draft", return_value=DRAFT)
+    def test_update_draft(self, _get, mock_update):
+        out = mcp_server.call_tool("update_draft", {"id": 3, "cover_letter": "New"}, TODAY)
+        mock_update.assert_called_once_with(3, {"cover_letter": "New"})
+        self.assertTrue(out["saved"])
+
+    def test_update_draft_refusals(self):
+        with patch("services.job_drafts.get_draft", return_value={**DRAFT, "status": "Submitted"}), \
+                patch("services.job_drafts.update_draft") as mock_update:
+            reply = mcp_server.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                       "params": {"name": "update_draft", "arguments": {"id": 3, "fit": 9}}},
+                                      lambda: TODAY)
+            self.assertTrue(reply["result"]["isError"])
+            mock_update.assert_not_called()
+        with patch("services.job_drafts.get_draft", return_value=None):
+            reply = mcp_server.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                                       "params": {"name": "update_draft", "arguments": {"id": 99, "fit": 9}}},
+                                      lambda: TODAY)
+            self.assertIn("No draft", reply["result"]["content"][0]["text"])
+        for bad in ({"id": 3, "status": "Approved"}, {"id": "3"}):
+            reply = mcp_server.handle({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                                       "params": {"name": "update_draft", "arguments": bad}}, lambda: TODAY)
+            self.assertTrue(reply["result"]["isError"], bad)
+
     def test_bad_input_is_a_tool_error(self):
         reply = mcp_server.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                                    "params": {"name": "add_draft", "arguments": {"company": "Acme", "role": "TPM",
