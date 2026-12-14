@@ -1,12 +1,12 @@
 {% extends "admin/_shell.html" %}
 
-{% block title %}Job search{% endblock %}
+{% block title %}Applications{% endblock %}
 
 {% block content %}
 <div class="container jobs">
   <div class="admin-page-header">
     <div>
-      <h1>Job search</h1>
+      <h1>Applications</h1>
       <span class="admin-meta">Private: just you. Claude can add and update roles through your connector.</span>
     </div>
     <a class="btn btn-primary" href="{{ url_for('admin.jobs_new') }}"><i data-lucide="plus"></i> Add a job</a>

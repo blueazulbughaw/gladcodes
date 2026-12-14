@@ -93,7 +93,12 @@
         <a href="{{ url_for('admin.trivia_page') }}" class="{{ 'active' if request.endpoint == 'admin.trivia_page' }}"><i data-lucide="sparkles"></i><span>Trivia</span></a>
         <a href="{{ url_for('admin.checkin_learnings') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_learnings' }}"><i data-lucide="graduation-cap"></i><span>Learnings</span></a>
         <a href="{{ url_for('admin.simple_list', resource='app_ideas') }}" class="{{ 'active' if res == 'app_ideas' }}"><i data-lucide="lightbulb"></i><span>App ideas</span></a>
-        <a href="{{ url_for('admin.jobs_index') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('admin.jobs') and not request.endpoint.startswith(('admin.jobs_queue', 'admin.jobs_draft')) }}"><i data-lucide="briefcase"></i><span>Job search</span></a>
+      </div>
+    </details>
+    <details class="admin-nav-section" data-nav-group="jobs" open>
+      <summary class="admin-nav-group"><span>Jobs</span><svg class="admin-nav-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></summary>
+      <div class="admin-nav-links">
+        <a href="{{ url_for('admin.jobs_index') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('admin.jobs') and not request.endpoint.startswith(('admin.jobs_queue', 'admin.jobs_draft')) }}"><i data-lucide="briefcase"></i><span>Applications</span></a>
         <a href="{{ url_for('admin.jobs_queue') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith(('admin.jobs_queue', 'admin.jobs_draft')) }}"><i data-lucide="send"></i><span>Apply queue</span></a>
       </div>
     </details>

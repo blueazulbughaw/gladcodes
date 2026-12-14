@@ -363,7 +363,8 @@ yet to gate access to (`blueprints/api/` is still just stubs).
 - **Personal area is separate from the website CMS.** Menu order (by
   request, Dec 2026): View site, My dashboard (`/gc-admin/me`, top level),
   then groups Faith (Prayers, Devotions, Praise report, His Promises), Wellbeing (Mental, Nutrition, Body,
-  Medications), Growth (Trivia, Learnings, App ideas, Job search), Financials
+  Medications), Growth (Trivia, Learnings, App ideas), Jobs (Applications =
+  the tracker, Apply queue; its own group by request, Dec 14 2026), Financials
   (Financial dashboard, Ledgers), Settings (Dashboard settings, Sign-in &
   devices, Connectors), then Website (Site dashboard `/gc-admin/` + all site
   editors, unchanged). **Connectors** is one page `/gc-admin/connectors`
@@ -585,7 +586,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
 - The prayer and devotion pages send `loaded_<box>` for the boxes Duet can fill
   (`checkin.DUET_BOXES`); autosave only writes a box you changed, so a
   page left open can't blank a prayer Duet saved meanwhile.
-- **Job search** (Growth nav, `/gc-admin/jobs`, by request Dec 2026): Glad's
+- **Applications** (Jobs nav, formerly "Job search", `/gc-admin/jobs`, by request Dec 2026): Glad's
   job application tracker, `job_applications` table, all data access in
   `services/jobs.py`. Statuses are `jobs.STATUSES` (To apply, Applied,
   Interviewing, Offer, Rejected, Withdrawn). The page lists roles with status
@@ -602,7 +603,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   (it's rendered as a link); `resume` is free text (usually a .docx file
   name) and is only linked when it's an http(s) URL. Phones show each role as
   a card instead of a sideways table.
-- **Apply queue** (Growth nav, `/gc-admin/jobs/queue`, by request Dec 2026,
+- **Apply queue** (Jobs nav, `/gc-admin/jobs/queue`, by request Dec 2026,
   Phase 1 of "one-tap apply"): application drafts Claude prepares for Glad to
   review, `job_drafts` table, all data access in `services/job_drafts.py`,
   routes in `blueprints/admin/job_queue.py`. Statuses are

@@ -25,7 +25,7 @@
       <button type="submit" name="action" value="approve" class="btn btn-primary"><i data-lucide="check"></i> Approve</button>
       {% if row.status != 'Skipped' %}<button type="submit" name="action" value="skip" class="btn-secondary-admin">Skip</button>{% endif %}
     </form>
-    <small>Approve adds it to your Job search tracker as “To apply”.</small>
+    <small>Approve adds it to your Applications tracker as “To apply”.</small>
     {% elif row.status == 'Approved' %}
     {% if row.job_url %}<a class="btn btn-primary" href="{{ row.job_url }}" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i> Open the company's apply page</a>{% endif %}
     <form method="post" action="{{ url_for('admin.jobs_draft_decide', draft_id=row.id) }}">
