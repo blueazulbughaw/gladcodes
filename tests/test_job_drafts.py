@@ -246,6 +246,84 @@ class PageTests(unittest.TestCase):
         self.assertIn("no-store", down.headers["Cache-Control"])
 
 
+QUESTIONS = json.dumps([{"question": "Did you work with legal?", "answer": "", "used": False},
+                        {"question": "Team size?", "answer": "15", "used": False}])
+ASKED = {**DRAFT, "questions": QUESTIONS}
+
+
+class QuestionTests(unittest.TestCase):
+    def test_clean_and_serialize(self):
+        values = job_drafts.clean({"questions": [{"question": " Legal? "}]}, partial=True)
+        self.assertEqual(json.loads(values["questions"]), [{"question": "Legal?", "answer": "", "used": False}])
+        for bad in ("x", [{"question": ""}], [{"question": "q", "used": "yes"}], [{"question": "q", "x": 1}],
+                    [{"question": "q"}] * (job_drafts.MAX_QUESTIONS + 1)):
+            with self.assertRaises(job_drafts.DraftError, msg=bad):
+                job_drafts.clean({"questions": bad}, partial=True)
+        out = job_drafts.serialize(ASKED)
+        self.assertEqual(out["questions_unanswered"], 1)
+        self.assertEqual(out["questions_to_read"], 1)
+        self.assertEqual(job_drafts.serialize(DRAFT)["questions"], [])
+
+    def test_claude_resend_keeps_answers(self):
+        merged = job_drafts.keep_answers(job_drafts.questions_of(ASKED),
+                                         [{"question": "Team size?", "answer": "", "used": True}])
+        self.assertEqual(merged, [{"question": "Team size?", "answer": "15", "used": True}])
+
+    @patch("services.job_drafts.execute")
+    def test_glad_answers_match_by_text(self, mock_exec):
+        with patch("services.job_drafts.get_draft", return_value=ASKED):
+            job_drafts.save_question_answers(3, {"Did you work with legal?": " No ", "Gone question": "x"})
+        saved = json.loads(mock_exec.call_args[0][1][0])
+        self.assertEqual(saved[0], {"question": "Did you work with legal?", "answer": "No", "used": False})
+        self.assertEqual(saved[1]["answer"], "15")
+        mock_exec.reset_mock()
+        with patch("services.job_drafts.get_draft", return_value=ASKED):  # nothing changed -> no write
+            job_drafts.save_question_answers(3, {"Team size?": "15"})
+        mock_exec.assert_not_called()
+
+    @patch("services.job_drafts.update_draft")
+    @patch("services.job_drafts.get_draft", return_value=ASKED)
+    def test_connector_update_keeps_answers(self, _get, mock_update):
+        mcp_server.call_tool("update_draft", {"id": 3, "questions": [{"question": "Team size?", "used": True}]}, TODAY)
+        self.assertEqual(mock_update.call_args[0][1]["questions"],
+                         [{"question": "Team size?", "answer": "15", "used": True}])
+
+
+class QuestionPageTests(unittest.TestCase):
+    def setUp(self):
+        PageTests.setUp(self)
+        self.ask = patch("blueprints.admin.job_queue.job_drafts.get_draft", return_value=ASKED)
+        self.ask.start()
+
+    def tearDown(self):
+        self.ask.stop()
+        PageTests.tearDown(self)
+
+    def test_questions_shown(self):
+        html = self.client.get("/gc-admin/jobs/queue/3").get_data(as_text=True)
+        self.assertIn("Questions for you", html)
+        self.assertIn("Did you work with legal?", html)
+        self.assertIn("1 to answer", html)
+
+    @patch("blueprints.admin.job_queue.job_drafts.save_question_answers", return_value=ASKED)
+    def test_autosave(self, mock_save):
+        resp = self.client.post("/gc-admin/jobs/queue/3/questions", headers={"X-Requested-With": "fetch"}, data={
+            "csrf_token": "test-csrf", "q_text": ["Did you work with legal?", "Team size?"], "q_answer": ["No", "15"]})
+        self.assertEqual(resp.get_json(), {"ok": True, "unanswered": 1})
+        mock_save.assert_called_once_with(3, {"Did you work with legal?": "No", "Team size?": "15"})
+
+    @patch("blueprints.admin.job_queue.job_drafts.approve", return_value=41)
+    def test_approve_warns_until_answered(self, mock_approve):
+        resp = self.client.post("/gc-admin/jobs/queue/3/decide", data={"csrf_token": "test-csrf", "action": "approve"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("Approve anyway", resp.get_data(as_text=True))
+        mock_approve.assert_not_called()
+        resp = self.client.post("/gc-admin/jobs/queue/3/decide",
+                                data={"csrf_token": "test-csrf", "action": "approve_anyway"})
+        self.assertEqual(resp.status_code, 302)
+        mock_approve.assert_called_once_with(3, TODAY)
+
+
 import mfa_stub  # noqa: E402  (authenticator check needs the DB; see test_mfa.py)
 
 

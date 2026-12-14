@@ -1113,6 +1113,14 @@ a.overview-card { text-decoration: none; color: inherit; }
 .draft-answer input { font-weight: 600; }
 .draft-answer .copy-btn { justify-self: start; }
 .draft-upload { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.draft-questions { background: rgba(231, 169, 60, 0.10); border-radius: 14px; padding: 1rem 1.1rem; }
+.draft-q-count { font-size: 0.8rem; font-weight: 600; border-radius: 999px; padding: 0.15rem 0.6rem; background: var(--card); }
+.draft-q { display: grid; gap: 0.35rem; margin-bottom: 0.9rem; }
+.draft-q label { font-weight: 600; }
+.draft-q textarea { width: 100%; }
+.draft-q small { color: var(--success); }
+.draft-q--used { opacity: 0.75; }
+.queue-questions { font-size: 0.82rem; font-weight: 600; color: #9a6c14; }
 
 /* Daily trivia (/gc-admin/trivia) -------------------------------------------- */
 .trivia-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; align-items: start; }

@@ -4,6 +4,11 @@ connector (add_draft) with the fit notes, the tailored cover letter and the
 form answers; Glad reviews it on /gc-admin/jobs/queue, can attach the
 tailored resume file, and taps Approve, Skip or "I submitted".
 
+"Questions for you" (`questions` column): when Claude isn't sure of a fact
+it asks here instead of guessing. Glad answers in the box on the page
+(autosaves); the next run reads the answers, fixes the draft and marks each
+question used. Approve warns while any question is unanswered.
+
 Nothing here ever sends an application anywhere. The site only stores and
 shows; Glad presses Submit herself on the company's own page. Approving
 puts the role in the tracker (job_applications, services/jobs.py) as
@@ -26,6 +31,7 @@ TEXT_LIMITS = {"fit_notes": 5000, "cover_letter": 20000}
 MAX_ANSWERS = 40
 MAX_QUESTION = 1000
 MAX_ANSWER = 5000
+MAX_QUESTIONS = 20
 MAX_LIST = 200
 
 # Tailored resume attached on the review page (stored in the DB, never on disk
@@ -38,7 +44,7 @@ FILE_TYPES = {
 
 # Columns read for lists (never the file bytes).
 _LIST_COLUMNS = ("id, company, role, location, fit, job_url, source, resume, fit_notes, cover_letter, answers, "
-                 "status, application_id, resume_file_name, created_at, updated_at")
+                 "questions, status, application_id, resume_file_name, created_at, updated_at")
 
 
 class DraftError(ValueError):
@@ -70,11 +76,40 @@ def clean_answers(value):
     return out
 
 
+def clean_questions(value):
+    """-> list of {"question", "answer", "used"}. Claude sends questions
+    (answer usually empty); Glad fills the answers on the page."""
+    if value is None or value == "":
+        return []
+    if not isinstance(value, list):
+        raise DraftError("questions must be a list of {question, answer, used}")
+    if len(value) > MAX_QUESTIONS:
+        raise DraftError(f"too many questions (max {MAX_QUESTIONS})")
+    out = []
+    for number, item in enumerate(value, start=1):
+        if not isinstance(item, dict) or set(item) - {"question", "answer", "used"}:
+            raise DraftError(f"question {number} must be {{question, answer, used}}")
+        question = item.get("question")
+        answer = item.get("answer") or ""
+        used = item.get("used", False)
+        if not isinstance(question, str) or not question.strip():
+            raise DraftError(f"question {number} needs text")
+        if not isinstance(answer, str):
+            raise DraftError(f"question {number}: answer must be text")
+        if not isinstance(used, bool):
+            raise DraftError(f"question {number}: used must be true or false")
+        question, answer = question.strip(), answer.strip()
+        if len(question) > MAX_QUESTION or len(answer) > MAX_ANSWER:
+            raise DraftError(f"question {number} is too long")
+        out.append({"question": question, "answer": answer, "used": used})
+    return out
+
+
 def clean(data, partial=False):
     """Validate a draft -> {column: value}. Unknown keys are refused."""
     if not isinstance(data, dict):
         raise DraftError("expected an object")
-    allowed = set(SHARED_FIELDS) | set(TEXT_LIMITS) | {"answers"}
+    allowed = set(SHARED_FIELDS) | set(TEXT_LIMITS) | {"answers", "questions"}
     unknown = [k for k in data if k not in allowed]
     if unknown:
         raise DraftError(f"unknown field(s): {', '.join(sorted(unknown))}")
@@ -102,6 +137,8 @@ def clean(data, partial=False):
         out[name] = value or None
     if "answers" in data:
         out["answers"] = json.dumps(clean_answers(data["answers"]), ensure_ascii=False)
+    if "questions" in data:
+        out["questions"] = json.dumps(clean_questions(data["questions"]), ensure_ascii=False)
     return out
 
 
@@ -113,6 +150,19 @@ def answers_of(row):
     return value if isinstance(value, list) else []
 
 
+def questions_of(row):
+    try:
+        value = json.loads(row.get("questions") or "[]")
+    except ValueError:
+        return []
+    return [q for q in value if isinstance(q, dict) and q.get("question")] if isinstance(value, list) else []
+
+
+def unanswered(row):
+    """Questions still waiting for Glad's answer."""
+    return [q for q in questions_of(row) if not (q.get("answer") or "").strip()]
+
+
 def serialize(row):
     """DB row -> JSON-safe dict for the connector (no file bytes)."""
     if row is None:
@@ -121,6 +171,10 @@ def serialize(row):
     out["fit_notes"] = row.get("fit_notes")
     out["cover_letter"] = row.get("cover_letter")
     out["answers"] = answers_of(row)
+    questions = questions_of(row)
+    out["questions"] = questions
+    out["questions_to_read"] = sum(1 for q in questions if q.get("answer") and not q.get("used"))
+    out["questions_unanswered"] = len(unanswered(row))
     out["resume_file_attached"] = bool(row.get("resume_file_name"))
     created = row.get("created_at")
     out["created_at"] = created.isoformat() if created else None
@@ -209,8 +263,41 @@ def update_from_claude(draft_id, data):
         return None
     if row["status"] not in EDITABLE_BY_CLAUDE:
         raise DraftError(f"This draft is {row['status']}; only drafts To review or Approved can be changed.")
+    if "questions" in data:
+        data = {**data, "questions": keep_answers(questions_of(row), clean_questions(data["questions"]))}
     update_draft(draft_id, data)
     return get_draft(draft_id)
+
+
+def keep_answers(old, new):
+    """Claude resending the list never wipes an answer Glad already gave:
+    a question sent with an empty answer keeps the saved one (same text)."""
+    saved = {q["question"]: q.get("answer") or "" for q in old}
+    return [{**q, "answer": q["answer"] or saved.get(q["question"], "")} for q in new]
+
+
+def save_question_answers(draft_id, answers):
+    """Glad's answers from the page: {question text: answer}. Matched by
+    text, so a list Claude changed meanwhile can't put an answer under the
+    wrong question. Editing an answer makes it unread again. -> row."""
+    row = get_draft(draft_id)
+    if not row:
+        return None
+    changed = False
+    questions = questions_of(row)
+    for q in questions:
+        if q["question"] not in answers:
+            continue
+        answer = (answers[q["question"]] or "").strip()
+        if len(answer) > MAX_ANSWER:
+            raise DraftError("That answer is too long (max 5,000 characters).")
+        if answer != (q.get("answer") or ""):
+            q["answer"], q["used"] = answer, False
+            changed = True
+    if changed:
+        _set(draft_id, {"questions": json.dumps(questions, ensure_ascii=False)})
+        row = get_draft(draft_id)
+    return row
 
 
 def _set(draft_id, values):
