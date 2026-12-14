@@ -93,7 +93,8 @@
         <a href="{{ url_for('admin.trivia_page') }}" class="{{ 'active' if request.endpoint == 'admin.trivia_page' }}"><i data-lucide="sparkles"></i><span>Trivia</span></a>
         <a href="{{ url_for('admin.checkin_learnings') }}" class="{{ 'active' if request.endpoint == 'admin.checkin_learnings' }}"><i data-lucide="graduation-cap"></i><span>Learnings</span></a>
         <a href="{{ url_for('admin.simple_list', resource='app_ideas') }}" class="{{ 'active' if res == 'app_ideas' }}"><i data-lucide="lightbulb"></i><span>App ideas</span></a>
-        <a href="{{ url_for('admin.jobs_index') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('admin.jobs') }}"><i data-lucide="briefcase"></i><span>Job search</span></a>
+        <a href="{{ url_for('admin.jobs_index') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('admin.jobs') and not request.endpoint.startswith(('admin.jobs_queue', 'admin.jobs_draft')) }}"><i data-lucide="briefcase"></i><span>Job search</span></a>
+        <a href="{{ url_for('admin.jobs_queue') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith(('admin.jobs_queue', 'admin.jobs_draft')) }}"><i data-lucide="send"></i><span>Apply queue</span></a>
       </div>
     </details>
     <details class="admin-nav-section" data-nav-group="financials" open>

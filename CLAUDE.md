@@ -602,6 +602,24 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   (it's rendered as a link); `resume` is free text (usually a .docx file
   name) and is only linked when it's an http(s) URL. Phones show each role as
   a card instead of a sideways table.
+- **Apply queue** (Growth nav, `/gc-admin/jobs/queue`, by request Dec 2026,
+  Phase 1 of "one-tap apply"): application drafts Claude prepares for Glad to
+  review, `job_drafts` table, all data access in `services/job_drafts.py`,
+  routes in `blueprints/admin/job_queue.py`. Statuses are
+  `job_drafts.STATUSES` (To review, Approved, Submitted, Skipped). A draft
+  holds fit notes (with red flags), the cover letter, the form answers (JSON
+  list of {question, answer}, each with a Copy button) and an optional
+  tailored resume (.docx/.pdf, max 2 MB, extension + file signature checked,
+  stored as a MEDIUMBLOB, never on disk or in /static, downloaded only behind
+  the login). Approve adds the role to the tracker as "To apply" (or links the
+  same company+role already there); "I submitted" moves that tracker row to
+  Applied. **The site never submits an application anywhere** (deliberate:
+  Greenhouse/Lever/Ashby submit APIs need the employer's key, and LinkedIn and
+  Indeed forbid bots): Glad opens the company's page and presses Submit
+  herself. Connector tools: `add_draft` (refuses an open, non-Skipped draft
+  for the same company+role unless `allow_duplicate`; says if the role is
+  already in the tracker) and `list_drafts`. The connector can't approve,
+  submit or delete a draft; only the page can.
 - **Daily trivia** (Growth nav, `/gc-admin/trivia?date=…`, by request Dec
   2026): 3 cards a day that Claude Duet saves through the connector
   (`save_trivia`, `get_trivia`; same ask/replace/add rule as devotions). Data

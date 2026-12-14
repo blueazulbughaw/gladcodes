@@ -92,6 +92,8 @@ def back_url():
                             "admin.money_index", "admin.money_dashboard", "admin.jobs_index", "admin.trivia_page",
                             "admin.praise_page", "admin.faithfulness_page")):
         return url_for("admin.personal_dashboard")
+    if endpoint.startswith("admin.jobs_draft"):
+        return url_for("admin.jobs_queue")
     name = endpoint.split(".", 1)[-1]
     index = f"admin.{name.rsplit('_', 1)[0]}_index"  # journal_edit -> journal_index
     if index != endpoint and index in current_app.view_functions:

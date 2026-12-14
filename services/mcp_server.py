@@ -5,7 +5,8 @@ the official MCP SDK needs Python 3.10+ and the server runs 3.9.
 Devotion tools (services/devotion.py): save_prayer, save_devotion, get_day,
 get_bible_progress. Trivia tools (services/trivia.py, only the daily_trivia
 table): save_trivia, get_trivia. Job search tools (services/jobs.py): list_applications,
-add_application, update_application. Faithfulness Journal tools
+add_application, update_application. Apply queue tools (services/job_drafts.py):
+add_draft, list_drafts (never submit an application anywhere: Glad applies herself). Faithfulness Journal tools
 (services/faithfulness.py): list_desires, tag_desires, get_unscanned,
 save_praise_report, save_grateful, link_answer, update_desire, close_door.
 
@@ -23,7 +24,7 @@ arithmetic.
 import json
 from datetime import date
 
-from services import devotion, faithfulness, jobs, reminders, trivia
+from services import devotion, faithfulness, job_drafts, jobs, reminders, trivia
 
 SERVER_NAME = "glad-codes-devotions"
 SERVER_VERSION = "1.2.0"
@@ -47,6 +48,9 @@ INSTRUCTIONS = (
     "It also holds Glad's job search tracker: list_applications to see roles, add_application "
     "for a new role (if it says duplicate, update the existing one instead), update_application "
     "to change a status or next step. Use only facts Glad or the job posting gave; never invent them. "
+    "Her apply queue holds application drafts for her review: add_draft saves a tailored draft (fit notes with "
+    "red flags, cover letter, form answers) and list_drafts reads them. Drafts never send anything: Glad approves "
+    "a draft and submits it herself on the company's page. "
     "It also keeps Glad's Faithfulness Journal (its page is called His Promises: 'update His Promises' means update her Faithfulness Journal). After saving a prayer, call tag_desires for it right away: "
     "list the heart's desires in it, reusing existing titles from the list (short titles, e.g. 'A husband', "
     "'Green card', 'Keep me safe today'), with intensity 1 passing, 2 clear ask, 3 pleading, and kind 'life' "
@@ -271,6 +275,62 @@ TOOLS += [
         },
         "annotations": {"title": "Update a job", "readOnlyHint": False, "destructiveHint": False,
                         "idempotentHint": True, "openWorldHint": False},
+    },
+]
+
+
+_DRAFT_PROPS = {
+    "company": _JOB_PROPS["company"],
+    "role": _JOB_PROPS["role"],
+    "location": _JOB_PROPS["location"],
+    "fit": _JOB_PROPS["fit"],
+    "job_url": {"type": "string", "description": "The real apply link on the company's own page (https://)."},
+    "source": _JOB_PROPS["source"],
+    "resume": {"type": "string", "description": "File name of the tailored resume made for this role (Glad attaches "
+                                                "the file on the review page)."},
+    "fit_notes": {"type": "string", "description": "Short fit check for Glad: score reason, top matches, gaps, "
+                                                   "red flags. Plain text, max 5,000 characters."},
+    "cover_letter": {"type": "string", "description": "The tailored cover letter, ready to paste. Max 20,000 characters."},
+    "answers": {
+        "type": "array", "maxItems": job_drafts.MAX_ANSWERS,
+        "description": "The application form's questions with Glad's answers, from her verified history only.",
+        "items": {"type": "object", "properties": {"question": {"type": "string"}, "answer": {"type": "string"}},
+                  "required": ["question", "answer"], "additionalProperties": False},
+    },
+}
+
+TOOLS += [
+    {
+        "name": "add_draft",
+        "title": "Add an application draft",
+        "description": "Put a tailored application draft in Glad's apply queue for her review. It sends nothing: "
+                       "Glad reviews, approves and submits it herself on the company's page. Use only facts from "
+                       "her verified history and the posting. If an open draft for the same company and role "
+                       "exists, nothing is saved and it comes back; call again with allow_duplicate true only for "
+                       "a second opening. already_in_tracker shows if the role is in her tracker already.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {**_DRAFT_PROPS, "allow_duplicate": {"type": "boolean", "default": False}},
+            "required": ["company", "role"],
+            "additionalProperties": False,
+        },
+        "annotations": {"title": "Add an application draft", "readOnlyHint": False, "destructiveHint": False,
+                        "idempotentHint": False, "openWorldHint": False},
+    },
+    {
+        "name": "list_drafts",
+        "title": "List application drafts",
+        "description": "Read Glad's apply queue, newest first, with counts per status (To review, Approved, "
+                       "Submitted, Skipped).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "status": {"type": "string", "enum": list(job_drafts.STATUSES)},
+                "limit": {"type": "integer", "minimum": 1, "maximum": job_drafts.MAX_LIST, "default": 50},
+            },
+            "additionalProperties": False,
+        },
+        "annotations": {"title": "List application drafts", "readOnlyHint": True, "openWorldHint": False},
     },
 ]
 
@@ -516,6 +576,19 @@ def call_tool(name, args, today: date) -> dict:
         if row is None:
             raise jobs.JobError(f"No application with id {job_id}")
         return {"saved": True, "application": jobs.serialize(row)}
+    if name == "add_draft":
+        data = {k: v for k, v in args.items() if k != "allow_duplicate"}
+        result = job_drafts.add_draft(data, bool(args.get("allow_duplicate")))
+        if result.get("duplicate"):
+            return {"saved": False, "duplicate": True, "existing": job_drafts.serialize(result["existing"]),
+                    "message": "An open draft for this company and role is already in the queue. Nothing was added."}
+        tracked = result.get("already_in_tracker")
+        return {"saved": True, "id": result["id"],
+                "already_in_tracker": jobs.serialize(tracked) if tracked else None}
+    if name == "list_drafts":
+        rows = job_drafts.list_drafts(args.get("status"), args.get("limit") or 50)
+        return {"counts": job_drafts.status_counts(), "returned": len(rows),
+                "drafts": [job_drafts.serialize(r) for r in rows]}
     if name in FAITH_TOOLS:
         return _faith_tool(name, args, today)
     raise RpcError(-32602, f"Unknown tool: {name}")
@@ -631,7 +704,8 @@ def _dispatch(method, params, today_fn):
         name = params.get("name")
         try:
             return _tool_result(call_tool(name, params.get("arguments") or {}, today_fn()))
-        except (devotion.DevotionError, trivia.TriviaError, jobs.JobError, faithfulness.FaithError) as err:
+        except (devotion.DevotionError, trivia.TriviaError, jobs.JobError, job_drafts.DraftError,
+                faithfulness.FaithError) as err:
             return _tool_result(str(err), is_error=True)
     raise RpcError(-32601, f"Method not found: {method}")
 

@@ -981,3 +981,33 @@ CREATE TABLE IF NOT EXISTS reminder_sends (
     sent_at DATETIME NOT NULL,
     PRIMARY KEY (send_date, kind)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Apply queue (services/job_drafts.py, /gc-admin/jobs/queue, connector
+-- add_draft / list_drafts). Application drafts Claude prepares for Glad to
+-- review: fit notes, cover letter, form answers (JSON text: a list of
+-- {question, answer}) and an optional tailored resume file she attaches on
+-- the page (stored here, never on disk or in /static). status is one of
+-- job_drafts.STATUSES. application_id = the tracker row made on Approve.
+-- Nothing is ever sent from the site: Glad submits on the company's page.
+-- Private: nothing public reads it.
+CREATE TABLE IF NOT EXISTS job_drafts (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    company VARCHAR(200) NOT NULL,
+    role VARCHAR(300) NOT NULL,
+    location VARCHAR(200) NULL,
+    fit TINYINT NULL,
+    job_url VARCHAR(1000) NULL,
+    source VARCHAR(100) NULL,
+    resume VARCHAR(1000) NULL,
+    fit_notes TEXT NULL,
+    cover_letter MEDIUMTEXT NULL,
+    answers MEDIUMTEXT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'To review',
+    application_id INT NULL,
+    resume_file_name VARCHAR(255) NULL,
+    resume_file MEDIUMBLOB NULL,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL,
+    INDEX idx_job_drafts_status (status),
+    INDEX idx_job_drafts_company (company)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
