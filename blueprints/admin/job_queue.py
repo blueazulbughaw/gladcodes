@@ -1,0 +1,102 @@
+"""Apply queue (/gc-admin/jobs/queue): application drafts Claude prepared
+for Glad to review. She edits the cover letter and answers, attaches the
+tailored resume, then taps Approve (adds the role to the tracker), opens
+the company's page to apply herself, and taps "I submitted" (tracker ->
+Applied). Nothing is ever sent from here. Data access is in
+services/job_drafts.py."""
+from urllib.parse import quote
+
+from flask import Response, abort, redirect, render_template, request, url_for
+
+from services import job_drafts
+
+from . import admin_bp
+from .checkin import local_today
+
+EDIT_FIELDS = ("company", "role", "location", "fit", "job_url", "source", "resume", "fit_notes", "cover_letter")
+
+
+def _queue_url(status=None):
+    return url_for("admin.jobs_queue", status=status) if status else url_for("admin.jobs_queue")
+
+
+def _draft_or_404(draft_id):
+    row = job_drafts.get_draft(draft_id)
+    if not row:
+        abort(404)
+    return row
+
+
+def _render_draft(row, error=None, notice=None):
+    return render_template("jobs_draft.html", row=row, answers=job_drafts.answers_of(row), error=error,
+                           notice=notice, status_keys=job_drafts.STATUS_KEYS)
+
+
+@admin_bp.route("/jobs/queue")
+def jobs_queue():
+    status = request.args.get("status")
+    if status not in job_drafts.STATUSES:
+        status = "To review"
+    counts = job_drafts.status_counts()
+    return render_template("jobs_queue.html", rows=job_drafts.list_drafts(status=status), counts=counts,
+                           status=status, statuses=job_drafts.STATUSES, status_keys=job_drafts.STATUS_KEYS)
+
+
+@admin_bp.route("/jobs/queue/<int:draft_id>", methods=["GET", "POST"])
+def jobs_draft(draft_id):
+    row = _draft_or_404(draft_id)
+    if request.method == "GET":
+        return _render_draft(row)
+    questions = request.form.getlist("question")
+    answers = request.form.getlist("answer")
+    data = {name: request.form.get(name, "") for name in EDIT_FIELDS}
+    data["answers"] = [{"question": q, "answer": a} for q, a in zip(questions, answers) if q.strip()]
+    try:
+        job_drafts.update_draft(draft_id, data)
+    except job_drafts.DraftError as err:
+        return _render_draft({**row, **{k: v for k, v in data.items() if k != "answers"}}, error=str(err))
+    return _render_draft(job_drafts.get_draft(draft_id), notice="Saved.")
+
+
+@admin_bp.route("/jobs/queue/<int:draft_id>/resume", methods=["GET", "POST"])
+def jobs_draft_resume(draft_id):
+    """GET downloads the attached resume, POST attaches one (read in
+    memory, size and file signature checked, stored in the DB)."""
+    if request.method == "GET":
+        found = job_drafts.get_resume_file(draft_id)
+        if not found:
+            abort(404)
+        name = found["resume_file_name"]
+        response = Response(bytes(found["resume_file"]), mimetype=job_drafts.mimetype_for(name))
+        response.headers["Content-Disposition"] = f"attachment; filename*=UTF-8''{quote(name)}"
+        response.headers["Cache-Control"] = "private, no-store"
+        return response
+    row = _draft_or_404(draft_id)
+    upload = request.files.get("file")
+    if not upload or not upload.filename:
+        return _render_draft(row, error="Choose a .docx or .pdf file first.")
+    raw = upload.stream.read(job_drafts.MAX_FILE_BYTES + 1)
+    try:
+        job_drafts.attach_resume(draft_id, upload.filename, raw)
+    except job_drafts.DraftError as err:
+        return _render_draft(row, error=str(err))
+    return _render_draft(job_drafts.get_draft(draft_id), notice="Resume attached.")
+
+
+@admin_bp.route("/jobs/queue/<int:draft_id>/decide", methods=["POST"])
+def jobs_draft_decide(draft_id):
+    _draft_or_404(draft_id)
+    action = request.form.get("action")
+    if action == "approve":
+        job_drafts.approve(draft_id, local_today())
+        return redirect(url_for("admin.jobs_draft", draft_id=draft_id))
+    if action == "submitted":
+        job_drafts.mark_submitted(draft_id, local_today())
+        return redirect(_queue_url("Approved"))
+    if action == "skip":
+        job_drafts.skip(draft_id)
+        return redirect(_queue_url())
+    if action == "delete":
+        job_drafts.delete_draft(draft_id)
+        return redirect(_queue_url())
+    abort(400)

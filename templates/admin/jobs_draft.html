@@ -1,0 +1,120 @@
+{% extends "admin/_shell.html" %}
+
+{% block title %}{{ row.company }} – {{ row.role }}{% endblock %}
+
+{% macro val(name) %}{% set v = row.get(name) %}{{ v if v is not none else '' }}{% endmacro %}
+
+{% block content %}
+<div class="container jobs draft">
+  <div class="admin-page-header">
+    <div>
+      <h1>{{ row.company }}</h1>
+      <span class="admin-meta">{{ row.role }}{% if row.location %} · {{ row.location }}{% endif %}{% if row.fit %} · Fit {{ row.fit }}/10{% endif %}</span>
+    </div>
+    <span class="draft-status draft-status--{{ status_keys.get(row.status, 'to-review') }}">{{ row.status }}</span>
+  </div>
+
+  {% if error %}<p class="admin-error">{{ error }}</p>{% endif %}
+  {% if notice %}<p class="jobs-notice">{{ notice }}</p>{% endif %}
+
+  {# The decision bar: one step at a time. #}
+  <div class="draft-steps">
+    {% if row.status == 'To review' or row.status == 'Skipped' %}
+    <form method="post" action="{{ url_for('admin.jobs_draft_decide', draft_id=row.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" name="action" value="approve" class="btn btn-primary"><i data-lucide="check"></i> Approve</button>
+      {% if row.status != 'Skipped' %}<button type="submit" name="action" value="skip" class="btn-secondary-admin">Skip</button>{% endif %}
+    </form>
+    <small>Approve adds it to your Job search tracker as “To apply”.</small>
+    {% elif row.status == 'Approved' %}
+    {% if row.job_url %}<a class="btn btn-primary" href="{{ row.job_url }}" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i> Open the company's apply page</a>{% endif %}
+    <form method="post" action="{{ url_for('admin.jobs_draft_decide', draft_id=row.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" name="action" value="submitted" class="btn-secondary-admin"><i data-lucide="send"></i> I submitted</button>
+    </form>
+    <small>Copy your answers below into the form there, press Submit on their page, then tap “I submitted”.</small>
+    {% else %}
+    <p>Submitted. Your tracker shows it as Applied.</p>
+    {% endif %}
+  </div>
+
+  {% if row.fit_notes %}
+  <section class="draft-section">
+    <h2>Why it fits, and red flags</h2>
+    <div class="draft-notes">{{ row.fit_notes }}</div>
+  </section>
+  {% endif %}
+
+  <section class="draft-section">
+    <h2>Tailored resume</h2>
+    {% if row.resume_file_name %}
+    <p><a href="{{ url_for('admin.jobs_draft_resume', draft_id=row.id) }}"><i data-lucide="download"></i> {{ row.resume_file_name }}</a></p>
+    {% elif row.resume %}
+    <p class="jobs-sub">Claude made: {{ row.resume }}</p>
+    {% endif %}
+    <form method="post" action="{{ url_for('admin.jobs_draft_resume', draft_id=row.id) }}" enctype="multipart/form-data" class="draft-upload">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="file" name="file" accept=".docx,.pdf" required aria-label="Resume file">
+      <button type="submit" class="btn-secondary-admin">{{ 'Replace' if row.resume_file_name else 'Attach' }}</button>
+    </form>
+  </section>
+
+  <form method="post" class="admin-form draft-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <section class="draft-section">
+      <h2>Cover letter <button type="button" class="btn-link copy-btn" data-copy-from="cover_letter">Copy</button></h2>
+      <textarea id="cover_letter" name="cover_letter" rows="14" maxlength="20000">{{ val('cover_letter') }}</textarea>
+    </section>
+
+    <section class="draft-section">
+      <h2>Form answers</h2>
+      {% for a in answers %}
+      <div class="draft-answer">
+        <input type="text" name="question" value="{{ a.question }}" maxlength="1000" aria-label="Question {{ loop.index }}">
+        <textarea id="answer_{{ loop.index }}" name="answer" rows="3" maxlength="5000" aria-label="Answer {{ loop.index }}">{{ a.answer }}</textarea>
+        <button type="button" class="btn-link copy-btn" data-copy-from="answer_{{ loop.index }}">Copy</button>
+      </div>
+      {% endfor %}
+      <div class="draft-answer draft-answer--new">
+        <input type="text" name="question" maxlength="1000" placeholder="Add a question" aria-label="New question">
+        <textarea name="answer" rows="2" maxlength="5000" placeholder="Answer" aria-label="New answer"></textarea>
+      </div>
+      <small class="jobs-sub">To remove a question, clear its question box and save.</small>
+    </section>
+
+    <details class="draft-section">
+      <summary>Job details</summary>
+      <label class="admin-field"><span>Company</span><input type="text" name="company" value="{{ val('company') }}" required maxlength="200"></label>
+      <label class="admin-field"><span>Role</span><input type="text" name="role" value="{{ val('role') }}" required maxlength="300"></label>
+      <div class="jobs-form-row">
+        <label class="admin-field"><span>Location</span><input type="text" name="location" value="{{ val('location') }}" maxlength="200"></label>
+        <label class="admin-field"><span>Fit (1–10)</span><input type="number" name="fit" min="1" max="10" value="{{ val('fit') }}"></label>
+      </div>
+      <label class="admin-field"><span>Apply link</span><input type="url" name="job_url" value="{{ val('job_url') }}" maxlength="1000" placeholder="https://"></label>
+      <label class="admin-field"><span>Found on</span><input type="text" name="source" value="{{ val('source') }}" maxlength="100"></label>
+      <label class="admin-field"><span>Resume file name</span><input type="text" name="resume" value="{{ val('resume') }}" maxlength="1000"></label>
+      <label class="admin-field"><span>Why it fits, and red flags</span><textarea name="fit_notes" rows="5" maxlength="5000">{{ val('fit_notes') }}</textarea></label>
+    </details>
+
+    <button type="submit" class="btn btn-primary">Save changes</button>
+  </form>
+
+  <form method="post" action="{{ url_for('admin.jobs_draft_decide', draft_id=row.id) }}" class="jobs-delete" onsubmit="return confirm('Delete this draft? Its row in the tracker stays.');">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" name="action" value="delete" class="btn-link btn-link-danger">Delete draft</button>
+  </form>
+</div>
+<script>
+  document.querySelectorAll(".copy-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var box = document.getElementById(btn.dataset.copyFrom);
+      if (!box || !navigator.clipboard) return;
+      navigator.clipboard.writeText(box.value).then(function () {
+        btn.textContent = "Copied";
+        setTimeout(function () { btn.textContent = "Copy"; }, 1500);
+      });
+    });
+  });
+</script>
+{% endblock %}

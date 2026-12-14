@@ -1,0 +1,40 @@
+{% extends "admin/_shell.html" %}
+
+{% block title %}Apply queue{% endblock %}
+
+{% block content %}
+<div class="container jobs">
+  <div class="admin-page-header">
+    <div>
+      <h1>Apply queue</h1>
+      <span class="admin-meta">Drafts Claude prepared for you. Review, approve, then apply on the company's page. Nothing is sent from here.</span>
+    </div>
+    <a class="btn-secondary-admin" href="{{ url_for('admin.jobs_index') }}"><i data-lucide="briefcase"></i> Job search</a>
+  </div>
+
+  <nav class="jobs-filters" aria-label="Filter by status">
+    {% for s in statuses %}
+    <a href="{{ url_for('admin.jobs_queue', status=s) }}" class="jobs-filter{{ ' active' if status == s }}">{{ s }} <b>{{ counts[s] }}</b></a>
+    {% endfor %}
+  </nav>
+
+  <div class="queue-list">
+    {% for r in rows %}
+    <a class="queue-card" href="{{ url_for('admin.jobs_draft', draft_id=r.id) }}">
+      <div class="queue-card-main">
+        <strong>{{ r.company }}</strong>
+        <span>{{ r.role }}</span>
+        {% if r.location %}<span class="jobs-sub">{{ r.location }}</span>{% endif %}
+      </div>
+      <div class="queue-card-side">
+        {% if r.fit %}<span class="queue-fit" title="Fit score">{{ r.fit }}/10</span>{% endif %}
+        {% if r.resume_file_name %}<i data-lucide="file-text" title="Resume attached"></i>{% endif %}
+        <span class="queue-date">{{ r.created_at.strftime('%b') }} {{ r.created_at.day }}</span>
+      </div>
+    </a>
+    {% else %}
+    <p class="admin-empty">{% if status == 'To review' %}Nothing to review right now. Claude adds drafts here after a job search.{% else %}No drafts marked “{{ status }}”.{% endif %}</p>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

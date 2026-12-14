@@ -312,7 +312,7 @@ class McpEndpointTests(Base):
         tools = self.rpc("tools/list").get_json()["result"]["tools"]
         self.assertEqual([t["name"] for t in tools], ["save_prayer", "save_devotion", "get_day", "get_bible_progress",
                                                    "save_trivia", "get_trivia",
-                                                   "list_applications", "add_application", "update_application",
+                                                   "list_applications", "add_application", "update_application", "add_draft", "list_drafts",
                                                    "list_desires", "tag_desires", "get_unscanned", "save_praise_report",
                                                    "save_grateful", "close_door", "link_answer", "update_desire"])
         self.assertNotIn("delete", json.dumps(tools).lower().replace("can't delete", ""))

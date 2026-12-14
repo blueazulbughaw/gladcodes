@@ -1,0 +1,236 @@
+"""Apply queue: services/job_drafts.py, the /gc-admin/jobs/queue pages, and
+the connector's add_draft / list_drafts tools."""
+import io
+import json
+import unittest
+from datetime import date, datetime
+from unittest.mock import patch
+
+from app import create_app
+from blueprints.admin.auth import COOKIE_NAME, issue_token
+from blueprints.admin.csrf import CSRF_COOKIE_NAME
+from services import job_drafts, mcp_server
+
+TODAY = date(2026, 12, 14)
+DRAFT = {"id": 3, "company": "Acme", "role": "Senior TPM", "location": "Remote", "fit": 8,
+         "job_url": "https://boards.example/acme/1", "source": "Company site", "resume": "Glad Cedeno - Resume - Acme.docx",
+         "fit_notes": "Strong CRM match. Red flag: no PMP.", "cover_letter": "Dear team,\nHello.",
+         "answers": json.dumps([{"question": "Why Acme?", "answer": "Because."}]), "status": "To review",
+         "application_id": None, "resume_file_name": None, "created_at": datetime(2026, 12, 14, 9, 0),
+         "updated_at": datetime(2026, 12, 14, 9, 0)}
+DOCX = b"PK\x03\x04" + b"0" * 100
+
+
+class CleanTests(unittest.TestCase):
+    def test_required_and_answers(self):
+        values = job_drafts.clean({"company": " Acme ", "role": "TPM", "fit": "8",
+                                   "answers": [{"question": " Why? ", "answer": " Because "}]})
+        self.assertEqual(values["company"], "Acme")
+        self.assertEqual(values["fit"], 8)
+        self.assertEqual(json.loads(values["answers"]), [{"question": "Why?", "answer": "Because"}])
+        self.assertNotIn("status", values)  # drafts have their own statuses
+        for bad in ({"company": "Acme"}, {"company": "", "role": "TPM"}):
+            with self.assertRaises(job_drafts.DraftError):
+                job_drafts.clean(bad)
+
+    def test_bad_input(self):
+        for bad in ({"fit": 11}, {"job_url": "javascript:alert(1)"}, {"status": "Applied"}, {"salary": 1},
+                    {"answers": "text"}, {"answers": [{"question": "", "answer": "x"}]},
+                    {"answers": [{"question": "q", "answer": "a", "extra": 1}]},
+                    {"answers": [{"question": "q", "answer": "a"}] * (job_drafts.MAX_ANSWERS + 1)},
+                    {"cover_letter": "x" * 20001}, {"cover_letter": 5}):
+            with self.assertRaises(job_drafts.DraftError, msg=bad):
+                job_drafts.clean({"company": "A", "role": "B", **bad})
+
+    def test_serialize_has_no_file(self):
+        out = job_drafts.serialize({**DRAFT, "resume_file_name": "r.docx"})
+        self.assertEqual(out["answers"][0]["question"], "Why Acme?")
+        self.assertTrue(out["resume_file_attached"])
+        self.assertNotIn("resume_file", out)
+        json.dumps(out)
+
+
+class ServiceTests(unittest.TestCase):
+    @patch("services.job_drafts.execute", return_value=5)
+    @patch("services.job_drafts.jobs.find_duplicate", return_value=None)
+    @patch("services.job_drafts.find_open_duplicate", return_value=None)
+    def test_add(self, _dup, _tracked, mock_exec):
+        result = job_drafts.add_draft({"company": "Acme", "role": "TPM"})
+        self.assertEqual(result, {"saved": True, "id": 5, "already_in_tracker": None})
+        sql, params = mock_exec.call_args[0]
+        self.assertIn("INSERT INTO job_drafts", sql)
+        self.assertIn("To review", params)
+
+    @patch("services.job_drafts.execute")
+    @patch("services.job_drafts.find_open_duplicate", return_value=DRAFT)
+    def test_add_refuses_open_duplicate(self, _dup, mock_exec):
+        result = job_drafts.add_draft({"company": "acme", "role": "senior tpm"})
+        self.assertTrue(result["duplicate"])
+        mock_exec.assert_not_called()
+
+    def test_attach_checks_type_and_size(self):
+        with patch("services.job_drafts.execute") as mock_exec:
+            job_drafts.attach_resume(3, "C:\\Users\\me\\Resume.docx", DOCX)
+            sql, params = mock_exec.call_args[0]
+            self.assertIn("resume_file_name = %s", sql)
+            self.assertEqual(params[0], "Resume.docx")
+        for name, raw in (("evil.html", DOCX), ("fake.docx", b"<html>"), ("fake.pdf", DOCX),
+                          ("big.docx", b"PK\x03\x04" + b"0" * job_drafts.MAX_FILE_BYTES)):
+            with self.assertRaises(job_drafts.DraftError, msg=name):
+                job_drafts.attach_resume(3, name, raw)
+
+    @patch("services.job_drafts.execute")
+    @patch("services.job_drafts.jobs.add_application", return_value={"saved": True, "id": 41})
+    @patch("services.job_drafts.jobs.find_duplicate", return_value=None)
+    @patch("services.job_drafts.get_draft", return_value=DRAFT)
+    def test_approve_adds_to_tracker(self, _get, _dup, mock_add, mock_exec):
+        self.assertEqual(job_drafts.approve(3, TODAY), 41)
+        data = mock_add.call_args[0][0]
+        self.assertEqual((data["company"], data["fit"], data["job_url"]), ("Acme", 8, "https://boards.example/acme/1"))
+        self.assertNotIn("status", data)  # tracker default: To apply
+        sql, params = mock_exec.call_args[0]
+        self.assertEqual(params[:2], ("Approved", 41))
+
+    @patch("services.job_drafts.execute")
+    @patch("services.job_drafts.jobs.add_application")
+    @patch("services.job_drafts.jobs.find_duplicate", return_value={"id": 9})
+    @patch("services.job_drafts.get_draft", return_value=DRAFT)
+    def test_approve_links_existing_row(self, _get, _dup, mock_add, _exec):
+        self.assertEqual(job_drafts.approve(3, TODAY), 9)
+        mock_add.assert_not_called()
+
+    @patch("services.job_drafts.execute")
+    @patch("services.job_drafts.jobs.update_application")
+    @patch("services.job_drafts.get_draft", return_value={**DRAFT, "status": "Approved", "application_id": 41})
+    def test_submitted_marks_applied(self, _get, mock_update, mock_exec):
+        self.assertEqual(job_drafts.mark_submitted(3, TODAY), 41)
+        self.assertEqual(mock_update.call_args[0][0], 41)
+        self.assertEqual(mock_update.call_args[0][1]["status"], "Applied")
+        self.assertEqual(mock_exec.call_args[0][1][0], "Submitted")
+
+
+class ConnectorToolTests(unittest.TestCase):
+    def test_tools_listed_without_delete_or_submit(self):
+        names = [t["name"] for t in mcp_server.TOOLS]
+        self.assertIn("add_draft", names)
+        self.assertIn("list_drafts", names)
+        self.assertFalse(any("delete" in n or "submit" in n for n in names))
+
+    @patch("services.mcp_server.job_drafts.add_draft", return_value={"saved": True, "id": 5, "already_in_tracker": None})
+    def test_add(self, mock_add):
+        out = mcp_server.call_tool("add_draft", {"company": "Acme", "role": "TPM", "allow_duplicate": True}, TODAY)
+        mock_add.assert_called_once_with({"company": "Acme", "role": "TPM"}, True)
+        self.assertEqual(out, {"saved": True, "id": 5, "already_in_tracker": None})
+
+    @patch("services.mcp_server.job_drafts.status_counts", return_value={s: 0 for s in job_drafts.STATUSES})
+    @patch("services.mcp_server.job_drafts.list_drafts", return_value=[DRAFT])
+    def test_list(self, mock_list, _counts):
+        out = mcp_server.call_tool("list_drafts", {"status": "To review"}, TODAY)
+        mock_list.assert_called_once_with("To review", 50)
+        self.assertEqual(out["drafts"][0]["answers"][0]["answer"], "Because.")
+
+    def test_bad_input_is_a_tool_error(self):
+        reply = mcp_server.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                   "params": {"name": "add_draft", "arguments": {"company": "Acme", "role": "TPM",
+                                                                                "answers": "nope"}}},
+                                  lambda: TODAY)
+        self.assertTrue(reply["result"]["isError"])
+        self.assertIn("answers must be a list", reply["result"]["content"][0]["text"])
+
+
+class PageTests(unittest.TestCase):
+    def setUp(self):
+        self.app = create_app()
+        self.app.config["TESTING"] = True
+        self.client = self.app.test_client()
+        with self.app.app_context():
+            self.client.set_cookie(COOKIE_NAME, issue_token("glad"))
+        self.client.set_cookie(CSRF_COOKIE_NAME, "test-csrf")
+        self.patches = [
+            patch("blueprints.admin.job_queue.local_today", return_value=TODAY),
+            patch("blueprints.admin.job_queue.job_drafts.list_drafts", return_value=[DRAFT]),
+            patch("blueprints.admin.job_queue.job_drafts.get_draft", return_value=DRAFT),
+            patch("blueprints.admin.job_queue.job_drafts.status_counts",
+                  return_value={**{s: 0 for s in job_drafts.STATUSES}, "To review": 1}),
+        ]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+
+    def test_queue_page(self):
+        body = self.client.get("/gc-admin/jobs/queue").get_data(as_text=True)
+        for text in ("Apply queue", "Acme", "Senior TPM", "8/10", "To review <b>1</b>", "Nothing is sent from here",
+                     "noindex"):
+            self.assertIn(text, body)
+
+    def test_draft_page(self):
+        body = self.client.get("/gc-admin/jobs/queue/3").get_data(as_text=True)
+        for text in ("Approve", "Skip", "Red flag: no PMP.", "Why Acme?", "Because.", "Dear team,", "Copy"):
+            self.assertIn(text, body)
+        self.assertNotIn("I submitted", body)
+
+    def test_approved_draft_shows_apply_steps(self):
+        with patch("blueprints.admin.job_queue.job_drafts.get_draft", return_value={**DRAFT, "status": "Approved"}):
+            body = self.client.get("/gc-admin/jobs/queue/3").get_data(as_text=True)
+        self.assertIn("Open the company's apply page", body)
+        self.assertIn("https://boards.example/acme/1", body)
+        self.assertIn("I submitted", body)
+
+    def test_private_and_csrf(self):
+        anon = self.app.test_client()
+        for path in ("/gc-admin/jobs/queue", "/gc-admin/jobs/queue/3", "/gc-admin/jobs/queue/3/resume"):
+            self.assertEqual(anon.get(path).status_code, 302)
+        self.assertEqual(self.client.post("/gc-admin/jobs/queue/3/decide", data={"action": "approve"}).status_code, 400)
+
+    @patch("blueprints.admin.job_queue.job_drafts.approve", return_value=41)
+    def test_approve(self, mock_approve):
+        resp = self.client.post("/gc-admin/jobs/queue/3/decide", data={"csrf_token": "test-csrf", "action": "approve"})
+        self.assertEqual(resp.status_code, 302)
+        mock_approve.assert_called_once_with(3, TODAY)
+
+    @patch("blueprints.admin.job_queue.job_drafts.mark_submitted", return_value=41)
+    def test_submitted(self, mock_done):
+        resp = self.client.post("/gc-admin/jobs/queue/3/decide", data={"csrf_token": "test-csrf", "action": "submitted"})
+        self.assertEqual(resp.status_code, 302)
+        mock_done.assert_called_once_with(3, TODAY)
+
+    @patch("blueprints.admin.job_queue.job_drafts.update_draft")
+    def test_save_edits(self, mock_update):
+        resp = self.client.post("/gc-admin/jobs/queue/3", data={
+            "csrf_token": "test-csrf", "company": "Acme", "role": "Senior TPM", "cover_letter": "New letter",
+            "question": ["Why Acme?", ""], "answer": ["Edited.", ""]})
+        self.assertEqual(resp.status_code, 200)
+        data = mock_update.call_args[0][1]
+        self.assertEqual(data["cover_letter"], "New letter")
+        self.assertEqual(data["answers"], [{"question": "Why Acme?", "answer": "Edited."}])
+
+    @patch("blueprints.admin.job_queue.job_drafts.attach_resume")
+    def test_upload_and_download(self, mock_attach):
+        resp = self.client.post("/gc-admin/jobs/queue/3/resume", data={
+            "csrf_token": "test-csrf", "file": (io.BytesIO(DOCX), "Resume.docx")}, content_type="multipart/form-data")
+        self.assertIn("Resume attached.", resp.get_data(as_text=True))
+        mock_attach.assert_called_once_with(3, "Resume.docx", DOCX)
+        with patch("blueprints.admin.job_queue.job_drafts.get_resume_file",
+                   return_value={"resume_file_name": "Resume.docx", "resume_file": DOCX}):
+            down = self.client.get("/gc-admin/jobs/queue/3/resume")
+        self.assertEqual(down.data, DOCX)
+        self.assertIn("attachment", down.headers["Content-Disposition"])
+        self.assertIn("no-store", down.headers["Cache-Control"])
+
+
+import mfa_stub  # noqa: E402  (authenticator check needs the DB; see test_mfa.py)
+
+
+def setUpModule():
+    mfa_stub.start()
+
+
+def tearDownModule():
+    mfa_stub.stop()
+
+
+if __name__ == "__main__":
+    unittest.main()
