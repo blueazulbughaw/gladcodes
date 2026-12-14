@@ -27,6 +27,7 @@
         {% if r.location %}<span class="jobs-sub">{{ r.location }}</span>{% endif %}
       </div>
       <div class="queue-card-side">
+        {% set waiting = unanswered(r)|length %}{% if waiting %}<span class="queue-questions" title="Questions for you">❓ {{ waiting }}</span>{% endif %}
         {% if r.fit %}<span class="queue-fit" title="Fit score">{{ r.fit }}/10</span>{% endif %}
         {% if r.resume_file_name %}<i data-lucide="file-text" title="Resume attached"></i>{% endif %}
         <span class="queue-date">{{ r.created_at.strftime('%b') }} {{ r.created_at.day }}</span>

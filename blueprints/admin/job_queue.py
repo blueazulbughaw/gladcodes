@@ -6,7 +6,7 @@ Applied). Nothing is ever sent from here. Data access is in
 services/job_drafts.py."""
 from urllib.parse import quote
 
-from flask import Response, abort, redirect, render_template, request, url_for
+from flask import Response, abort, jsonify, redirect, render_template, request, url_for
 
 from services import job_drafts
 
@@ -27,9 +27,11 @@ def _draft_or_404(draft_id):
     return row
 
 
-def _render_draft(row, error=None, notice=None):
-    return render_template("jobs_draft.html", row=row, answers=job_drafts.answers_of(row), error=error,
-                           notice=notice, status_keys=job_drafts.STATUS_KEYS)
+def _render_draft(row, error=None, notice=None, confirm_approve=False):
+    return render_template("jobs_draft.html", row=row, answers=job_drafts.answers_of(row),
+                           questions=job_drafts.questions_of(row), unanswered=len(job_drafts.unanswered(row)),
+                           error=error, notice=notice, confirm_approve=confirm_approve,
+                           status_keys=job_drafts.STATUS_KEYS)
 
 
 @admin_bp.route("/jobs/queue")
@@ -39,7 +41,8 @@ def jobs_queue():
         status = "To review"
     counts = job_drafts.status_counts()
     return render_template("jobs_queue.html", rows=job_drafts.list_drafts(status=status), counts=counts,
-                           status=status, statuses=job_drafts.STATUSES, status_keys=job_drafts.STATUS_KEYS)
+                           status=status, statuses=job_drafts.STATUSES, status_keys=job_drafts.STATUS_KEYS,
+                           unanswered=job_drafts.unanswered)
 
 
 @admin_bp.route("/jobs/queue/<int:draft_id>", methods=["GET", "POST"])
@@ -56,6 +59,25 @@ def jobs_draft(draft_id):
     except job_drafts.DraftError as err:
         return _render_draft({**row, **{k: v for k, v in data.items() if k != "answers"}}, error=str(err))
     return _render_draft(job_drafts.get_draft(draft_id), notice="Saved.")
+
+
+@admin_bp.route("/jobs/queue/<int:draft_id>/questions", methods=["POST"])
+def jobs_draft_questions(draft_id):
+    """Glad's answers to Claude's "Questions for you" (autosaved on change;
+    the Save answers button is the no-JS fallback). Each answer comes with
+    its question's text, so answers are matched by question, not position."""
+    _draft_or_404(draft_id)
+    texts = request.form.getlist("q_text")
+    replies = request.form.getlist("q_answer")
+    try:
+        row = job_drafts.save_question_answers(draft_id, dict(zip(texts, replies)))
+    except job_drafts.DraftError as err:
+        if request.headers.get("X-Requested-With") == "fetch":
+            return jsonify({"ok": False, "error": str(err)}), 400
+        return _render_draft(_draft_or_404(draft_id), error=str(err))
+    if request.headers.get("X-Requested-With") == "fetch":
+        return jsonify({"ok": True, "unanswered": len(job_drafts.unanswered(row))})
+    return _render_draft(row, notice="Answers saved. Claude reads them on the next run.")
 
 
 @admin_bp.route("/jobs/queue/<int:draft_id>/resume", methods=["GET", "POST"])
@@ -85,9 +107,11 @@ def jobs_draft_resume(draft_id):
 
 @admin_bp.route("/jobs/queue/<int:draft_id>/decide", methods=["POST"])
 def jobs_draft_decide(draft_id):
-    _draft_or_404(draft_id)
+    row = _draft_or_404(draft_id)
     action = request.form.get("action")
-    if action == "approve":
+    if action == "approve" and job_drafts.unanswered(row):
+        return _render_draft(row, confirm_approve=True)
+    if action in ("approve", "approve_anyway"):
         job_drafts.approve(draft_id, local_today())
         return redirect(url_for("admin.jobs_draft", draft_id=draft_id))
     if action == "submitted":

@@ -17,9 +17,36 @@
   {% if error %}<p class="admin-error">{{ error }}</p>{% endif %}
   {% if notice %}<p class="jobs-notice">{{ notice }}</p>{% endif %}
 
+  {% if questions %}
+  <section class="draft-section draft-questions" id="questions">
+    <h2>Questions for you <span class="draft-q-count" data-q-count>{% if unanswered %}{{ unanswered }} to answer{% else %}All answered{% endif %}</span></h2>
+    <p class="jobs-sub">Claude wasn't sure about these. Answer here and it uses your answers on the next run. Nothing is guessed.</p>
+    <form method="post" action="{{ url_for('admin.jobs_draft_questions', draft_id=row.id) }}" data-autosave>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {% for q in questions %}
+      <div class="draft-q{{ ' draft-q--used' if q.used }}">
+        <label for="q_{{ loop.index }}">{{ q.question }}</label>
+        <input type="hidden" name="q_text" value="{{ q.question }}">
+        <textarea id="q_{{ loop.index }}" name="q_answer" rows="2" maxlength="5000" placeholder="Your answer">{{ q.answer }}</textarea>
+        {% if q.used %}<small>✓ Claude used this answer</small>{% endif %}
+      </div>
+      {% endfor %}
+      <noscript><button type="submit" class="btn-secondary-admin">Save answers</button></noscript>
+      <small class="jobs-sub" data-q-status aria-live="polite"></small>
+    </form>
+  </section>
+  {% endif %}
+
   {# The decision bar: one step at a time. #}
   <div class="draft-steps">
-    {% if row.status == 'To review' or row.status == 'Skipped' %}
+    {% if confirm_approve %}
+    <p class="admin-error">{{ unanswered }} question{{ 's' if unanswered != 1 }} for you {{ 'are' if unanswered != 1 else 'is' }} still unanswered. Answer {{ 'them' if unanswered != 1 else 'it' }} above first, or approve anyway.</p>
+    <form method="post" action="{{ url_for('admin.jobs_draft_decide', draft_id=row.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <a href="#questions" class="btn btn-primary">Answer the questions</a>
+      <button type="submit" name="action" value="approve_anyway" class="btn-secondary-admin">Approve anyway</button>
+    </form>
+    {% elif row.status == 'To review' or row.status == 'Skipped' %}
     <form method="post" action="{{ url_for('admin.jobs_draft_decide', draft_id=row.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <button type="submit" name="action" value="approve" class="btn btn-primary"><i data-lucide="check"></i> Approve</button>
@@ -106,6 +133,26 @@
   </form>
 </div>
 <script>
+  (function () {
+    var form = document.querySelector("form[data-autosave]");
+    if (!form) return;
+    var status = form.querySelector("[data-q-status]");
+    var count = document.querySelector("[data-q-count]");
+    var timer;
+    function save() {
+      status.textContent = "Saving…";
+      fetch(form.action, { method: "POST", body: new FormData(form), headers: { "X-Requested-With": "fetch" }, credentials: "same-origin" })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (!data.ok) { status.textContent = data.error || "Couldn't save."; return; }
+          status.textContent = "Saved";
+          count.textContent = data.unanswered ? data.unanswered + " to answer" : "All answered";
+        })
+        .catch(function () { status.textContent = "Couldn't save. Check your connection."; });
+    }
+    form.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(save, 800); });
+    form.addEventListener("change", function () { clearTimeout(timer); save(); });
+  })();
   document.querySelectorAll(".copy-btn").forEach(function (btn) {
     btn.addEventListener("click", function () {
       var box = document.getElementById(btn.dataset.copyFrom);

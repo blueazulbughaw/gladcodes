@@ -49,7 +49,9 @@ INSTRUCTIONS = (
     "for a new role (if it says duplicate, update the existing one instead), update_application "
     "to change a status or next step. Use only facts Glad or the job posting gave; never invent them. "
     "Her apply queue holds application drafts for her review: add_draft saves a tailored draft (fit notes with "
-    "red flags, cover letter, form answers), update_draft fills in more later, and list_drafts reads them. Drafts never send anything: Glad approves "
+    "red flags, cover letter, form answers), update_draft fills in more later, and list_drafts reads them. "
+    "When you're not sure of a fact for a draft, add it to the draft's questions instead of guessing; Glad answers "
+    "on the page, and list_drafts shows answers waiting to be read. Drafts never send anything: Glad approves "
     "a draft and submits it herself on the company's page. "
     "It also keeps Glad's Faithfulness Journal (its page is called His Promises: 'update His Promises' means update her Faithfulness Journal). After saving a prayer, call tag_desires for it right away: "
     "list the heart's desires in it, reusing existing titles from the list (short titles, e.g. 'A husband', "
@@ -297,6 +299,15 @@ _DRAFT_PROPS = {
         "items": {"type": "object", "properties": {"question": {"type": "string"}, "answer": {"type": "string"}},
                   "required": ["question", "answer"], "additionalProperties": False},
     },
+    "questions": {
+        "type": "array", "maxItems": job_drafts.MAX_QUESTIONS,
+        "description": "Questions for Glad when you're not sure of a fact (never guess). She answers on the draft "
+                       "page. Send answer empty; resending a question keeps her saved answer. After you use an "
+                       "answer, set used true (and add any new fact to her master file).",
+        "items": {"type": "object", "properties": {"question": {"type": "string"}, "answer": {"type": "string"},
+                                                   "used": {"type": "boolean"}},
+                  "required": ["question"], "additionalProperties": False},
+    },
 }
 
 TOOLS += [
@@ -321,8 +332,9 @@ TOOLS += [
         "name": "update_draft",
         "title": "Update an application draft",
         "description": "Change fields of one draft in Glad's apply queue by its id (from list_drafts), e.g. add the "
-                       "cover letter or resume file name once Glad picks the role. Only the fields you send change; "
-                       "answers, if sent, replace the whole list. Only drafts To review or Approved; can't change "
+                       "cover letter or resume file name once Glad picks the role, or mark her answers to your "
+                       "questions as used. Only the fields you send change; answers and questions, if sent, "
+                       "replace the whole list (a question sent with an empty answer keeps her saved answer). Only drafts To review or Approved; can't change "
                        "the status, submit or remove a draft.",
         "inputSchema": {
             "type": "object",
@@ -337,7 +349,8 @@ TOOLS += [
         "name": "list_drafts",
         "title": "List application drafts",
         "description": "Read Glad's apply queue, newest first, with counts per status (To review, Approved, "
-                       "Submitted, Skipped).",
+                       "Submitted, Skipped). questions_to_read > 0 means Glad answered your questions: use the "
+                       "answers to fix that draft, then mark them used with update_draft.",
         "inputSchema": {
             "type": "object",
             "properties": {

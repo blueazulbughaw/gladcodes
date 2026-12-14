@@ -1011,3 +1011,6 @@ CREATE TABLE IF NOT EXISTS job_drafts (
     INDEX idx_job_drafts_status (status),
     INDEX idx_job_drafts_company (company)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- "Questions for you" (Dec 2026): JSON list of {question, answer, used}.
+-- Claude asks here instead of guessing; Glad answers on the draft page.
+ALTER TABLE job_drafts ADD COLUMN IF NOT EXISTS questions MEDIUMTEXT NULL AFTER answers;

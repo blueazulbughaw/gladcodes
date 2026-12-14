@@ -623,6 +623,15 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   Approved, never the status; used to add the cover letter/resume name once
   Glad picks the role) and `list_drafts`. The connector can't approve,
   submit or delete a draft; only the page can.
+  **Questions for you** (by request, Dec 14 2026): `job_drafts.questions`
+  (JSON list of {question, answer, used}). When Claude isn't sure of a fact
+  it adds a question via add_draft/update_draft instead of guessing; Glad
+  answers on the draft page (autosaves to `/jobs/queue/<id>/questions`,
+  matched by question text, never position; editing an answer sets `used`
+  back to false). Claude resending the list never wipes a saved answer
+  (`keep_answers`). list_drafts shows `questions_to_read`; Claude fixes the
+  draft, adds new facts to the master file, and sets `used`. Approve with
+  unanswered questions shows a warning with "Approve anyway".
 - **Daily trivia** (Growth nav, `/gc-admin/trivia?date=…`, by request Dec
   2026): 3 cards a day that Claude Duet saves through the connector
   (`save_trivia`, `get_trivia`; same ask/replace/add rule as devotions). Data
