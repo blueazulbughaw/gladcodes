@@ -195,6 +195,24 @@ def update_draft(draft_id, data):
     _set(draft_id, values)
 
 
+EDITABLE_BY_CLAUDE = ("To review", "Approved")
+
+
+def update_from_claude(draft_id, data):
+    """The connector's update_draft: fill in fields later (e.g. the cover
+    letter once Glad picks the role). Only drafts still To review or
+    Approved; never the status. -> row, or None when there's no such draft."""
+    if not clean(data, partial=True):  # bad input fails before any lookup
+        raise DraftError("nothing to change")
+    row = get_draft(draft_id)
+    if not row:
+        return None
+    if row["status"] not in EDITABLE_BY_CLAUDE:
+        raise DraftError(f"This draft is {row['status']}; only drafts To review or Approved can be changed.")
+    update_draft(draft_id, data)
+    return get_draft(draft_id)
+
+
 def _set(draft_id, values):
     values = {**values, "updated_at": utc_now()}
     assignments = ", ".join(f"{name} = %s" for name in values)  # names come from known fields only

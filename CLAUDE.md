@@ -619,7 +619,9 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   Indeed forbid bots): Glad opens the company's page and presses Submit
   herself. Connector tools: `add_draft` (refuses an open, non-Skipped draft
   for the same company+role unless `allow_duplicate`; says if the role is
-  already in the tracker) and `list_drafts`. The connector can't approve,
+  already in the tracker), `update_draft` (by id; only drafts To review or
+  Approved, never the status; used to add the cover letter/resume name once
+  Glad picks the role) and `list_drafts`. The connector can't approve,
   submit or delete a draft; only the page can.
 - **Daily trivia** (Growth nav, `/gc-admin/trivia?date=…`, by request Dec
   2026): 3 cards a day that Claude Duet saves through the connector
