@@ -168,7 +168,7 @@ class PageTests(unittest.TestCase):
         resp = self.client.get("/gc-admin/jobs")
         self.assertEqual(resp.status_code, 200)
         body = resp.get_data(as_text=True)
-        for text in ("Job search", "Acme", "Senior TPM", "$150,000 – $180,000", "Applied <b>1</b>",
+        for text in ("Applications", "Acme", "Senior TPM", "$150,000 – $180,000", "Applied <b>1</b>",
                      "https://acme.example/jobs/1", "Dec 1", "noindex"):
             self.assertIn(text, body)
 
