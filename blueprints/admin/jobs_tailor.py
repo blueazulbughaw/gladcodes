@@ -98,18 +98,21 @@ def _row_or_404(job_id):
 def jobs_tailor(job_id):
     """The Tailor resume button: mark it requested, back to the role page,
     which starts the run."""
-    _row_or_404(job_id)
+    row = _row_or_404(job_id)
     tailor.start(job_id)
+    if not tailor.runs_on_site():  # no API key: a Claude chat on her plan does it now
+        return redirect(jobs.chat_url(row, "tailor"))
     return redirect(url_for("admin.jobs_view", job_id=job_id))
 
 
 @admin_bp.route("/jobs/<int:job_id>/cover", methods=["POST"])
 def jobs_cover(job_id):
-    """Write cover letter: only marks it requested. A Claude chat writes it
-    (cover letters are on demand, so none are written unless she asks)."""
-    _row_or_404(job_id)
+    """Write cover letter: marks it requested and opens a Claude chat (the
+    form posts to a new tab) that writes it now. Cover letters are on
+    demand, so none are written unless she asks."""
+    row = _row_or_404(job_id)
     jobs.request_cover(job_id)
-    return redirect(url_for("admin.jobs_view", job_id=job_id))
+    return redirect(jobs.chat_url(row, "cover"))
 
 
 @admin_bp.route("/jobs/<int:job_id>/tailor/run", methods=["POST"])

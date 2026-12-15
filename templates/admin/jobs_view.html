@@ -26,9 +26,9 @@
 
   <div class="role-actions">
     {% if row.job_url %}<a class="btn btn-primary" href="{{ row.job_url }}" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i> Apply to this job</a>{% endif %}
-    <form method="post" action="{{ url_for('admin.jobs_tailor', job_id=row.id) }}">
+    <form method="post" action="{{ url_for('admin.jobs_tailor', job_id=row.id) }}"{% if not tailor_on_site %} target="_blank" class="opens-chat"{% endif %}>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button type="submit" class="btn-outline" {{ 'disabled' if tailor_state in ('running', 'waiting', 'queued') }}><i data-lucide="wand-2"></i> {{ 'Requested' if tailor_state == 'queued' else ('Tailor again' if row.resume else 'Tailor resume') }}</button>
+      <button type="submit" class="btn-outline" {{ 'disabled' if tailor_state in ('running', 'waiting') }}><i data-lucide="wand-2"></i> {{ 'Tailor again' if row.resume else 'Tailor resume' }}</button>
     </form>
     <a class="btn-outline" href="{{ url_for('admin.jobs_edit', job_id=row.id) }}"><i data-lucide="pencil"></i> Edit details</a>
   </div>
@@ -94,13 +94,11 @@
             <h2>Cover letter</h2>
             {% if row.cover_letter %}
             <button type="button" class="btn-outline btn-small copy-btn" data-copy-from="cover_letter"><i data-lucide="copy"></i> <span>Copy</span></button>
-            {% elif row.cover_requested_at %}
-            <button type="button" class="btn-outline btn-small" disabled><i data-lucide="clock"></i> Requested</button>
             {% else %}
-            <button type="submit" class="btn-outline btn-small" formaction="{{ url_for('admin.jobs_cover', job_id=row.id) }}" formnovalidate><i data-lucide="mail-plus"></i> Write cover letter</button>
+            <button type="submit" class="btn-outline btn-small opens-chat-btn" formaction="{{ url_for('admin.jobs_cover', job_id=row.id) }}" formtarget="_blank" formnovalidate><i data-lucide="mail-plus"></i> Write cover letter</button>
             {% endif %}
           </div>
-          {% if row.cover_requested_at and not row.cover_letter %}<p class="role-hint">Requested. Claude writes it in your next chat or the daily job run.</p>{% elif not row.cover_letter %}<p class="role-hint">Only written when you ask, so no credits are spent on letters you don't need.</p>{% endif %}
+          {% if row.cover_requested_at and not row.cover_letter %}<p class="role-hint">Claude is writing it in the chat that opened. It shows up here once it's saved (refresh this page). Closed the chat? Tap Write cover letter again.</p>{% elif not row.cover_letter %}<p class="role-hint">Only written when you ask, so no credits are spent on letters you don't need.</p>{% endif %}
           <textarea id="cover_letter" name="cover_letter" rows="12" maxlength="20000" placeholder="No cover letter yet.">{{ row.cover_letter or '' }}</textarea>
         </section>
 
@@ -142,7 +140,7 @@
             <p><strong>Tailoring your resume…</strong><br>Claude is reading the posting and your sources. This takes about a minute; you can leave this page and come back.</p></div>
           {% elif tailor_state == 'queued' %}
           <div class="role-tailoring"><i data-lucide="clock"></i>
-            <p><strong>Requested.</strong><br>Claude tailors it in your next chat or the daily job run (or just say "tailor my requested resumes"). The resume shows up here once it's saved.</p></div>
+            <p><strong>Tailoring in Claude.</strong><br>Claude is building it in the chat that opened. The resume shows up here once it's saved (refresh this page). Closed the chat? Tap Tailor resume again, or the daily job run will finish it.</p></div>
           {% elif tailor_state == 'error' %}
           <div class="role-tailoring role-tailoring--error"><i data-lucide="circle-alert"></i>
             <p><strong>It didn't finish.</strong><br>{{ row.tailor_error }}</p></div>
@@ -193,6 +191,15 @@
         }).catch(function () {});
     }, 4000);
   })();
+
+  // Tailor / Write cover letter open a Claude chat in a new tab; refresh
+  // this one so it shows the request.
+  document.querySelectorAll("form.opens-chat").forEach(function (form) {
+    form.addEventListener("submit", function () { setTimeout(function () { location.reload(); }, 1500); });
+  });
+  document.querySelectorAll(".opens-chat-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () { setTimeout(function () { location.reload(); }, 1500); });
+  });
 
   document.querySelectorAll(".copy-btn").forEach(function (btn) {
     btn.addEventListener("click", function () {

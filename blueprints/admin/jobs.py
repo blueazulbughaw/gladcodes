@@ -148,6 +148,7 @@ def _render_view(row, notice=None, error=None, confirm_applied=False):
                            resume_preview=preview, resume_download=download or resume_link,
                            status_keys=jobs.STATUS_KEYS, notice=notice, error=error, confirm_applied=confirm_applied,
                            job_page_list=_list_name(row), tailor_state=tailor.state(row),
+                           tailor_on_site=tailor.runs_on_site(),
                            tailor_missing=tailor.missing_setup())
 
 

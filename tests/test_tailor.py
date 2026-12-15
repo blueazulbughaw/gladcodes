@@ -269,6 +269,13 @@ class PageTests(unittest.TestCase):
         with patch("blueprints.admin.jobs_tailor.tailor.start") as start:
             resp = self.client.post("/gc-admin/jobs/7/tailor", data={"csrf_token": "test-csrf"})
         start.assert_called_once_with(7)
+        loc = resp.headers["Location"]
+        self.assertTrue(loc.startswith("https://claude.ai/new?q=Tailor%20my%20resume%20now"))
+        self.assertIn("role%20%237", loc)  # this one posting only
+        self.assertNotIn("search", loc.lower())
+        self.app.config["ANTHROPIC_API_KEY"] = "k"
+        with patch("blueprints.admin.jobs_tailor.tailor.start"):
+            resp = self.client.post("/gc-admin/jobs/7/tailor", data={"csrf_token": "test-csrf"})
         self.assertTrue(resp.headers["Location"].endswith("/gc-admin/jobs/7"))
 
     def test_run_and_status_answer_json(self):
@@ -291,18 +298,20 @@ class PageTests(unittest.TestCase):
         with patch("blueprints.admin.jobs_tailor.jobs.request_cover") as req:
             resp = self.client.post("/gc-admin/jobs/7/cover", data={"csrf_token": "test-csrf"})
         self.assertEqual(resp.status_code, 302)
+        self.assertTrue(resp.headers["Location"].startswith("https://claude.ai/new?q=Write%20my%20cover%20letter"))
         req.assert_called_once_with(7)
         with patch("blueprints.admin.jobs.jobs.get_application",
                    return_value={**ROW, "cover_letter": None, "cover_requested_at": utc_now()}):
             body = self.client.get("/gc-admin/jobs/7").get_data(as_text=True)
-        self.assertIn("Requested. Claude writes it", body)
+        self.assertIn("Claude is writing it in the chat that opened", body)
 
     def test_role_page_queued_without_api_key(self):
         self.app.config["ANTHROPIC_API_KEY"] = ""
         with patch("blueprints.admin.jobs.jobs.get_application", return_value={**ROW, "tailor_requested_at": utc_now()}):
             body = self.client.get("/gc-admin/jobs/7").get_data(as_text=True)
         self.assertIn('data-state="queued"', body)
-        self.assertIn("Claude tailors it in your next chat", body)
+        self.assertIn("Tailoring in Claude", body)
+        self.assertIn('target="_blank"', body)
         self.assertNotIn("needs a little setup", body)
         self.assertEqual(self.client.post("/gc-admin/jobs/7/tailor/run", data={"csrf_token": "test-csrf"}).get_json(),
                          {"state": "queued"})

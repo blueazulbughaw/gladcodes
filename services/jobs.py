@@ -539,3 +539,22 @@ def fit_sections(notes):
             else:
                 add(None, piece)
     return items
+
+
+def chat_url(row, kind):
+    """A pre-filled Claude chat (on Glad's plan) that does this role's
+    Tailor or cover letter right away (by request, Dec 15 2026: tapping the
+    button must build it now, not wait for the morning run). The button also
+    sets the request flag, so a closed chat is still picked up later."""
+    who = f"{row.get('company') or ''} - {row.get('role') or ''}".strip(" -")
+    ref = f"glad.codes role #{row['id']} ({who})"
+    if kind == "cover":
+        prompt = (f"Write my cover letter now for {ref}. Read the role in full with list_applications id "
+                  f"{row['id']} and my facts with get_resume_sources, follow my cover letter rules, and save it "
+                  f"with update_application (cover_letter). Then show it to me here.")
+    else:
+        prompt = (f"Tailor my resume now for {ref}. Read the role in full with list_applications id {row['id']} "
+                  f"and my facts with get_resume_sources, follow all my resume rules (2 pages max, exact posted "
+                  f"title in the headline), save the .docx in my resume folder on Google Drive, and link it with "
+                  f"update_application (resume). Don't write a cover letter unless the posting requires one.")
+    return "https://claude.ai/new?q=" + quote(prompt, safe="")
