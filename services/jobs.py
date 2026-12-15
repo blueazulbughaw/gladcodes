@@ -465,7 +465,8 @@ SEARCH_PROMPT = (
     "Manual job search: run my job search now, the same way as my daily job run. Search every job alert email "
     "and job board for roles posted in the last 24 hours that fit me 7/10 or better, follow all my job search "
     "rules, skip roles already in my glad.codes tracker (check list_applications first), and add each new one "
-    "with add_application (fit_notes as one 'Label: details' per line). When done, call finish_manual_search "
+    "with add_application. Every role you add MUST include job_description: the posting's full text, word "
+    "for word, copied from the employer's own page (fit_notes as one 'Label: details' per line). When done, call finish_manual_search "
     "with how many you added, and tell me what you found."
 )
 SEARCH_URL = "https://claude.ai/new?q=" + quote(SEARCH_PROMPT, safe="")
@@ -539,3 +540,22 @@ def fit_sections(notes):
             else:
                 add(None, piece)
     return items
+
+
+def chat_url(row, kind):
+    """A pre-filled Claude chat (on Glad's plan) that does this role's
+    Tailor or cover letter right away (by request, Dec 15 2026: tapping the
+    button must build it now, not wait for the morning run). The button also
+    sets the request flag, so a closed chat is still picked up later."""
+    who = f"{row.get('company') or ''} - {row.get('role') or ''}".strip(" -")
+    ref = f"glad.codes role #{row['id']} ({who})"
+    if kind == "cover":
+        prompt = (f"Write my cover letter now for {ref}. Read the role in full with list_applications id "
+                  f"{row['id']} and my facts with get_resume_sources, follow my cover letter rules, and save it "
+                  f"with update_application (cover_letter). Then show it to me here.")
+    else:
+        prompt = (f"Tailor my resume now for {ref}. Read the role in full with list_applications id {row['id']} "
+                  f"and my facts with get_resume_sources, follow all my resume rules (2 pages max, exact posted "
+                  f"title in the headline), save the .docx in my resume folder on Google Drive, and link it with "
+                  f"update_application (resume). Don't write a cover letter unless the posting requires one.")
+    return "https://claude.ai/new?q=" + quote(prompt, safe="")

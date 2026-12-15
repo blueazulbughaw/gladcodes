@@ -203,6 +203,15 @@ class ConnectorToolTests(unittest.TestCase):
         self.assertTrue(out["duplicate"])
         self.assertEqual(out["existing"]["id"], 7)
 
+    @patch("services.mcp_server.jobs.add_application", return_value={"id": 12})
+    def test_add_without_description_asks_for_it(self, mock_add):
+        out = mcp_server.call_tool("add_application", {"company": "Acme", "role": "TPM"}, TODAY)
+        self.assertEqual(out["id"], 12)
+        self.assertIn("job_description is missing", out["next_step"])
+        out = mcp_server.call_tool("add_application", {"company": "Acme", "role": "TPM", "job_description": "Full post"}, TODAY)
+        self.assertNotIn("next_step", out)
+        self.assertIn("job_description", jobs.SEARCH_PROMPT)
+
     def test_bad_input_is_a_tool_error(self):
         reply = mcp_server.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                                    "params": {"name": "add_application", "arguments": {"company": "Acme"}}},

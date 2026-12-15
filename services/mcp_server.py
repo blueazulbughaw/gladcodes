@@ -51,7 +51,8 @@ INSTRUCTIONS = (
     "It also holds Glad's job search tracker: list_applications to see roles, add_application "
     "for a new role (if it says duplicate, update the existing one instead), update_application "
     "to change a status or next step. Use only facts Glad or the job posting gave; never invent them. "
-    "Each role holds Claude's prep for Glad: save the posting's full text as job_description, plus posted_on, "
+    "Each role holds Claude's prep for Glad. job_description is REQUIRED on every add_application: the posting's "
+    "full text, word for word (from the employer's own page), so Glad never has to paste it. Also save posted_on, "
     "source (the job board), fit_notes (fit and red flags), and answers ONLY to open questions like "
     "'Why this company?' (never routine form fields: work authorization, sponsorship, salary, start date, "
     "demographics). Save each tailored resume as a .docx in her resume folder on Google Drive "
@@ -245,7 +246,8 @@ _JOB_PROPS = {
                                                 "The page shows it as a Download button; a file name can't be downloaded."},
     "source": {"type": "string", "description": "Just the job board's name, e.g. 'LinkedIn', 'Indeed', 'Greenhouse', "
                                                 "'Company site' (no dates or notes: it's a filter). Always fill this in."},
-    "job_description": {"type": "string", "description": "The full posting, word for word, so Glad keeps it if it's "
+    "job_description": {"type": "string", "description": "REQUIRED when adding a role: the full posting, word for "
+                                                         "word, so Glad never has to paste it and keeps it if it's "
                                                          "taken down. Max 30,000 characters."},
     "fit_notes": {"type": "string", "description": "Short fit check, one item per line as 'Label: details' (shown "
                                                    "as a bold label with the details below it), e.g. 'Fit: 7/10', "
@@ -288,7 +290,7 @@ TOOLS += [
         "description": "Add a new role to Glad's job search tracker (status defaults to 'To apply'). If the same "
                        "company and role is already there, nothing is saved and the existing row comes back: "
                        "update that one instead, or call again with allow_duplicate true only if it really is "
-                       "a second opening.",
+                       "a second opening. Always include job_description (the posting's full text, word for word).",
         "inputSchema": {
             "type": "object",
             "properties": {**_JOB_PROPS, "allow_duplicate": {"type": "boolean", "default": False}},
@@ -637,7 +639,11 @@ def call_tool(name, args, today: date) -> dict:
             return {"saved": False, "duplicate": True, "existing": jobs.serialize(result["existing"]),
                     "message": "This company and role is already in the tracker. Nothing was added. "
                                "Use update_application with this id instead."}
-        return {"saved": True, "id": result["id"]}
+        out = {"saved": True, "id": result["id"]}
+        if not (args.get("job_description") or "").strip():
+            out["next_step"] = ("job_description is missing. Open the posting on the employer's page and save its "
+                                "full text with update_application (id %d, job_description) now." % result["id"])
+        return out
     if name == "update_application":
         job_id = args.get("id")
         if not isinstance(job_id, int) or isinstance(job_id, bool):
