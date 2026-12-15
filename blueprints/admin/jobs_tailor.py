@@ -39,14 +39,15 @@ def jobs_sources():
                 resume_sources.save_master(upload.filename, upload.stream.read(resume_sources.MAX_DOCX_BYTES + 1))
                 notice = "Master resume saved."
             else:
-                resume_sources.save_text(request.form.get("bank"), request.form.get("about_me"))
+                resume_sources.save_text(request.form.get("bank"), request.form.get("about_me"),
+                                         request.form.get("career_history"))
                 notice = "Saved."
         except resume_sources.SourceError as err:
             error = str(err)
     sources = resume_sources.get()
     return render_template("jobs_sources.html", sources=sources,
                            master_text=resume_sources.master_text(sources.get("master_docx")),
-                           missing=tailor.missing_setup(), notice=notice, error=error)
+                           notice=notice, error=error)
 
 
 # --- Google Drive sign-in -------------------------------------------------------
@@ -102,6 +103,15 @@ def jobs_tailor(job_id):
     return redirect(url_for("admin.jobs_view", job_id=job_id))
 
 
+@admin_bp.route("/jobs/<int:job_id>/cover", methods=["POST"])
+def jobs_cover(job_id):
+    """Write cover letter: only marks it requested. A Claude chat writes it
+    (cover letters are on demand, so none are written unless she asks)."""
+    _row_or_404(job_id)
+    jobs.request_cover(job_id)
+    return redirect(url_for("admin.jobs_view", job_id=job_id))
+
+
 @admin_bp.route("/jobs/<int:job_id>/tailor/run", methods=["POST"])
 def jobs_tailor_run(job_id):
     _row_or_404(job_id)
@@ -109,7 +119,7 @@ def jobs_tailor_run(job_id):
         result = tailor.run(job_id, local_today())
     except tailor.TailorError as err:
         return jsonify(state="error", error=str(err))
-    return jsonify(state="running" if result == "busy" else "done")
+    return jsonify(state={"busy": "running", "queued": "queued"}.get(result, "done"))
 
 
 @admin_bp.route("/jobs/<int:job_id>/tailor/status")

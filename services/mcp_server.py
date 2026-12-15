@@ -25,10 +25,10 @@ import json
 from datetime import date
 
 from config import Config
-from services import devotion, faithfulness, jobs, reminders, trivia
+from services import devotion, faithfulness, jobs, reminders, resume_sources, trivia
 
 SERVER_NAME = "glad-codes-devotions"
-SERVER_VERSION = "1.2.0"
+SERVER_VERSION = "1.3.0"
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 
 PRAISE_VS_THANKS = (
@@ -50,12 +50,18 @@ INSTRUCTIONS = (
     "for a new role (if it says duplicate, update the existing one instead), update_application "
     "to change a status or next step. Use only facts Glad or the job posting gave; never invent them. "
     "Each role holds Claude's prep for Glad: save the posting's full text as job_description, plus posted_on, "
-    "source (the job board), fit_notes (fit and red flags), cover_letter, and answers ONLY to open questions like "
+    "source (the job board), fit_notes (fit and red flags), and answers ONLY to open questions like "
     "'Why this company?' (never routine form fields: work authorization, sponsorship, salary, start date, "
     "demographics). Save each tailored resume as a .docx in her resume folder on Google Drive "
     "(list_applications gives its link as resume_folder) and put the file's Drive link in resume. When Glad taps "
-    "Tailor, list_applications shows tailor_requested: fill that role in (read it in full with id). Nothing is "
+    "Tailor, list_applications shows tailor_requested: fill that role in (read it in full with id). Cover letters "
+    "are on demand to save credits: write cover_letter ONLY when cover_requested is true or the posting asks for "
+    "one. Nothing is "
     "ever sent: Glad applies on the company's page herself and taps Applied. "
+    "Resume sources (what every tailored resume is built from) live on the site: get_resume_sources reads them "
+    "(career history, bullet bank, About me rules, master resume text). Read them before tailoring. Whenever you "
+    "change Glad's career history file, bullet bank or resume rules in the project, push the whole new version "
+    "with set_resume_source in the same turn, so every Claude works from the same facts. "
     "It also keeps Glad's Faithfulness Journal (its page is called His Promises: 'update His Promises' means update her Faithfulness Journal). After saving a prayer, call tag_desires for it right away: "
     "list the heart's desires in it, reusing existing titles from the list (short titles, e.g. 'A husband', "
     "'Green card', 'Keep me safe today'), with intensity 1 passing, 2 clear ask, 3 pleading, and kind 'life' "
@@ -298,6 +304,45 @@ TOOLS += [
             "additionalProperties": False,
         },
         "annotations": {"title": "Update a job", "readOnlyHint": False, "destructiveHint": False,
+                        "idempotentHint": True, "openWorldHint": False},
+    },
+]
+
+
+TOOLS += [
+    {
+        "name": "get_resume_sources",
+        "title": "Read resume sources",
+        "description": "Read what Glad's tailored resumes are built from: career_history (her verified career "
+                       "history, the only source of truth for facts), bank (resume bullet bank), about_me (her "
+                       "resume rules and preferences) and master_resume_text (her master resume as text), plus "
+                       "when and by whom they were last synced. include_text false returns only sizes and dates.",
+        "inputSchema": {"type": "object", "properties": {"include_text": {"type": "boolean", "default": True}},
+                        "additionalProperties": False},
+        "annotations": {"title": "Read resume sources", "readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "set_resume_source",
+        "title": "Update a resume source",
+        "description": "Replace one resume source with the project's current version (the whole thing, not a "
+                       "diff). Call it in the same turn whenever Glad's career history, bullet bank or resume rules "
+                       "change, so the site stays in sync. field career_history / bank / about_me takes text; "
+                       "master_docx takes the .docx as docx_base64 plus file_name. Never put private personal "
+                       "details (health, family, money) in about_me.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "field": {"type": "string", "enum": list(resume_sources.FIELDS)},
+                "text": {"type": "string", "description": "The whole new text (text fields)."},
+                "docx_base64": {"type": "string", "description": "The master resume .docx, base64 (master_docx)."},
+                "file_name": {"type": "string", "description": "The .docx file name (master_docx)."},
+                "synced_by": {"type": "string", "description": "Who pushed it, e.g. 'Claude project, master file "
+                                                               "update Dec 15'."},
+            },
+            "required": ["field"],
+            "additionalProperties": False,
+        },
+        "annotations": {"title": "Update a resume source", "readOnlyHint": False, "destructiveHint": False,
                         "idempotentHint": True, "openWorldHint": False},
     },
 ]
@@ -553,6 +598,14 @@ def call_tool(name, args, today: date) -> dict:
         if row is None:
             raise jobs.JobError(f"No application with id {job_id}")
         return {"saved": True, "application": jobs.serialize(row)}
+    if name == "get_resume_sources":
+        include = args.get("include_text", True)
+        return resume_sources.summary(include_text=include is not False)
+    if name == "set_resume_source":
+        field = args.get("field")
+        resume_sources.set_field(field, text=args.get("text"), docx_base64=args.get("docx_base64"),
+                                 file_name=args.get("file_name"), synced_by=args.get("synced_by"))
+        return {"saved": True, "field": field, **resume_sources.summary(include_text=False)}
     if name in FAITH_TOOLS:
         return _faith_tool(name, args, today)
     raise RpcError(-32602, f"Unknown tool: {name}")
@@ -668,7 +721,8 @@ def _dispatch(method, params, today_fn):
         name = params.get("name")
         try:
             return _tool_result(call_tool(name, params.get("arguments") or {}, today_fn()))
-        except (devotion.DevotionError, trivia.TriviaError, jobs.JobError,                 faithfulness.FaithError) as err:
+        except (devotion.DevotionError, trivia.TriviaError, jobs.JobError,
+                faithfulness.FaithError, resume_sources.SourceError) as err:
             return _tool_result(str(err), is_error=True)
     raise RpcError(-32601, f"Method not found: {method}")
 

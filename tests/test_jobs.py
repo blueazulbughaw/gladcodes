@@ -202,10 +202,23 @@ class PrepTests(unittest.TestCase):
     @patch("services.jobs.execute")
     def test_claude_filling_it_in_clears_the_tailor_request(self, mock_exec):
         with patch("services.jobs.get_application", return_value={**ROW, "answers": None}):
-            jobs.update_from_claude(7, {"cover_letter": "Dear team"}, TODAY)
+            jobs.update_from_claude(7, {"resume": "Glad Cedeno - Resume - Acme.docx"}, TODAY)
         sql, params = mock_exec.call_args[0]
         names = sql.split("SET ")[1].split(" WHERE")[0].split(", ")
         self.assertIsNone(params[names.index("tailor_requested_at = %s")])
+        self.assertNotIn("cover_requested_at = %s", names)
+
+    @patch("services.jobs.execute")
+    def test_cover_letter_is_on_demand(self, mock_exec):
+        jobs.request_cover(7)
+        self.assertIn("cover_requested_at = %s", mock_exec.call_args[0][0])
+        with patch("services.jobs.get_application", return_value={**ROW, "answers": None}):
+            jobs.update_from_claude(7, {"cover_letter": "Dear team"}, TODAY)
+        sql, params = mock_exec.call_args[0]
+        names = sql.split("SET ")[1].split(" WHERE")[0].split(", ")
+        self.assertIsNone(params[names.index("cover_requested_at = %s")])
+        self.assertNotIn("tailor_requested_at = %s", names)  # a letter alone isn't a tailored resume
+        self.assertFalse(jobs.serialize(ROW)["cover_requested"])
 
     @patch("services.jobs.execute")
     def test_tailor_request(self, mock_exec):

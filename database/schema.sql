@@ -1034,6 +1034,8 @@ ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS fit_notes TEXT NULL;
 ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS cover_letter MEDIUMTEXT NULL;
 ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS answers MEDIUMTEXT NULL;
 ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS tailor_requested_at DATETIME NULL;
+-- Cover letters are on demand (Glad, Dec 14 2026): set when she taps "Write cover letter".
+ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS cover_requested_at DATETIME NULL;
 -- One-time move of unreviewed drafts into Applications as "To apply" (role,
 -- link, board, fit notes, posting, letter; not the old routine form answers,
 -- which stay in job_drafts). Each moved draft gets its application_id, so a
@@ -1067,6 +1069,12 @@ CREATE TABLE IF NOT EXISTS job_resume_sources (
     updated_at DATETIME NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 INSERT IGNORE INTO job_resume_sources (id) VALUES (1);
+-- Kept in sync with Claude's project source of truth (Glad, Dec 15 2026):
+-- career_history = her full verified career file (Markdown); synced_by says
+-- which session last pushed it. Written through the connector's
+-- set_resume_source; read by Claude Code on her PC through get_resume_sources.
+ALTER TABLE job_resume_sources ADD COLUMN IF NOT EXISTS career_history MEDIUMTEXT NULL;
+ALTER TABLE job_resume_sources ADD COLUMN IF NOT EXISTS synced_by VARCHAR(200) NULL;
 -- A run is claimed once (tailor_started_at); failures are a plain sentence.
 ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS tailor_started_at DATETIME NULL;
 ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS tailor_error VARCHAR(500) NULL;

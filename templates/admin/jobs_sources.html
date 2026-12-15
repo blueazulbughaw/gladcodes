@@ -7,19 +7,12 @@
   <div class="admin-page-header">
     <div>
       <h1>Resume sources</h1>
-      <span class="admin-meta">Everything Tailor resume reads, and nothing else: your master resume, your bank of accomplishments, and what you want Claude to know about you. It never makes up facts that aren't here.</span>
+      <span class="admin-meta">A read-only copy of what Claude tailors your resumes from: your career history, master resume, bank of accomplishments and resume rules. Claude keeps it in sync with your project automatically. You don't need to do anything here.</span>
     </div>
   </div>
 
   {% if error %}<p class="admin-error">{{ error }}</p>{% endif %}
   {% if notice %}<p class="jobs-notice">{{ notice }}</p>{% endif %}
-
-  {% if missing %}
-  <section class="role-card sources-setup">
-    <h2>Before Tailor resume can work</h2>
-    <ul>{% for m in missing %}<li>{{ m }}</li>{% endfor %}</ul>
-  </section>
-  {% endif %}
 
   <section class="role-card">
     <div class="role-card-head">
@@ -45,6 +38,11 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="action" value="text">
     <section class="role-card">
+      <h2>Career history</h2>
+      <p class="role-hint">Your full verified work history, the only source of truth for facts. Claude keeps this in sync with your project: when you tell Claude something new, it updates this too. Edits you make here are kept, but tell Claude so the project copy matches.</p>
+      <textarea name="career_history" rows="18" maxlength="250000" placeholder="Synced from your Claude project.">{{ sources.career_history or '' }}</textarea>
+    </section>
+    <section class="role-card">
       <h2>Bank</h2>
       <p class="role-hint">Every accomplishment, project, number and story you might use, even ones not on the master. Claude picks the ones that fit each job.</p>
       <textarea name="bank" rows="18" maxlength="60000" placeholder="Paste your bank here.">{{ sources.bank or '' }}</textarea>
@@ -56,6 +54,6 @@
     </section>
     <button type="submit" class="btn btn-primary">Save</button>
   </form>
-  {% if sources.updated_at %}<p class="role-hint sources-updated">Last changed {{ sources.updated_at|local_time }}.</p>{% endif %}
+  {% if sources.updated_at %}<p class="role-hint sources-updated">Last changed {{ sources.updated_at|local_time }}{% if sources.synced_by %} by {{ sources.synced_by }}{% endif %}.</p>{% endif %}
 </div>
 {% endblock %}

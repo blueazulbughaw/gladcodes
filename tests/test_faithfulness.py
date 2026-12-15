@@ -367,7 +367,7 @@ COMPACT = [{"id": 1, "title": "A husband", "kind": "life", "status": "praying", 
 @patch("services.mcp_server.faithfulness.compact_list", return_value=COMPACT)
 class ConnectorToolTests(unittest.TestCase):
     def test_version_and_instructions(self, _):
-        self.assertEqual(mcp_server.SERVER_VERSION, "1.2.0")
+        self.assertEqual(mcp_server.SERVER_VERSION, "1.3.0")
         self.assertIn("Faithfulness Journal", mcp_server.INSTRUCTIONS)
         self.assertIn("call link_answer only after she says yes", mcp_server.INSTRUCTIONS)
 

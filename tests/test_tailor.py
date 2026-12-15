@@ -1,6 +1,7 @@
 """Tailor resume on the site: services/tailor.py, services/resume_sources.py,
 services/google_drive.py and their routes (blueprints/admin/jobs_tailor.py).
 Claude and Google are never called: both are patched."""
+import base64
 import io
 import json
 import unittest
@@ -88,7 +89,25 @@ class EditTests(unittest.TestCase):
 
 
 class StateTests(unittest.TestCase):
+    def setUp(self):
+        self.app = create_app()
+        self.ctx = self.app.app_context()
+        self.ctx.push()
+
+    def tearDown(self):
+        self.ctx.pop()
+
+    def test_queued_without_api_key(self):
+        """No API key (Glad's choice): Tailor only queues it for a Claude chat."""
+        self.app.config["ANTHROPIC_API_KEY"] = ""
+        now = utc_now()
+        self.assertEqual(tailor.state({**ROW, "tailor_requested_at": now}), "queued")
+        self.assertEqual(tailor.state(ROW), "idle")
+        self.assertEqual(tailor.missing_setup(), [])
+        self.assertEqual(tailor.run(7, TODAY), "queued")
+
     def test_states(self):
+        self.app.config["ANTHROPIC_API_KEY"] = "k"
         now = utc_now()
         self.assertEqual(tailor.state(ROW), "idle")
         self.assertEqual(tailor.state({**ROW, "tailor_requested_at": now}), "waiting")
@@ -125,10 +144,18 @@ class RunTests(unittest.TestCase):
             result = tailor.run(7, TODAY)
         return result, ask, upload, save, execute
 
+    def test_no_cover_letter_unless_requested(self):
+        result, ask, _, save, _ = self._run({"edits": [], "cover_letter": "Dear team", "answers": []})
+        self.assertEqual(result, "done")
+        self.assertIn("Cover letter wanted: no", ask.call_args[0][0])
+        self.assertNotIn("cover_letter", save.call_args[0][1])
+
     def test_happy_path_saves_resume_letter_and_answers(self):
         result, ask, upload, save, _ = self._run({"edits": [{"index": 1, "text": SUMMARY + " Now with AI."}],
                                                   "cover_letter": "Dear team",
-                                                  "answers": [{"question": "Why Acme?", "answer": "Because."}]})
+                                                  "answers": [{"question": "Why Acme?", "answer": "Because."}]},
+                                                 row={**ROW, "cover_requested_at": datetime(2026, 12, 14)})
+        self.assertIn("Cover letter wanted: yes", ask.call_args[0][0])
         self.assertEqual(result, "done")
         prompt = ask.call_args[0][0]
         self.assertIn("Lead platform programs.", prompt)
@@ -182,10 +209,10 @@ class RunTests(unittest.TestCase):
                 tailor._ask_claude("p", "Acme")
 
     def test_missing_setup_lists_each_gap(self):
-        self.app.config.update(ANTHROPIC_API_KEY="", GOOGLE_CLIENT_ID="", JOB_RESUME_FOLDER_URL="")
+        self.app.config.update(ANTHROPIC_API_KEY="k", GOOGLE_CLIENT_ID="", JOB_RESUME_FOLDER_URL="")
         with patch("services.tailor.resume_sources.get", return_value={"master_docx": None}):
             missing = tailor.missing_setup()
-        self.assertEqual(len(missing), 4)
+        self.assertEqual(len(missing), 3)
         self.assertTrue(any("master resume" in m for m in missing))
 
 
@@ -217,15 +244,16 @@ class PageTests(unittest.TestCase):
         with patch("blueprints.admin.jobs_tailor.resume_sources.get", return_value=sources):
             body = self.client.get("/gc-admin/jobs/sources").get_data(as_text=True)
         for text in ("Resume sources", "Gladwin_Cedeno_Master_Resume.docx", SUMMARY, "Shipped the badge printer.",
-                     "Wants TPM roles.", "Google Drive isn&#39;t connected", 'class="admin-back" href="/gc-admin/jobs/leads"'):
+                     "Wants TPM roles.", 'class="admin-back" href="/gc-admin/jobs/leads"'):
             self.assertIn(text, body)
+        self.assertNotIn("Before Tailor resume can work", body)
 
     def test_sources_save_and_upload(self):
         with patch("blueprints.admin.jobs_tailor.resume_sources.get", return_value={}), \
                 patch("blueprints.admin.jobs_tailor.resume_sources.save_text") as save_text:
             body = self.client.post("/gc-admin/jobs/sources", data={"csrf_token": "test-csrf", "action": "text",
                                                                     "bank": "B", "about_me": "A"}).get_data(as_text=True)
-        save_text.assert_called_once_with("B", "A")
+        save_text.assert_called_once_with("B", "A", None)
         self.assertIn("Saved.", body)
         with patch("blueprints.admin.jobs_tailor.resume_sources.get", return_value={}), \
                 patch("blueprints.admin.jobs_tailor.resume_sources.save_master") as save_master:
@@ -256,7 +284,31 @@ class PageTests(unittest.TestCase):
                              {"state": "error", "error": "No key."})
         self.assertEqual(self.client.post("/gc-admin/jobs/7/tailor/run").status_code, 400)  # no CSRF
 
+    def test_write_cover_letter_button(self):
+        with patch("blueprints.admin.jobs.jobs.get_application", return_value={**ROW, "cover_letter": None}):
+            body = self.client.get("/gc-admin/jobs/7").get_data(as_text=True)
+        self.assertIn("Write cover letter", body)
+        with patch("blueprints.admin.jobs_tailor.jobs.request_cover") as req:
+            resp = self.client.post("/gc-admin/jobs/7/cover", data={"csrf_token": "test-csrf"})
+        self.assertEqual(resp.status_code, 302)
+        req.assert_called_once_with(7)
+        with patch("blueprints.admin.jobs.jobs.get_application",
+                   return_value={**ROW, "cover_letter": None, "cover_requested_at": utc_now()}):
+            body = self.client.get("/gc-admin/jobs/7").get_data(as_text=True)
+        self.assertIn("Requested. Claude writes it", body)
+
+    def test_role_page_queued_without_api_key(self):
+        self.app.config["ANTHROPIC_API_KEY"] = ""
+        with patch("blueprints.admin.jobs.jobs.get_application", return_value={**ROW, "tailor_requested_at": utc_now()}):
+            body = self.client.get("/gc-admin/jobs/7").get_data(as_text=True)
+        self.assertIn('data-state="queued"', body)
+        self.assertIn("Claude tailors it in your next chat", body)
+        self.assertNotIn("needs a little setup", body)
+        self.assertEqual(self.client.post("/gc-admin/jobs/7/tailor/run", data={"csrf_token": "test-csrf"}).get_json(),
+                         {"state": "queued"})
+
     def test_role_page_shows_progress_and_setup(self):
+        self.app.config["ANTHROPIC_API_KEY"] = "k"
         now = utc_now()
         with patch("blueprints.admin.jobs.jobs.get_application", return_value={**ROW, "tailor_requested_at": now}), \
                 patch("blueprints.admin.jobs.tailor.missing_setup", return_value=[]):
@@ -290,6 +342,62 @@ class PageTests(unittest.TestCase):
         self.client.delete_cookie(COOKIE_NAME)
         for path in ("/gc-admin/jobs/sources", "/gc-admin/jobs/7/tailor/status", "/gc-admin/google/connect"):
             self.assertEqual(self.client.get(path).status_code, 302)
+
+
+class SyncTests(unittest.TestCase):
+    """set_resume_source / get_resume_sources keep the site in step with the project."""
+
+    def test_set_text_field(self):
+        with patch("services.resume_sources.execute") as execute:
+            resume_sources.set_field("career_history", text="# History\nAmEx", synced_by="Claude project")
+        sql, params = execute.call_args[0]
+        self.assertIn("SET career_history = %s", sql)
+        self.assertEqual(params[:2], ("# History\nAmEx", "Claude project"))
+
+    def test_set_rejects_bad_input(self):
+        with patch("services.resume_sources.execute") as execute:
+            for kwargs in ({"field": "secrets", "text": "x"}, {"field": "bank", "text": "  "},
+                           {"field": "bank", "text": "x" * (resume_sources.MAX_TEXT + 1)},
+                           {"field": "master_docx", "docx_base64": "not base64!"},
+                           {"field": "master_docx", "docx_base64": base64.b64encode(b"nope").decode()}):
+                with self.assertRaises(resume_sources.SourceError):
+                    resume_sources.set_field(**kwargs)
+        execute.assert_not_called()
+
+    def test_set_master_docx(self):
+        data = make_master()
+        with patch("services.resume_sources.save_master") as save_master, \
+                patch("services.resume_sources.execute") as execute:
+            resume_sources.set_field("master_docx", docx_base64=base64.b64encode(data).decode(),
+                                     file_name="Master.docx", synced_by="Claude project")
+        save_master.assert_called_once_with("Master.docx", data)
+        self.assertEqual(execute.call_args[0][1], ("Claude project",))
+
+    def test_summary(self):
+        row = {"master_name": "M.docx", "master_docx": make_master(), "bank": "Bank", "about_me": None,
+               "career_history": "History", "synced_by": "Claude project", "updated_at": None}
+        with patch("services.resume_sources.get", return_value=row):
+            full = resume_sources.summary()
+            short = resume_sources.summary(include_text=False)
+        self.assertEqual(full["career_history"], "History")
+        self.assertIn(SUMMARY, full["master_resume_text"])
+        self.assertEqual(full["about_me"], "")
+        self.assertEqual(short["bank_characters"], 4)
+        self.assertNotIn("bank", short)
+        self.assertNotIn("master_resume_text", short)
+
+    def test_connector_tools(self):
+        from services import mcp_server
+        with patch("services.mcp_server.resume_sources.set_field") as set_field, \
+                patch("services.mcp_server.resume_sources.summary", return_value={"bank_characters": 4}):
+            out = mcp_server.call_tool("set_resume_source", {"field": "bank", "text": "Bank"}, date(2026, 12, 15))
+            read = mcp_server.call_tool("get_resume_sources", {"include_text": False}, date(2026, 12, 15))
+        self.assertTrue(out["saved"])
+        set_field.assert_called_once_with("bank", text="Bank", docx_base64=None, file_name=None, synced_by=None)
+        self.assertEqual(read, {"bank_characters": 4})
+        reply = mcp_server.handle_one({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+            "name": "set_resume_source", "arguments": {"field": "nope", "text": "x"}}}, lambda: date(2026, 12, 15))
+        self.assertTrue(reply["result"]["isError"])
 
 
 import mfa_stub  # noqa: E402  (authenticator check needs the DB; see test_mfa.py)
