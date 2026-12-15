@@ -24,6 +24,8 @@ arithmetic.
 import json
 from datetime import date
 
+from flask import current_app
+
 from config import Config
 from services import devotion, faithfulness, jobs, reminders, resume_sources, trivia
 
@@ -61,7 +63,9 @@ INSTRUCTIONS = (
     "Resume sources (what every tailored resume is built from) live on the site: get_resume_sources reads them "
     "(career history, bullet bank, About me rules, master resume text). Read them before tailoring. Whenever you "
     "change Glad's career history file, bullet bank or resume rules in the project, push the whole new version "
-    "with set_resume_source in the same turn, so every Claude works from the same facts. "
+    "with set_resume_source in the same turn, so every Claude works from the same facts. Whenever you make Glad a "
+    "new master resume, publish it with publish_master_resume (one file for both the Resume sources page and the "
+    "public resume download; phone masked as XXX-XXX- plus the last 4 digits). "
     "It also keeps Glad's Faithfulness Journal (its page is called His Promises: 'update His Promises' means update her Faithfulness Journal). After saving a prayer, call tag_desires for it right away: "
     "list the heart's desires in it, reusing existing titles from the list (short titles, e.g. 'A husband', "
     "'Green card', 'Keep me safe today'), with intensity 1 passing, 2 clear ask, 3 pleading, and kind 'life' "
@@ -344,6 +348,28 @@ TOOLS += [
         },
         "annotations": {"title": "Update a resume source", "readOnlyHint": False, "destructiveHint": False,
                         "idempotentHint": True, "openWorldHint": False},
+    },    {
+        "name": "publish_master_resume",
+        "title": "Publish the master resume",
+        "description": "Whenever you make Glad a new master resume, publish it here so both places on her site use "
+                       "the same file: the .docx becomes the Resume sources master and the PDF becomes the public "
+                       "resume download. First change her phone number in the .docx to XXX-XXX- plus its last 4 "
+                       "digits (only the site copy is masked; keep her real number in the project's files), then "
+                       "make the PDF from that masked .docx and send both. A .docx with an unmasked phone is "
+                       "refused. This publishes to her public site.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "docx_base64": {"type": "string", "description": "The masked master resume .docx, base64."},
+                "pdf_base64": {"type": "string", "description": "A PDF made from that same masked .docx, base64."},
+                "file_name": {"type": "string"},
+                "synced_by": {"type": "string"},
+            },
+            "required": ["docx_base64", "pdf_base64"],
+            "additionalProperties": False,
+        },
+        "annotations": {"title": "Publish the master resume", "readOnlyHint": False, "destructiveHint": False,
+                        "idempotentHint": True, "openWorldHint": True},
     },
 ]
 
@@ -606,6 +632,11 @@ def call_tool(name, args, today: date) -> dict:
         resume_sources.set_field(field, text=args.get("text"), docx_base64=args.get("docx_base64"),
                                  file_name=args.get("file_name"), synced_by=args.get("synced_by"))
         return {"saved": True, "field": field, **resume_sources.summary(include_text=False)}
+    if name == "publish_master_resume":
+        resume_sources.publish_master(args.get("docx_base64"), args.get("pdf_base64"), args.get("file_name"),
+                                      args.get("synced_by"), current_app.config["UPLOAD_FOLDER"])
+        return {"saved": True, "message": "Published: Resume sources has the new master and the public resume "
+                                          "download is the PDF.", **resume_sources.summary(include_text=False)}
     if name in FAITH_TOOLS:
         return _faith_tool(name, args, today)
     raise RpcError(-32602, f"Unknown tool: {name}")
