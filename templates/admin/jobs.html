@@ -3,6 +3,15 @@
 {% block title %}Applications{% endblock %}
 
 {% macro day(d) %}{% if d %}{{ d.strftime('%b') }} {{ d.day }}{% endif %}{% endmacro %}
+{# A sortable header: a link that sorts by this column (keeping filters);
+   clicking the current column again flips the direction. #}
+{% macro sort_th(key, label) %}
+{% set current = sort == key %}
+{% set next_dir = ('asc' if direction == 'desc' else 'desc') if current else sort_defaults[key] %}
+<th aria-sort="{{ ('ascending' if direction == 'asc' else 'descending') if current else 'none' }}">
+  <a class="jobs-sort{{ ' is-sorted' if current }}" href="{{ url_for('admin.jobs_index', status=status, source=source, posted=posted, sort=key, dir=next_dir) }}">{{ label }}<i data-lucide="{{ ('arrow-up' if direction == 'asc' else 'arrow-down') if current else 'arrow-up-down' }}" aria-hidden="true"></i></a>
+</th>
+{% endmacro %}
 
 {% block content %}
 <div class="container jobs">
@@ -23,13 +32,19 @@
   {% endif %}
 
   <nav class="jobs-filters" aria-label="Filter by status">
-    <a href="{{ url_for('admin.jobs_index', source=source, posted=posted) }}" class="jobs-filter{{ ' active' if not status }}">All <b>{{ total }}</b></a>
+    <a href="{{ url_for('admin.jobs_index', source=source, posted=posted, sort=sort, dir=direction) }}" class="jobs-filter{{ ' active' if not status }}">All <b>{{ total }}</b></a>
     {% for s in statuses %}
-    <a href="{{ url_for('admin.jobs_index', status=s, source=source, posted=posted) }}" class="jobs-filter jobs-filter--{{ status_keys[s] }}{{ ' active' if status == s }}">{{ s }} <b>{{ counts[s] }}</b></a>
+    <a href="{{ url_for('admin.jobs_index', status=s, source=source, posted=posted, sort=sort, dir=direction) }}" class="jobs-filter jobs-filter--{{ status_keys[s] }}{{ ' active' if status == s }}">{{ s }} <b>{{ counts[s] }}</b></a>
     {% endfor %}
   </nav>
   <form method="get" class="jobs-more-filters" aria-label="More filters">
     {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+    <label class="jobs-sort-select">Sort
+      <select name="sort">
+        <option value="">Latest activity</option>
+        {% for key, label in (('company', 'Company'), ('role', 'Role'), ('status', 'Status'), ('fit', 'Fit'), ('posted', 'Posted'), ('board', 'Job board'), ('applied', 'Applied')) %}<option value="{{ key }}" {{ 'selected' if sort == key }}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
     <label>Job board
       <select name="source">
         <option value="">Any</option>
@@ -43,12 +58,12 @@
       </select>
     </label>
     <noscript><button type="submit" class="btn-secondary-admin">Filter</button></noscript>
-    {% if source or posted %}<a class="btn-link" href="{{ url_for('admin.jobs_index', status=status) }}">Clear</a>{% endif %}
+    {% if source or posted %}<a class="btn-link" href="{{ url_for('admin.jobs_index', status=status, sort=sort, dir=direction) }}">Clear</a>{% endif %}
   </form>
 
   <table class="admin-table admin-table-compact jobs-table">
     <thead>
-      <tr><th>Company</th><th>Role</th><th>Status</th><th>Fit</th><th>Posted</th><th>Job board</th><th>Applied</th><th></th></tr>
+      <tr>{{ sort_th('company', 'Company') }}{{ sort_th('role', 'Role') }}{{ sort_th('status', 'Status') }}{{ sort_th('fit', 'Fit') }}{{ sort_th('posted', 'Posted') }}{{ sort_th('board', 'Job board') }}{{ sort_th('applied', 'Applied') }}<th></th></tr>
     </thead>
     <tbody>
       {% for r in rows %}
@@ -61,6 +76,7 @@
           <form method="post" action="{{ url_for('admin.jobs_status', job_id=r.id) }}" class="jobs-status-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="filter" value="{{ status or '' }}">
+            {% if sort %}<input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="dir" value="{{ direction }}">{% endif %}
             <select name="status" class="job-status job-status--{{ status_keys.get(r.status, 'to-apply') }}" aria-label="Status for {{ r.company }}">
               {% for s in statuses %}<option value="{{ s }}" {{ 'selected' if s == r.status }}>{{ s }}</option>{% endfor %}
             </select>

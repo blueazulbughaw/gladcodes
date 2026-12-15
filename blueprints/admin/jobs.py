@@ -29,11 +29,14 @@ def _form_data():
     return {name: request.form.get(name, "") for name in FORM_FIELDS}
 
 
-def _list_url(status=None):
-    """Roles still to apply to live on Job leads; the rest on Applications."""
+def _list_url(status=None, sort=None, direction=None):
+    """Roles still to apply to live on Job leads; the rest on Applications
+    (keeping its column sort, if one was picked)."""
     if status == jobs.LEAD_STATUS:
         return url_for("admin.jobs_leads")
-    return url_for("admin.jobs_index", status=status) if status else url_for("admin.jobs_index")
+    sort, direction = jobs.sort_order(sort, direction)
+    args = {k: v for k, v in (("status", status), ("sort", sort), ("dir", direction)) if v}
+    return url_for("admin.jobs_index", **args)
 
 
 def _list_name(row):
@@ -94,12 +97,14 @@ def _render_list(import_result=None, error=None):
     if status not in jobs.APPLIED_STATUSES:
         status = None
     source, posted = _filters()
+    sort, direction = jobs.sort_order(request.args.get("sort"), request.args.get("dir"))
     counts = jobs.status_counts()
     rows = jobs.list_applications(status=status, source=source, posted_days=jobs.POSTED_WITHIN.get(posted),
-                                  today=local_today(), applied_only=True)
+                                  today=local_today(), applied_only=True, sort=sort, direction=direction)
     return render_template("jobs.html", rows=rows, counts=counts, status=status, statuses=jobs.APPLIED_STATUSES,
                            total=sum(counts[s] for s in jobs.APPLIED_STATUSES), status_keys=jobs.STATUS_KEYS,
-                           sources=jobs.sources(), source=source, posted=posted,
+                           sources=jobs.sources(), source=source, posted=posted, sort=sort, direction=direction,
+                           sort_defaults={k: v[1] for k, v in jobs.SORTS.items()},
                            import_result=import_result, error=error)
 
 
@@ -216,7 +221,7 @@ def jobs_status(job_id):
         abort(400)
     if request.form.get("back") == "leads":
         return redirect(url_for("admin.jobs_leads"))
-    return redirect(_list_url(request.form.get("filter") or None))
+    return redirect(_list_url(request.form.get("filter") or None, request.form.get("sort"), request.form.get("dir")))
 
 
 @admin_bp.route("/jobs/<int:job_id>/delete", methods=["POST"])

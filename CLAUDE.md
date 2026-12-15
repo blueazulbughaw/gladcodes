@@ -629,7 +629,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   `applied_at`; an Applied role has "Not applied? Undo" (back to To apply,
   date and time cleared). The details form moved to `/jobs/<id>/edit`. The list
   shows Posted and Job board (`source`; Claude saves just the board's name)
-  and filters by status, board and posted within 7/14/30 days. Old
+  and filters by status, board and posted within 7/14/30 days. Its column headers sort (by request, Dec 15 2026): `?sort=company|role|status|fit|posted|board|applied&dir=asc|desc`, whitelisted in `jobs.SORTS` (keys are only looked up, never put into SQL; empty values last; clicking the sorted header flips it). Filters, status chips and the row status dropdown keep the sort; phones, which hide the header row, get a Sort select in the filter bar. Old
   `/jobs/queue` links redirect. The `job_drafts` table stays (unused): its
   unreviewed drafts were moved once into Applications by schema.sql (each
   marked with its application_id so a deleted role is never re-added), not

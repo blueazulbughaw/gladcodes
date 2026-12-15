@@ -86,6 +86,17 @@ class ServiceTests(unittest.TestCase):
         jobs.update_application(7, {"status": "Applied"}, TODAY)
         self.assertNotIn("applied_at", mock_exec.call_args[0][0])
 
+    @patch("services.jobs.query", return_value=[])
+    def test_sort_sql_is_whitelisted(self, mock_query):
+        jobs.list_applications(applied_only=True, sort="applied", direction="asc")
+        sql = mock_query.call_args[0][0]
+        self.assertIn("ORDER BY (COALESCE(applied_at, applied_on)) IS NULL, COALESCE(applied_at, applied_on) ASC", sql)
+        jobs.list_applications(sort="status")
+        self.assertIn("FIELD(status, 'To apply', 'Applied'", mock_query.call_args[0][0])
+        jobs.list_applications(sort="id; DROP TABLE x", direction="desc; --")
+        self.assertIn("COALESCE(last_update", mock_query.call_args[0][0])
+        self.assertEqual(jobs.sort_order("fit", "sideways"), ("fit", "desc"))
+
     def test_job_description_stored_but_not_listed(self):
         self.assertEqual(jobs.clean({"job_description": " We build X. "}, partial=True), {"job_description": "We build X."})
         out = jobs.serialize({**ROW, "job_description": "We build X.", "applied_at": datetime(2026, 12, 1, 9, 0)})
@@ -289,8 +300,32 @@ class PageTests(unittest.TestCase):
         with patch("blueprints.admin.jobs.jobs.list_applications", return_value=[]) as mock_list:
             body = self.client.get("/gc-admin/jobs?status=Applied&source=LinkedIn&posted=7").get_data(as_text=True)
         mock_list.assert_called_once_with(status="Applied", source="LinkedIn", posted_days=7, today=TODAY,
-                                          applied_only=True)
+                                          applied_only=True, sort=None, direction=None)
         self.assertIn("No roles match these filters.", body)
+
+    def test_sortable_headers(self):
+        with patch("blueprints.admin.jobs.jobs.list_applications", return_value=[ROW]) as mock_list:
+            body = self.client.get("/gc-admin/jobs?status=Applied&sort=fit&dir=desc").get_data(as_text=True)
+            plain = self.client.get("/gc-admin/jobs?sort=nope&dir=x").get_data(as_text=True)
+        self.assertEqual(mock_list.call_args_list[0].kwargs["sort"], "fit")
+        self.assertEqual(mock_list.call_args_list[0].kwargs["direction"], "desc")
+        self.assertIsNone(mock_list.call_args_list[1].kwargs["sort"])
+        # the sorted column flips; others start at their own default; filters are kept
+        self.assertIn('aria-sort="descending"', body)
+        self.assertIn("sort=fit&amp;dir=asc", body)
+        self.assertIn("status=Applied", body.split('sort=company')[0].rsplit("href=", 1)[-1])
+        self.assertIn("sort=company&amp;dir=asc", body)
+        self.assertIn("sort=applied&amp;dir=desc", body)
+        self.assertIn('name="sort" value="fit"', body)  # status forms keep the sort
+        for label in ("Company", "Role", "Status", "Fit", "Posted", "Job board", "Applied"):
+            self.assertIn(f">{label}<i", plain)
+
+    def test_status_change_keeps_the_sort(self):
+        with patch("blueprints.admin.jobs.jobs.update_application", return_value=ROW):
+            resp = self.client.post("/gc-admin/jobs/7/status", data={"csrf_token": "test-csrf", "status": "Rejected",
+                                                                     "filter": "", "sort": "company", "dir": "asc"})
+        self.assertIn("sort=company", resp.headers["Location"])
+        self.assertIn("dir=asc", resp.headers["Location"])
 
     def test_list_shows_the_exact_applied_time(self):
         row = {**ROW, "applied_at": datetime(2026, 12, 1, 23, 42)}  # UTC = 3:42 PM in Los Angeles
