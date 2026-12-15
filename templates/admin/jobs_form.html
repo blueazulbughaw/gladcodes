@@ -35,9 +35,10 @@
     </div>
     <label class="admin-field"><span>Latest update / next step</span><textarea name="next_step" rows="3" maxlength="2000">{{ val('next_step') }}</textarea></label>
     <label class="admin-field"><span>Job posting link</span><input type="url" name="job_url" value="{{ val('job_url') }}" maxlength="1000" placeholder="https://"></label>
-    <label class="admin-field"><span>Tailored resume</span><input type="text" name="resume" value="{{ val('resume') }}" maxlength="1000" placeholder="A link or the file name"></label>
+    <label class="admin-field"><span>Tailored resume</span><input type="text" name="resume" value="{{ val('resume') }}" maxlength="1000" placeholder="Google Drive link"></label>
+    <label class="admin-field"><span>Why it fits, and red flags</span><textarea name="fit_notes" rows="4" maxlength="5000">{{ val('fit_notes') }}</textarea></label>
     <label class="admin-field"><span>Job description</span><textarea name="job_description" rows="8" maxlength="30000" placeholder="The posting, saved in case it's taken down">{{ val('job_description') }}</textarea></label>
-    <label class="admin-field"><span>Found on</span><input type="text" name="source" value="{{ val('source') }}" maxlength="100" placeholder="Indeed, LinkedIn, company site…"></label>
+    <label class="admin-field"><span>Job board</span><input type="text" name="source" value="{{ val('source') }}" maxlength="100" placeholder="Indeed, LinkedIn, company site…"></label>
     <button type="submit" class="btn btn-primary">Save</button>
   </form>
   {% if job_id %}

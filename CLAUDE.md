@@ -363,8 +363,8 @@ yet to gate access to (`blueprints/api/` is still just stubs).
 - **Personal area is separate from the website CMS.** Menu order (by
   request, Dec 2026): View site, My dashboard (`/gc-admin/me`, top level),
   then groups Faith (Prayers, Devotions, Praise report, His Promises), Wellbeing (Mental, Nutrition, Body,
-  Medications), Growth (Trivia, Learnings, App ideas), Jobs (Applications =
-  the tracker, Apply queue; its own group by request, Dec 14 2026), Financials
+  Medications), Growth (Trivia, Learnings, App ideas), Jobs (Applications;
+  its own group by request, Dec 14 2026), Financials
   (Financial dashboard, Ledgers), Settings (Dashboard settings, Sign-in &
   devices, Connectors), then Website (Site dashboard `/gc-admin/` + all site
   editors, unchanged). **Connectors** is one page `/gc-admin/connectors`
@@ -603,71 +603,34 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   (it's rendered as a link); `resume` is free text (usually a .docx file
   name) and is only linked when it's an http(s) URL. Phones show each role as
   a card instead of a sideways table.
-- **Apply queue** (Jobs nav, `/gc-admin/jobs/queue`, by request Dec 2026,
-  Phase 1 of "one-tap apply"): application drafts Claude prepares for Glad to
-  review, `job_drafts` table, all data access in `services/job_drafts.py`,
-  routes in `blueprints/admin/job_queue.py`. Statuses are
-  `job_drafts.STATUSES` (To review, Approved, Submitted, Skipped). A draft
-  holds fit notes (with red flags), the cover letter, the form answers (JSON
-  list of {question, answer}, each with a Copy button) and an optional
-  tailored resume (.docx/.pdf, max 2 MB, extension + file signature checked,
-  stored as a MEDIUMBLOB, never on disk or in /static, downloaded only behind
-  the login). Approve adds the role to the tracker as "To apply" (or links the
-  same company+role already there); "I submitted" moves that tracker row to
-  Applied. **The site never submits an application anywhere** (deliberate:
-  Greenhouse/Lever/Ashby submit APIs need the employer's key, and LinkedIn and
-  Indeed forbid bots): Glad opens the company's page and presses Submit
-  herself. Connector tools: `add_draft` (refuses an open, non-Skipped draft
-  for the same company+role unless `allow_duplicate`; says if the role is
-  already in the tracker), `update_draft` (by id; only drafts To review or
-  Approved, never the status; used to add the cover letter/resume name once
-  Glad picks the role) and `list_drafts`. The connector can't approve,
-  submit or delete a draft; only the page can.
-  **Questions for you** (by request, Dec 14 2026): `job_drafts.questions`
-  (JSON list of {question, answer, used}). When Claude isn't sure of a fact
-  it adds a question via add_draft/update_draft instead of guessing; Glad
-  answers on the draft page (autosaves to `/jobs/queue/<id>/questions`,
-  matched by question text, never position; editing an answer sets `used`
-  back to false). Claude resending the list never wipes a saved answer
-  (`keep_answers`). list_drafts shows `questions_to_read`; Claude fixes the
-  draft, adds new facts to the master file, and sets `used`. Approve with
-  unanswered questions shows a warning with "Approve anyway".
-  **"I submitted" asks first and can be undone** (by request, Dec 14 2026,
-  after a mistaken tap): the button shows "Did you press Submit on X's own
-  page?" (Yes, I submitted / Not yet) before anything changes. Marking it
-  saves the tracker row's status, next_step and applied_on as JSON in
-  `job_drafts.before_submit` (never sent to Claude); "Not submitted? Undo"
-  (`undo_submitted`) puts the draft back to Approved and restores those, or
-  "To apply" with no applied date when there's no snapshot. A tracker row
-  that has moved past Applied is left alone. Setting a tracker row back to
-  "To apply" also clears its applied_on.
-  **Tailored resumes live in Google Drive** (by request, Dec 14 2026: Glad
-  downloads them, she doesn't upload them): Claude saves the .docx in her
-  resume folder (`JOB_RESUME_FOLDER_URL`, server .env only since the repo is
-  public; `list_drafts` returns it as `resume_folder`) and puts the file's
-  Drive link in `resume`. The draft page shows an http(s) `resume` as
-  "Download tailored resume" (also beside the apply link once Approved); a
-  bare file name is only text. Uploading a file is optional, under "Use your
-  own file instead".
-  **Tailor, apply, and the exact applied time** (by request, Dec 14 2026):
-  every draft has "✨ Tailor with Claude" and "Apply to this job"; every
-  Applications row has "✨ Tailor" (reuses its draft or starts one from the
-  row). Tailor sets `tailor_requested_at` and opens a pre-filled
-  `claude.ai/new?q=` chat in a new tab (`job_queue.claude_tailor_url`); the
-  site still never calls an AI. Claude sees `tailor_requested` in
-  list_drafts; sending a cover letter, answers or resume clears it.
-  `job_description` (the posting, word for word) is saved on the draft,
-  copied to the tracker row on Approve, editable on the Applications form,
-  and kept out of list responses (list_drafts `id` returns one draft in full).
-  **Application questions** (renamed from Form answers): `answer` is Claude's
-  suggestion, `sent` is what Glad actually submitted; only she writes it, and
-  Claude resending answers never drops or changes it (`keep_sent`).
-  Submitted drafts leave the queue (`QUEUE_STATUSES` tabs: To review,
-  Approved, Skipped); Applications links each row to its draft ("Draft"), where
-  Undo lives. `job_applications.applied_at` and `job_drafts.submitted_at` hold
-  the exact UTC time (shown via the `local_time` filter in Glad's timezone);
-  applied_at is only set when the applied date is today, so imports and old
-  roles never get an invented time.
+- **Each role holds Claude's prep; there is no separate apply queue** (by
+  request, Dec 14 2026: the queue with Approve/Skip was folded into
+  Applications because nothing is ever auto-submitted, so a second list only
+  added steps). `job_applications` also stores `job_description` (the posting,
+  word for word), `fit_notes`, `cover_letter`, `answers` (JSON {question,
+  answer = Claude's suggestion, sent = what Glad actually submitted}) and
+  `tailor_requested_at`. Answers are ONLY for open questions like "Why
+  Anthropic?", never routine form fields (work authorization, salary,
+  demographics): Glad knows those (rule in the tool description and
+  INSTRUCTIONS). Only Glad writes `sent`; Claude resending answers keeps it
+  (`jobs.keep_sent`). Long fields stay out of list responses
+  (`has_<field>`); `list_applications` with `id` returns one role in full, plus
+  `resume_folder` (`JOB_RESUME_FOLDER_URL`, server .env only; Claude saves the
+  tailored .docx there and puts its Drive link in `resume`, shown as Download
+  resume). Each role's page `/gc-admin/jobs/<id>` (`jobs_view.html`) has
+  ✨ Tailor with Claude (sets `tailor_requested_at`, opens a pre-filled
+  `claude.ai/new?q=` chat in a new tab; Claude sending a letter, answers or
+  resume clears it; the site never calls an AI), Apply to this job, Download
+  resume, then one **Applied** button that asks "Did you press Submit on X's
+  own page?" first (a mistaken tap once marked one applied) and records
+  `applied_at`; an Applied role has "Not applied? Undo" (back to To apply,
+  date and time cleared). The details form moved to `/jobs/<id>/edit`. The list
+  shows Posted and Job board (`source`; Claude saves just the board's name)
+  and filters by status, board and posted within 7/14/30 days. Old
+  `/jobs/queue` links redirect. The `job_drafts` table stays (unused): its
+  unreviewed drafts were moved once into Applications by schema.sql (each
+  marked with its application_id so a deleted role is never re-added), not
+  their routine form answers.
 - **Daily trivia** (Growth nav, `/gc-admin/trivia?date=…`, by request Dec
   2026): 3 cards a day that Claude Duet saves through the connector
   (`save_trivia`, `get_trivia`; same ask/replace/add rule as devotions). Data

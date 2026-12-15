@@ -1027,3 +1027,30 @@ ALTER TABLE job_drafts ADD COLUMN IF NOT EXISTS submitted_at DATETIME NULL;
 -- Applied (UTC; applied_on stays the plain date).
 ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS job_description MEDIUMTEXT NULL;
 ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS applied_at DATETIME NULL AFTER applied_on;
+
+-- The apply queue was folded into Applications (by request, Dec 14 2026):
+-- each role now holds Claude's prep itself, and Glad taps Applied there.
+ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS fit_notes TEXT NULL;
+ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS cover_letter MEDIUMTEXT NULL;
+ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS answers MEDIUMTEXT NULL;
+ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS tailor_requested_at DATETIME NULL;
+-- One-time move of unreviewed drafts into Applications as "To apply" (role,
+-- link, board, fit notes, posting, letter; not the old routine form answers,
+-- which stay in job_drafts). Each moved draft gets its application_id, so a
+-- role Glad later deletes is never re-added by this re-running on restart.
+INSERT INTO job_applications (company, role, location, fit, status, job_url, resume, source, fit_notes,
+                              job_description, cover_letter, last_update, created_at, updated_at)
+SELECT d.company, d.role, d.location, d.fit, 'To apply', d.job_url, d.resume,
+       CASE WHEN d.source LIKE 'LinkedIn%' THEN 'LinkedIn' ELSE d.source END, d.fit_notes,
+       d.job_description, d.cover_letter, DATE(d.created_at), d.created_at, UTC_TIMESTAMP()
+FROM job_drafts d
+WHERE d.status IN ('To review', 'Approved') AND d.application_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM job_applications a WHERE a.company = d.company AND a.role = d.role);
+UPDATE job_drafts d JOIN job_applications a ON a.company = d.company AND a.role = d.role
+SET d.application_id = a.id
+WHERE d.application_id IS NULL AND d.status IN ('To review', 'Approved');
+-- Drafts already linked (approved/submitted before the move) bring their fit
+-- notes along once; only into an empty box, never over Glad's own text.
+UPDATE job_applications a JOIN job_drafts d ON d.application_id = a.id
+SET a.fit_notes = d.fit_notes
+WHERE a.fit_notes IS NULL AND d.fit_notes IS NOT NULL AND d.status = 'Submitted';

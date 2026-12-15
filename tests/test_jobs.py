@@ -161,11 +161,79 @@ class ConnectorToolTests(unittest.TestCase):
                                   lambda: TODAY)
         self.assertTrue(reply["result"]["isError"])
 
-    @patch("services.mcp_server.jobs.update_application", return_value={**ROW, "status": "Rejected"})
+    @patch("services.mcp_server.jobs.update_from_claude", return_value={**ROW, "status": "Rejected"})
     def test_update(self, mock_update):
         out = mcp_server.call_tool("update_application", {"id": 7, "status": "Rejected", "next_step": "Rejected by email"}, TODAY)
         mock_update.assert_called_once_with(7, {"status": "Rejected", "next_step": "Rejected by email"}, TODAY)
         self.assertEqual(out["application"]["status"], "Rejected")
+
+    @patch("services.mcp_server.jobs.get_application", return_value={**ROW, "cover_letter": "Dear team"})
+    def test_one_role_in_full_with_the_resume_folder(self, _get):
+        with patch.object(mcp_server.Config, "JOB_RESUME_FOLDER_URL", "https://drive.google.com/drive/folders/x"):
+            out = mcp_server.call_tool("list_applications", {"id": 7}, TODAY)
+        self.assertEqual(out["applications"][0]["cover_letter"], "Dear team")
+        self.assertEqual(out["resume_folder"], "https://drive.google.com/drive/folders/x")
+
+    def test_job_tools_take_the_prep(self):
+        props = next(t for t in mcp_server.TOOLS if t["name"] == "add_application")["inputSchema"]["properties"]
+        for name in ("job_description", "fit_notes", "cover_letter", "answers", "posted_on", "source"):
+            self.assertIn(name, props)
+        self.assertIn("Never routine fields", props["answers"]["description"])
+        self.assertFalse(any("draft" in t["name"] for t in mcp_server.TOOLS))
+
+
+class PrepTests(unittest.TestCase):
+    def test_answers_round_trip_and_long_text_kept_out_of_lists(self):
+        stored = jobs.clean({"answers": [{"question": "Why Acme?", "answer": "Because.", "sent": ""}]}, partial=True)
+        self.assertEqual(json.loads(stored["answers"]), [{"question": "Why Acme?", "answer": "Because."}])
+        row = {**ROW, "answers": stored["answers"], "cover_letter": "Dear team", "tailor_requested_at": datetime(2026, 12, 1)}
+        short = jobs.serialize(row)
+        self.assertNotIn("cover_letter", short)
+        self.assertTrue(short["has_cover_letter"])
+        self.assertTrue(short["tailor_requested"])
+        self.assertEqual(jobs.serialize(row, full=True)["answers"][0]["question"], "Why Acme?")
+
+    def test_claude_never_changes_what_glad_sent(self):
+        old = [{"question": "Why Acme?", "answer": "Old", "sent": "What I sent"}, {"question": "Q2", "answer": "", "sent": "Mine"}]
+        new = [{"question": "Why Acme?", "answer": "Better", "sent": "Claude can't set this"}]
+        self.assertEqual(jobs.keep_sent(old, new), [{"question": "Why Acme?", "answer": "Better", "sent": "What I sent"},
+                                                    {"question": "Q2", "answer": "", "sent": "Mine"}])
+
+    @patch("services.jobs.execute")
+    def test_claude_filling_it_in_clears_the_tailor_request(self, mock_exec):
+        with patch("services.jobs.get_application", return_value={**ROW, "answers": None}):
+            jobs.update_from_claude(7, {"cover_letter": "Dear team"}, TODAY)
+        sql, params = mock_exec.call_args[0]
+        names = sql.split("SET ")[1].split(" WHERE")[0].split(", ")
+        self.assertIsNone(params[names.index("tailor_requested_at = %s")])
+
+    @patch("services.jobs.execute")
+    def test_tailor_request(self, mock_exec):
+        jobs.request_tailor(7)
+        self.assertIn("tailor_requested_at = %s", mock_exec.call_args[0][0])
+
+    @patch("services.jobs.execute")
+    @patch("services.jobs.get_application", return_value={**ROW, "status": "To apply", "applied_on": None})
+    def test_mark_applied(self, _get, mock_exec):
+        jobs.mark_applied(7, TODAY)
+        self.assertEqual(mock_exec.call_args[0][1][0], "Applied")
+
+    @patch("services.jobs.execute")
+    def test_undo_applied_only_from_applied(self, mock_exec):
+        with patch("services.jobs.get_application", return_value={**ROW, "next_step": jobs.APPLIED_STEP}):
+            self.assertTrue(jobs.undo_applied(7, TODAY))
+        sql, params = mock_exec.call_args[0]
+        self.assertEqual(params[:2], ("To apply", None))
+        with patch("services.jobs.get_application", return_value={**ROW, "status": "Interviewing"}):
+            self.assertFalse(jobs.undo_applied(7, TODAY))
+
+    @patch("services.jobs.query", return_value=[])
+    def test_filters(self, mock_query):
+        jobs.list_applications(status="Applied", source="LinkedIn", posted_days=7, today=TODAY)
+        sql, params = mock_query.call_args[0]
+        self.assertIn("source = %s", sql)
+        self.assertIn("posted_on >= %s", sql)
+        self.assertEqual(params[:3], ("Applied", "LinkedIn", date(2026, 11, 26)))
 
 
 class PageTests(unittest.TestCase):
@@ -179,8 +247,9 @@ class PageTests(unittest.TestCase):
         self.patches = [
             patch("blueprints.admin.jobs.local_today", return_value=TODAY),
             patch("blueprints.admin.jobs.jobs.list_applications", return_value=[ROW]),
+            patch("blueprints.admin.jobs.jobs.get_application", return_value=ROW),
+            patch("blueprints.admin.jobs.jobs.sources", return_value=["LinkedIn", "Greenhouse"]),
             patch("blueprints.admin.jobs.jobs.status_counts", return_value={**{s: 0 for s in jobs.STATUSES}, "Applied": 1}),
-            patch("blueprints.admin.jobs.job_drafts.draft_ids_by_application", return_value={7: 3}),
             patch("blueprints.admin.checkin.local_tz_name", return_value="America/Los_Angeles"),
         ]
         for p in self.patches:
@@ -195,14 +264,90 @@ class PageTests(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         body = resp.get_data(as_text=True)
         for text in ("Applications", "Acme", "Senior TPM", "$150,000 – $180,000", "Applied <b>1</b>",
-                     "https://acme.example/jobs/1", "Dec 1", "noindex"):
+                     "Dec 1", "noindex", "Job board", "Posted", "Greenhouse", "Last 7 days",
+                     'href="/gc-admin/jobs/7"', 'action="/gc-admin/jobs/7/tailor"'):
             self.assertIn(text, body)
+        self.assertNotIn("Apply queue", body)
+
+    def test_filters_reach_the_query(self):
+        with patch("blueprints.admin.jobs.jobs.list_applications", return_value=[]) as mock_list:
+            body = self.client.get("/gc-admin/jobs?status=Applied&source=LinkedIn&posted=7").get_data(as_text=True)
+        mock_list.assert_called_once_with(status="Applied", source="LinkedIn", posted_days=7, today=TODAY)
+        self.assertIn("No roles match these filters.", body)
+
+    def test_list_shows_the_exact_applied_time(self):
+        row = {**ROW, "applied_at": datetime(2026, 12, 1, 23, 42)}  # UTC = 3:42 PM in Los Angeles
+        with patch("blueprints.admin.jobs.jobs.list_applications", return_value=[row]):
+            body = self.client.get("/gc-admin/jobs").get_data(as_text=True)
+        self.assertIn("Dec 1, 3:42 PM", body)
+
+    def test_role_page(self):
+        row = {**ROW, "status": "To apply", "job_description": "We build rockets.", "fit_notes": "Strong match.",
+               "cover_letter": "Dear team", "resume": "https://drive.google.com/file/d/x/view",
+               "posted_on": date(2026, 11, 28), "source": "Greenhouse",
+               "answers": json.dumps([{"question": "Why Acme?", "answer": "Because.", "sent": "Mine."}])}
+        with patch("blueprints.admin.jobs.jobs.get_application", return_value=row):
+            body = self.client.get("/gc-admin/jobs/7").get_data(as_text=True)
+        for text in ("Tailor with Claude", "Apply to this job", "https://acme.example/jobs/1", "Download resume",
+                     "https://drive.google.com/file/d/x/view", "We build rockets.", "Strong match.", "Dear team",
+                     "Why Acme?", "Because.", "What I sent", "Mine.", "Posted Nov 28", "on Greenhouse", "> Applied</button>"):
+            self.assertIn(text, body)
+        self.assertNotIn("Approve", body)
+
+    def test_applied_asks_first_then_records(self):
+        with patch("blueprints.admin.jobs.jobs.mark_applied") as mock_applied:
+            body = self.client.post("/gc-admin/jobs/7/applied", data={"csrf_token": "test-csrf"}).get_data(as_text=True)
+            self.assertIn("Did you press Submit on Acme", body)
+            mock_applied.assert_not_called()
+            resp = self.client.post("/gc-admin/jobs/7/applied", data={"csrf_token": "test-csrf", "confirm": "yes"})
+        self.assertEqual(resp.status_code, 302)
+        mock_applied.assert_called_once_with(7, TODAY)
+
+    def test_applied_role_offers_undo(self):
+        with patch("blueprints.admin.jobs.jobs.get_application",
+                   return_value={**ROW, "applied_at": datetime(2026, 12, 1, 23, 42)}):
+            body = self.client.get("/gc-admin/jobs/7").get_data(as_text=True)
+        self.assertIn("Applied Dec 1, 3:42 PM", body)
+        self.assertIn("Not applied? Undo", body)
+        with patch("blueprints.admin.jobs.jobs.undo_applied", return_value=True) as mock_undo:
+            resp = self.client.post("/gc-admin/jobs/7/undo-applied", data={"csrf_token": "test-csrf"})
+        self.assertEqual(resp.status_code, 302)
+        mock_undo.assert_called_once_with(7, TODAY)
+
+    @patch("blueprints.admin.jobs.jobs.request_tailor")
+    def test_tailor_opens_claude(self, mock_tailor):
+        resp = self.client.post("/gc-admin/jobs/7/tailor", data={"csrf_token": "test-csrf"})
+        self.assertEqual(resp.status_code, 302)
+        self.assertTrue(resp.headers["Location"].startswith("https://claude.ai/new?q="))
+        self.assertIn("%237", resp.headers["Location"])  # "#7"
+        mock_tailor.assert_called_once_with(7)
+
+    @patch("blueprints.admin.jobs.jobs.update_application", return_value=ROW)
+    def test_save_letter_and_what_i_sent(self, mock_update):
+        self.client.post("/gc-admin/jobs/7", data={"csrf_token": "test-csrf", "cover_letter": "Dear team",
+                                                   "question": ["Why Acme?", ""], "answer": ["Because.", ""],
+                                                   "sent": ["Mine.", ""]})
+        data = mock_update.call_args[0][1]
+        self.assertEqual(data["cover_letter"], "Dear team")
+        self.assertEqual(data["answers"], [{"question": "Why Acme?", "answer": "Because.", "sent": "Mine."}])
+
+    def test_edit_form(self):
+        with patch("blueprints.admin.jobs.jobs.get_application", return_value={**ROW, "job_description": "We build X."}):
+            body = self.client.get("/gc-admin/jobs/7/edit").get_data(as_text=True)
+        for text in ('name="job_description"', "We build X.", 'name="fit_notes"', 'name="posted_on"', "Job board"):
+            self.assertIn(text, body)
+
+    def test_old_apply_queue_links_redirect(self):
+        self.assertTrue(self.client.get("/gc-admin/jobs/queue").headers["Location"].endswith("/gc-admin/jobs"))
+        with patch("blueprints.admin.jobs.jobs.application_for_draft", return_value=7):
+            self.assertTrue(self.client.get("/gc-admin/jobs/queue/3").headers["Location"].endswith("/gc-admin/jobs/7"))
 
     def test_private_and_csrf(self):
         anon = self.app.test_client()
-        for path in ("/gc-admin/jobs", "/gc-admin/jobs/new", "/gc-admin/jobs/7"):
+        for path in ("/gc-admin/jobs", "/gc-admin/jobs/new", "/gc-admin/jobs/7", "/gc-admin/jobs/7/edit"):
             self.assertEqual(anon.get(path).status_code, 302)
         self.assertEqual(self.client.post("/gc-admin/jobs/new", data={"company": "A", "role": "B"}).status_code, 400)
+        self.assertEqual(self.client.post("/gc-admin/jobs/7/applied", data={"confirm": "yes"}).status_code, 400)
 
     @patch("blueprints.admin.jobs.jobs.add_application", return_value={"saved": True, "id": 1})
     def test_add(self, mock_add):
@@ -221,29 +366,6 @@ class PageTests(unittest.TestCase):
         resp = self.client.post("/gc-admin/jobs/7/status", data={"csrf_token": "test-csrf", "status": "Interviewing"})
         self.assertEqual(resp.status_code, 302)
         mock_update.assert_called_once_with(7, {"status": "Interviewing"}, TODAY)
-
-    def test_list_shows_applied_time_draft_link_and_tailor(self):
-        row = {**ROW, "applied_at": datetime(2026, 12, 1, 23, 42)}  # UTC = 3:42 PM in Los Angeles
-        with patch("blueprints.admin.jobs.jobs.list_applications", return_value=[row]):
-            body = self.client.get("/gc-admin/jobs").get_data(as_text=True)
-        self.assertIn("3:42 PM", body)
-        self.assertIn('href="/gc-admin/jobs/queue/3"', body)
-        self.assertIn('action="/gc-admin/jobs/7/tailor"', body)
-
-    @patch("blueprints.admin.jobs.job_drafts.tailor_for_application", return_value=12)
-    @patch("blueprints.admin.jobs.jobs.get_application", return_value=ROW)
-    def test_tailor_from_a_row_opens_claude(self, _get, mock_tailor):
-        resp = self.client.post("/gc-admin/jobs/7/tailor", data={"csrf_token": "test-csrf"})
-        self.assertEqual(resp.status_code, 302)
-        self.assertTrue(resp.headers["Location"].startswith("https://claude.ai/new?q="))
-        self.assertIn("%2312", resp.headers["Location"])  # "#12", the draft Claude should fill
-        mock_tailor.assert_called_once_with(ROW)
-
-    def test_edit_form_keeps_job_description(self):
-        with patch("blueprints.admin.jobs.jobs.get_application", return_value={**ROW, "job_description": "We build X."}):
-            body = self.client.get("/gc-admin/jobs/7").get_data(as_text=True)
-        self.assertIn('name="job_description"', body)
-        self.assertIn("We build X.", body)
 
     @patch("blueprints.admin.jobs.jobs.import_json", return_value={"added": 51, "skipped": 0, "errors": []})
     def test_import(self, mock_import):

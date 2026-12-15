@@ -5,8 +5,8 @@ the official MCP SDK needs Python 3.10+ and the server runs 3.9.
 Devotion tools (services/devotion.py): save_prayer, save_devotion, get_day,
 get_bible_progress. Trivia tools (services/trivia.py, only the daily_trivia
 table): save_trivia, get_trivia. Job search tools (services/jobs.py): list_applications,
-add_application, update_application. Apply queue tools (services/job_drafts.py):
-add_draft, update_draft, list_drafts (never submit an application anywhere: Glad applies herself). Faithfulness Journal tools
+add_application, update_application (each role also holds Claude's prep: posting, fit notes, cover letter,
+resume link, answers to open questions; never submit an application anywhere: Glad applies herself). Faithfulness Journal tools
 (services/faithfulness.py): list_desires, tag_desires, get_unscanned,
 save_praise_report, save_grateful, link_answer, update_desire, close_door.
 
@@ -25,7 +25,7 @@ import json
 from datetime import date
 
 from config import Config
-from services import devotion, faithfulness, job_drafts, jobs, reminders, trivia
+from services import devotion, faithfulness, jobs, reminders, trivia
 
 SERVER_NAME = "glad-codes-devotions"
 SERVER_VERSION = "1.2.0"
@@ -49,15 +49,13 @@ INSTRUCTIONS = (
     "It also holds Glad's job search tracker: list_applications to see roles, add_application "
     "for a new role (if it says duplicate, update the existing one instead), update_application "
     "to change a status or next step. Use only facts Glad or the job posting gave; never invent them. "
-    "Her apply queue holds application drafts for her review: add_draft saves a tailored draft (fit notes with "
-    "red flags, cover letter, form answers), update_draft fills in more later, and list_drafts reads them. "
-    "Save the posting's full text as job_description. When Glad taps Tailor, list_drafts shows tailor_requested "
-    "(and she may open a chat asking for it): fill that draft in. "
-    "Save each tailored resume as a .docx in her resume folder on Google Drive (list_drafts gives its link as "
-    "resume_folder) and put the file's Drive link in the draft's resume, so she can download it from the page. "
-    "When you're not sure of a fact for a draft, add it to the draft's questions instead of guessing; Glad answers "
-    "on the page, and list_drafts shows answers waiting to be read. Drafts never send anything: Glad approves "
-    "a draft and submits it herself on the company's page. "
+    "Each role holds Claude's prep for Glad: save the posting's full text as job_description, plus posted_on, "
+    "source (the job board), fit_notes (fit and red flags), cover_letter, and answers ONLY to open questions like "
+    "'Why this company?' (never routine form fields: work authorization, sponsorship, salary, start date, "
+    "demographics). Save each tailored resume as a .docx in her resume folder on Google Drive "
+    "(list_applications gives its link as resume_folder) and put the file's Drive link in resume. When Glad taps "
+    "Tailor, list_applications shows tailor_requested: fill that role in (read it in full with id). Nothing is "
+    "ever sent: Glad applies on the company's page herself and taps Applied. "
     "It also keeps Glad's Faithfulness Journal (its page is called His Promises: 'update His Promises' means update her Faithfulness Journal). After saving a prayer, call tag_desires for it right away: "
     "list the heart's desires in it, reusing existing titles from the list (short titles, e.g. 'A husband', "
     "'Green card', 'Keep me safe today'), with intensity 1 passing, 2 clear ask, 3 pleading, and kind 'life' "
@@ -230,8 +228,25 @@ _JOB_PROPS = {
                     "description": "Date of the latest news, YYYY-MM-DD. Defaults to today."},
     "next_step": {"type": "string", "description": "Latest update or what to do next, one or two sentences."},
     "job_url": {"type": "string", "description": "A real, working link to the posting (https://)."},
-    "resume": {"type": "string", "description": "The tailored resume used: a link or its file name."},
-    "source": {"type": "string", "description": "Where it was found, e.g. 'Indeed', 'LinkedIn', 'Company site'."},
+    "resume": {"type": "string", "description": "Google Drive link (https://) to the tailored resume .docx, saved "
+                                                "in her resume folder (list_applications gives it as resume_folder). "
+                                                "The page shows it as a Download button; a file name can't be downloaded."},
+    "source": {"type": "string", "description": "Just the job board's name, e.g. 'LinkedIn', 'Indeed', 'Greenhouse', "
+                                                "'Company site' (no dates or notes: it's a filter). Always fill this in."},
+    "job_description": {"type": "string", "description": "The full posting, word for word, so Glad keeps it if it's "
+                                                         "taken down. Max 30,000 characters."},
+    "fit_notes": {"type": "string", "description": "Short fit check: score reason, top matches, gaps, red flags. "
+                                                   "Max 5,000 characters."},
+    "cover_letter": {"type": "string", "description": "The tailored cover letter, ready to paste. Max 20,000 characters."},
+    "answers": {
+        "type": "array", "maxItems": jobs.MAX_ANSWERS,
+        "description": "Suggested answers ONLY to the application's open questions (e.g. 'Why Anthropic?'), from "
+                       "her verified history. Never routine fields (work authorization, sponsorship, salary, "
+                       "start date, demographics): she knows those. Glad keeps what she actually sent in her own "
+                       "box; you can't change it.",
+        "items": {"type": "object", "properties": {"question": {"type": "string"}, "answer": {"type": "string"}},
+                  "required": ["question", "answer"], "additionalProperties": False},
+    },
 }
 
 TOOLS += [
@@ -239,13 +254,15 @@ TOOLS += [
         "name": "list_applications",
         "title": "List job applications",
         "description": "Read Glad's job search tracker, newest activity first, with counts per status. "
-                       "Filter by status and/or part of a company name. Check this before adding a role.",
+                       "Filter by status and/or part of a company name. Check this before adding a role. Long text "
+                       "(posting, letter, answers) only comes with id. tailor_requested true = Glad tapped Tailor.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "status": {"type": "string", "enum": list(jobs.STATUSES)},
                 "company": {"type": "string", "description": "Part of a company name, e.g. 'Google'."},
                 "limit": {"type": "integer", "minimum": 1, "maximum": jobs.MAX_LIST, "default": 200},
+                "id": {"type": "integer", "description": "One role, in full (posting, notes, letter, answers)."},
             },
             "additionalProperties": False,
         },
@@ -282,98 +299,6 @@ TOOLS += [
         },
         "annotations": {"title": "Update a job", "readOnlyHint": False, "destructiveHint": False,
                         "idempotentHint": True, "openWorldHint": False},
-    },
-]
-
-
-_DRAFT_PROPS = {
-    "company": _JOB_PROPS["company"],
-    "role": _JOB_PROPS["role"],
-    "location": _JOB_PROPS["location"],
-    "fit": _JOB_PROPS["fit"],
-    "job_url": {"type": "string", "description": "The real apply link on the company's own page (https://)."},
-    "source": _JOB_PROPS["source"],
-    "resume": {"type": "string", "description": "Google Drive link (https://) to the tailored resume for this role. "
-                                                "Save the .docx in Glad's resume folder (list_drafts gives its link as "
-                                                "resume_folder) and send the file's link here: the page shows it as a "
-                                                "Download button. A file name alone can't be downloaded."},
-    "fit_notes": {"type": "string", "description": "Short fit check for Glad: score reason, top matches, gaps, "
-                                                   "red flags. Plain text, max 5,000 characters."},
-    "cover_letter": {"type": "string", "description": "The tailored cover letter, ready to paste. Max 20,000 characters."},
-    "job_description": {"type": "string", "description": "The full job posting text, copied word for word, so Glad "
-                                                         "keeps it if the posting is taken down. Max 30,000 characters."},
-    "answers": {
-        "type": "array", "maxItems": job_drafts.MAX_ANSWERS,
-        "description": "Suggested answers to the application's open questions (e.g. 'Why Anthropic?'), from her "
-                       "verified history only. Glad copies them and keeps what she actually sent in her own box; "
-                       "you can't change that.",
-        "items": {"type": "object", "properties": {"question": {"type": "string"}, "answer": {"type": "string"}},
-                  "required": ["question", "answer"], "additionalProperties": False},
-    },
-    "questions": {
-        "type": "array", "maxItems": job_drafts.MAX_QUESTIONS,
-        "description": "Questions for Glad when you're not sure of a fact (never guess). She answers on the draft "
-                       "page. Send answer empty; resending a question keeps her saved answer. After you use an "
-                       "answer, set used true (and add any new fact to her master file).",
-        "items": {"type": "object", "properties": {"question": {"type": "string"}, "answer": {"type": "string"},
-                                                   "used": {"type": "boolean"}},
-                  "required": ["question"], "additionalProperties": False},
-    },
-}
-
-TOOLS += [
-    {
-        "name": "add_draft",
-        "title": "Add an application draft",
-        "description": "Put a tailored application draft in Glad's apply queue for her review. It sends nothing: "
-                       "Glad reviews, approves and submits it herself on the company's page. Use only facts from "
-                       "her verified history and the posting. If an open draft for the same company and role "
-                       "exists, nothing is saved and it comes back; call again with allow_duplicate true only for "
-                       "a second opening. already_in_tracker shows if the role is in her tracker already.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {**_DRAFT_PROPS, "allow_duplicate": {"type": "boolean", "default": False}},
-            "required": ["company", "role"],
-            "additionalProperties": False,
-        },
-        "annotations": {"title": "Add an application draft", "readOnlyHint": False, "destructiveHint": False,
-                        "idempotentHint": False, "openWorldHint": False},
-    },
-    {
-        "name": "update_draft",
-        "title": "Update an application draft",
-        "description": "Change fields of one draft in Glad's apply queue by its id (from list_drafts), e.g. add the "
-                       "cover letter or resume file name once Glad picks the role, or mark her answers to your "
-                       "questions as used. Only the fields you send change; answers and questions, if sent, "
-                       "replace the whole list (a question sent with an empty answer keeps her saved answer). Only drafts To review or Approved; can't change "
-                       "the status, submit or remove a draft.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"id": {"type": "integer"}, **_DRAFT_PROPS},
-            "required": ["id"],
-            "additionalProperties": False,
-        },
-        "annotations": {"title": "Update an application draft", "readOnlyHint": False, "destructiveHint": False,
-                        "idempotentHint": True, "openWorldHint": False},
-    },
-    {
-        "name": "list_drafts",
-        "title": "List application drafts",
-        "description": "Read Glad's apply queue, newest first, with counts per status (To review, Approved, "
-                       "Submitted, Skipped). questions_to_read > 0 means Glad answered your questions: use the "
-                       "answers to fix that draft, then mark them used with update_draft. tailor_requested true "
-                       "means Glad tapped Tailor: tailor it (cover letter, suggested answers, resume link). Pass "
-                       "id to read one draft in full, with its job_description.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "status": {"type": "string", "enum": list(job_drafts.STATUSES)},
-                "limit": {"type": "integer", "minimum": 1, "maximum": job_drafts.MAX_LIST, "default": 50},
-                "id": {"type": "integer", "description": "One draft, in full (with job_description)."},
-            },
-            "additionalProperties": False,
-        },
-        "annotations": {"title": "List application drafts", "readOnlyHint": True, "openWorldHint": False},
     },
 ]
 
@@ -600,9 +525,18 @@ def call_tool(name, args, today: date) -> dict:
         day = _day(args, today)
         return {"date": day.isoformat(), "cards": trivia.get_trivia(day)}
     if name == "list_applications":
+        folder = {"resume_folder": Config.JOB_RESUME_FOLDER_URL} if Config.JOB_RESUME_FOLDER_URL else {}
+        if args.get("id") is not None:
+            job_id = args["id"]
+            if not isinstance(job_id, int) or isinstance(job_id, bool):
+                raise jobs.JobError("id must be a number from list_applications")
+            row = jobs.get_application(job_id)
+            if row is None:
+                raise jobs.JobError(f"No application with id {job_id}")
+            return {"returned": 1, "applications": [jobs.serialize(row, full=True)], **folder}
         rows = jobs.list_applications(args.get("status"), args.get("company"), args.get("limit") or 200)
         return {"counts": jobs.status_counts(), "returned": len(rows),
-                "applications": [jobs.serialize(r) for r in rows]}
+                "applications": [jobs.serialize(r) for r in rows], **folder}
     if name == "add_application":
         data = {k: v for k, v in args.items() if k != "allow_duplicate"}
         result = jobs.add_application(data, today, bool(args.get("allow_duplicate")))
@@ -615,43 +549,10 @@ def call_tool(name, args, today: date) -> dict:
         job_id = args.get("id")
         if not isinstance(job_id, int) or isinstance(job_id, bool):
             raise jobs.JobError("id must be a number from list_applications")
-        row = jobs.update_application(job_id, {k: v for k, v in args.items() if k != "id"}, today)
+        row = jobs.update_from_claude(job_id, {k: v for k, v in args.items() if k != "id"}, today)
         if row is None:
             raise jobs.JobError(f"No application with id {job_id}")
         return {"saved": True, "application": jobs.serialize(row)}
-    if name == "add_draft":
-        data = {k: v for k, v in args.items() if k != "allow_duplicate"}
-        result = job_drafts.add_draft(data, bool(args.get("allow_duplicate")))
-        if result.get("duplicate"):
-            return {"saved": False, "duplicate": True, "existing": job_drafts.serialize(result["existing"]),
-                    "message": "An open draft for this company and role is already in the queue. Nothing was added."}
-        tracked = result.get("already_in_tracker")
-        return {"saved": True, "id": result["id"],
-                "already_in_tracker": jobs.serialize(tracked) if tracked else None}
-    if name == "update_draft":
-        draft_id = args.get("id")
-        if not isinstance(draft_id, int) or isinstance(draft_id, bool):
-            raise job_drafts.DraftError("id must be a number from list_drafts")
-        row = job_drafts.update_from_claude(draft_id, {k: v for k, v in args.items() if k != "id"})
-        if row is None:
-            raise job_drafts.DraftError(f"No draft with id {draft_id}")
-        return {"saved": True, "draft": job_drafts.serialize(row)}
-    if name == "list_drafts":
-        if args.get("id") is not None:
-            draft_id = args["id"]
-            if not isinstance(draft_id, int) or isinstance(draft_id, bool):
-                raise job_drafts.DraftError("id must be a number from list_drafts")
-            row = job_drafts.get_draft(draft_id)
-            if row is None:
-                raise job_drafts.DraftError(f"No draft with id {draft_id}")
-            return {"returned": 1, "drafts": [job_drafts.serialize(row, full=True)],
-                    **({"resume_folder": Config.JOB_RESUME_FOLDER_URL} if Config.JOB_RESUME_FOLDER_URL else {})}
-        rows = job_drafts.list_drafts(args.get("status"), args.get("limit") or 50)
-        out = {"counts": job_drafts.status_counts(), "returned": len(rows),
-               "drafts": [job_drafts.serialize(r) for r in rows]}
-        if Config.JOB_RESUME_FOLDER_URL:
-            out["resume_folder"] = Config.JOB_RESUME_FOLDER_URL
-        return out
     if name in FAITH_TOOLS:
         return _faith_tool(name, args, today)
     raise RpcError(-32602, f"Unknown tool: {name}")
@@ -767,8 +668,7 @@ def _dispatch(method, params, today_fn):
         name = params.get("name")
         try:
             return _tool_result(call_tool(name, params.get("arguments") or {}, today_fn()))
-        except (devotion.DevotionError, trivia.TriviaError, jobs.JobError, job_drafts.DraftError,
-                faithfulness.FaithError) as err:
+        except (devotion.DevotionError, trivia.TriviaError, jobs.JobError,                 faithfulness.FaithError) as err:
             return _tool_result(str(err), is_error=True)
     raise RpcError(-32601, f"Method not found: {method}")
 

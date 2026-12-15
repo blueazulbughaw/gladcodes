@@ -1,0 +1,114 @@
+{% extends "admin/_shell.html" %}
+
+{% block title %}{{ row.company }} – {{ row.role }}{% endblock %}
+
+{% block content %}
+<div class="container jobs draft">
+  <div class="admin-page-header">
+    <div>
+      <h1>{{ row.company }}</h1>
+      <span class="admin-meta">{{ row.role }}{% if row.location %} · {{ row.location }}{% endif %}{% if row.fit %} · Fit {{ row.fit }}/10{% endif %}</span>
+      <span class="admin-meta">{% if row.posted_on %}Posted {{ row.posted_on.strftime('%b') }} {{ row.posted_on.day }}{% endif %}{% if row.posted_on and row.source %} · {% endif %}{% if row.source %}on {{ row.source }}{% endif %}</span>
+    </div>
+    <span class="job-status job-status--{{ status_keys.get(row.status, 'to-apply') }}">{{ row.status }}</span>
+  </div>
+
+  {% if error %}<p class="admin-error">{{ error }}</p>{% endif %}
+  {% if notice %}<p class="jobs-notice">{{ notice }}</p>{% endif %}
+
+  <div class="draft-actions">
+    <form method="post" action="{{ url_for('admin.jobs_tailor', job_id=row.id) }}" target="_blank">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn-secondary-admin" title="Opens Claude with this role ready to tailor">✨ Tailor with Claude</button>
+    </form>
+    {% if row.job_url %}<a class="btn-secondary-admin" href="{{ row.job_url }}" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i> Apply to this job</a>{% endif %}
+    {% if resume_link %}<a class="btn-secondary-admin" href="{{ resume_link }}" target="_blank" rel="noopener noreferrer"><i data-lucide="download"></i> Download resume</a>{% elif row.resume %}<span class="jobs-sub">Resume: {{ row.resume }}</span>{% endif %}
+    <a class="btn-link" href="{{ url_for('admin.jobs_edit', job_id=row.id) }}">Edit details</a>
+  </div>
+  {% if row.tailor_requested_at %}<p class="jobs-sub">✨ Waiting for Claude to tailor it (asked {{ row.tailor_requested_at|local_time }}).</p>{% endif %}
+
+  {# One step: apply on their page, then tap Applied. #}
+  <div class="draft-steps">
+    {% if confirm_applied %}
+    <p><strong>Did you press Submit on {{ row.company }}'s own page?</strong> Only say yes once it's really sent.</p>
+    <form method="post" action="{{ url_for('admin.jobs_applied', job_id=row.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="confirm" value="yes">
+      <button type="submit" class="btn btn-primary"><i data-lucide="send"></i> Yes, I applied</button>
+      <a href="{{ url_for('admin.jobs_view', job_id=row.id) }}" class="btn-secondary-admin">Not yet</a>
+    </form>
+    {% elif row.status == 'To apply' %}
+    <form method="post" action="{{ url_for('admin.jobs_applied', job_id=row.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn-primary"><i data-lucide="check"></i> Applied</button>
+    </form>
+    <small>Apply on their page first, then tap Applied. It records the date and time.</small>
+    {% elif row.status == 'Applied' %}
+    <p>Applied{% if row.applied_at %} {{ row.applied_at|local_time }}{% elif row.applied_on %} {{ row.applied_on.strftime('%b') }} {{ row.applied_on.day }}{% endif %}.</p>
+    <form method="post" action="{{ url_for('admin.jobs_undo_applied', job_id=row.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn-secondary-admin"><i data-lucide="undo-2"></i> Not applied? Undo</button>
+    </form>
+    {% else %}
+    <p>{{ row.status }}{% if row.next_step %}: {{ row.next_step }}{% endif %}</p>
+    {% endif %}
+  </div>
+
+  {% if row.job_description %}
+  <details class="draft-section">
+    <summary>Job description</summary>
+    <div class="draft-notes">{{ row.job_description }}</div>
+  </details>
+  {% endif %}
+
+  {% if row.fit_notes %}
+  <section class="draft-section">
+    <h2>Why it fits, and red flags</h2>
+    <div class="draft-notes">{{ row.fit_notes }}</div>
+  </section>
+  {% endif %}
+
+  <form method="post" class="admin-form draft-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <section class="draft-section">
+      <h2>Cover letter <button type="button" class="btn-link copy-btn" data-copy-from="cover_letter">Copy</button></h2>
+      <textarea id="cover_letter" name="cover_letter" rows="12" maxlength="20000" placeholder="Tap Tailor with Claude to get one">{{ row.cover_letter or '' }}</textarea>
+    </section>
+
+    <section class="draft-section">
+      <h2>Open questions</h2>
+      <p class="jobs-sub">Questions like “Why Anthropic?”: Claude's suggestion, and the words you actually sent.</p>
+      {% for a in answers %}
+      <div class="draft-answer">
+        <input type="text" name="question" value="{{ a.question }}" maxlength="1000" aria-label="Question {{ loop.index }}">
+        <label class="draft-answer-label" for="answer_{{ loop.index }}">Claude's suggestion <button type="button" class="btn-link copy-btn" data-copy-from="answer_{{ loop.index }}">Copy</button></label>
+        <textarea id="answer_{{ loop.index }}" name="answer" rows="3" maxlength="5000">{{ a.answer }}</textarea>
+        <label class="draft-answer-label" for="sent_{{ loop.index }}">What I sent</label>
+        <textarea id="sent_{{ loop.index }}" name="sent" rows="3" maxlength="5000" placeholder="Paste the answer you submitted">{{ a.sent or '' }}</textarea>
+      </div>
+      {% endfor %}
+      <div class="draft-answer draft-answer--new">
+        <input type="text" name="question" maxlength="1000" placeholder="Add a question, e.g. Why this company?" aria-label="New question">
+        <textarea name="answer" rows="2" maxlength="5000" placeholder="Suggested answer (optional)" aria-label="New suggested answer"></textarea>
+        <textarea name="sent" rows="2" maxlength="5000" placeholder="What I sent" aria-label="New answer you sent"></textarea>
+      </div>
+      <small class="jobs-sub">To remove a question, clear its question box and save.</small>
+    </section>
+
+    <button type="submit" class="btn btn-primary">Save</button>
+  </form>
+</div>
+<script>
+  document.querySelectorAll(".copy-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var box = document.getElementById(btn.dataset.copyFrom);
+      if (!box || !navigator.clipboard) return;
+      navigator.clipboard.writeText(box.value).then(function () {
+        btn.textContent = "Copied";
+        setTimeout(function () { btn.textContent = "Copy"; }, 1500);
+      });
+    });
+  });
+</script>
+{% endblock %}

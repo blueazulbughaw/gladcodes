@@ -9,7 +9,7 @@ this table. The connector can list, add and update, never delete (only the
 admin page can delete a row).
 """
 import json
-from datetime import date
+from datetime import date, timedelta
 
 from database.db import execute, query, query_one, utc_now
 
@@ -36,7 +36,22 @@ FIELDS = {
     # The posting, saved so it survives the role closing. Never in lists sent
     # to Claude (has_job_description says it's there).
     "job_description": ("text", 30000),
+    # Claude's prep, kept on the role itself (the separate apply queue was
+    # folded in here, Dec 2026): fit check, cover letter, and answers to open
+    # questions like "Why Anthropic?" ({question, answer = Claude's
+    # suggestion, sent = what Glad actually submitted}).
+    "fit_notes": ("text", 5000),
+    "cover_letter": ("text", 20000),
+    "answers": ("answers", None),
 }
+# Long text: lists only say it's there (has_<name>); serialize(full=True) has it.
+LONG_FIELDS = ("job_description", "fit_notes", "cover_letter", "answers")
+MAX_ANSWERS = 20
+MAX_ANSWER = 5000
+APPLIED_STEP = "Applied. Waiting to hear back."
+# Claude sending any of these = it tailored the role (clears the Tailor request).
+TAILOR_FIELDS = {"cover_letter", "answers", "resume"}
+POSTED_WITHIN = {"7": 7, "14": 14, "30": 30}  # filter: posted in the last N days
 REQUIRED = ("company", "role")
 MAX_IMPORT_BYTES = 2_000_000
 MAX_LIST = 500
@@ -48,6 +63,8 @@ class JobError(ValueError):
 
 def _clean_value(name, value):
     kind, limit = FIELDS[name]
+    if kind == "answers":
+        return _clean_answers(value)
     if value is None or (isinstance(value, str) and not value.strip()):
         if kind == "status":
             raise JobError(f"status must be one of: {', '.join(STATUSES)}")
@@ -89,6 +106,54 @@ def _clean_value(name, value):
     raise JobError(f"unknown field {name}")
 
 
+def _clean_answers(value):
+    """A list of {question, answer[, sent]} -> JSON text (None when empty)."""
+    if value in (None, "", []):
+        return None
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            raise JobError("answers must be a list of {question, answer}")
+    if not isinstance(value, list):
+        raise JobError("answers must be a list of {question, answer}")
+    if len(value) > MAX_ANSWERS:
+        raise JobError(f"too many answers (max {MAX_ANSWERS})")
+    out = []
+    for number, item in enumerate(value, start=1):
+        if not isinstance(item, dict) or set(item) - {"question", "answer", "sent"}:
+            raise JobError(f"answer {number} must be {{question, answer}}")
+        texts = {k: item.get(k) or "" for k in ("question", "answer", "sent")}
+        if not all(isinstance(v, str) for v in texts.values()):
+            raise JobError(f"answer {number} must be text")
+        texts = {k: v.strip() for k, v in texts.items()}
+        if not texts["question"]:
+            raise JobError(f"answer {number} needs a question")
+        if len(texts["question"]) > 1000 or len(texts["answer"]) > MAX_ANSWER or len(texts["sent"]) > MAX_ANSWER:
+            raise JobError(f"answer {number} is too long")
+        out.append({"question": texts["question"], "answer": texts["answer"],
+                    **({"sent": texts["sent"]} if texts["sent"] else {})})
+    return json.dumps(out, ensure_ascii=False) if out else None
+
+
+def answers_of(row):
+    try:
+        value = json.loads((row or {}).get("answers") or "[]")
+    except ValueError:
+        return []
+    return value if isinstance(value, list) else []
+
+
+def keep_sent(old, new):
+    """Only Glad writes what she sent: Claude's list keeps her "sent" text
+    (matched by question), and a question she answered is never dropped."""
+    sent = {a["question"]: a["sent"] for a in old if a.get("sent")}
+    out = [{**{k: v for k, v in a.items() if k != "sent"},
+            **({"sent": sent[a["question"]]} if a["question"] in sent else {})} for a in new]
+    asked = {a["question"] for a in new}
+    return out + [a for a in old if a.get("sent") and a["question"] not in asked]
+
+
 def clean(data, partial=False):
     """Validate input -> {column: value}. Unknown keys are refused so a typo
     never silently does nothing. partial=True (updates) skips required."""
@@ -112,17 +177,20 @@ def clean(data, partial=False):
     return out
 
 
-def serialize(row):
-    """DB row -> plain JSON-safe dict (dates as YYYY-MM-DD)."""
+def serialize(row, full=False):
+    """DB row -> plain JSON-safe dict (dates as YYYY-MM-DD). Long text only
+    with full=True (one role asked for by id); lists say has_<name>."""
     if row is None:
         return None
     out = {"id": row["id"]}
     for name in FIELDS:
-        if name == "job_description":
-            continue
-        value = row.get(name)
+        if name in LONG_FIELDS:
+            out[f"has_{name}"] = bool(row.get(name))
+            if not full:
+                continue
+        value = answers_of(row) if name == "answers" else row.get(name)
         out[name] = value.isoformat() if isinstance(value, date) else value
-    out["has_job_description"] = bool(row.get("job_description"))
+    out["tailor_requested"] = bool(row.get("tailor_requested_at"))
     applied_at = row.get("applied_at")
     out["applied_at"] = applied_at.isoformat() + "Z" if applied_at else None  # UTC
     return out
@@ -133,11 +201,19 @@ def serialize(row):
 _ORDER = "ORDER BY COALESCE(last_update, applied_on, DATE(created_at)) DESC, id DESC"
 
 
-def list_applications(status=None, company=None, limit=MAX_LIST):
+def list_applications(status=None, company=None, limit=MAX_LIST, source=None, posted_days=None, today=None):
+    """Filters: status, part of a company name, job board (source, exact),
+    posted within the last posted_days days (needs today)."""
     where, params = [], []
     if status:
         where.append("status = %s")
         params.append(_clean_value("status", status))
+    if source:
+        where.append("source = %s")
+        params.append(str(source).strip())
+    if posted_days and today:
+        where.append("posted_on >= %s")
+        params.append(today - timedelta(days=int(posted_days)))
     if company:
         where.append("company LIKE %s")
         params.append("%" + str(company).strip().replace("%", r"\%").replace("_", r"\_") + "%")
@@ -160,6 +236,19 @@ def find_duplicate(company, role):
     """Same company + role (the table's collation ignores case)."""
     return query_one("SELECT * FROM job_applications WHERE company = %s AND role = %s LIMIT 1",
                      (company.strip(), role.strip()))
+
+
+def sources():
+    """The job boards in use, for the filter (most used first)."""
+    rows = query("SELECT source, COUNT(*) AS n FROM job_applications WHERE source IS NOT NULL AND source <> %s "
+                 "GROUP BY source ORDER BY n DESC, source", ("",))
+    return [r["source"] for r in rows]
+
+
+def application_for_draft(draft_id):
+    """Old apply-queue links (/jobs/queue/<id>): the role that draft became."""
+    row = query_one("SELECT application_id FROM job_drafts WHERE id = %s", (draft_id,))
+    return row["application_id"] if row else None
 
 
 def status_counts():
@@ -196,9 +285,10 @@ def add_application(data, today, allow_duplicate=False):
     return {"saved": True, "id": _insert(values)}
 
 
-def update_application(job_id, data, today):
+def update_application(job_id, data, today, extra=None):
     """Change some fields. last_update becomes today unless given; moving
-    to Applied fills applied_on with today if it was empty. -> row or None."""
+    to Applied fills applied_on with today if it was empty. extra = system
+    columns set alongside (e.g. clearing the Tailor request). -> row or None."""
     row = get_application(job_id)
     if not row:
         return None
@@ -218,10 +308,48 @@ def update_application(job_id, data, today):
             values["applied_on"] = None
         values["applied_at"] = None
     values.setdefault("last_update", today)
+    values.update(extra or {})
     values["updated_at"] = utc_now()
-    assignments = ", ".join(f"{name} = %s" for name in values)  # names come from FIELDS only
+    assignments = ", ".join(f"{name} = %s" for name in values)  # names come from FIELDS + fixed system columns
     execute(f"UPDATE job_applications SET {assignments} WHERE id = %s", tuple(values.values()) + (job_id,))
     return get_application(job_id)
+
+
+def update_from_claude(job_id, data, today):
+    """The connector's update_application: Glad's "What I sent" answers are
+    kept whatever Claude sends, and filling in the prep answers her Tailor
+    request. -> row or None."""
+    row = get_application(job_id)
+    if not row:
+        return None
+    if "answers" in data:
+        new = json.loads(_clean_answers(data["answers"]) or "[]")
+        data = {**data, "answers": keep_sent(answers_of(row), new)}
+    extra = {"tailor_requested_at": None} if TAILOR_FIELDS & set(data) else None
+    return update_application(job_id, data, today, extra)
+
+
+def request_tailor(job_id):
+    """Glad tapped Tailor: Claude sees tailor_requested in list_applications."""
+    execute("UPDATE job_applications SET tailor_requested_at = %s WHERE id = %s", (utc_now(), job_id))
+
+
+def mark_applied(job_id, today):
+    """Glad applied on the company's page (after confirming): Applied, with
+    the exact time."""
+    return update_application(job_id, {"status": "Applied", "next_step": APPLIED_STEP}, today)
+
+
+def undo_applied(job_id, today):
+    """A mistaken Applied: back to To apply, applied date and time cleared.
+    Only from Applied (a role that has moved on is left alone). -> bool."""
+    row = get_application(job_id)
+    if not row or row.get("status") != "Applied":
+        return False
+    next_step = row.get("next_step")
+    update_application(job_id, {"status": "To apply", "next_step": None if next_step == APPLIED_STEP else next_step},
+                       today)
+    return True
 
 
 def delete_application(job_id):
