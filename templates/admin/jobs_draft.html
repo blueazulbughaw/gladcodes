@@ -61,6 +61,7 @@
     </form>
     <small>Approve adds it to your Applications tracker as “To apply”.</small>
     {% elif row.status == 'Approved' %}
+    {% if resume_link %}<a class="btn-secondary-admin" href="{{ resume_link }}" target="_blank" rel="noopener noreferrer"><i data-lucide="download"></i> Download tailored resume</a>{% endif %}
     {% if row.job_url %}<a class="btn btn-primary" href="{{ row.job_url }}" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i> Open the company's apply page</a>{% endif %}
     <form method="post" action="{{ url_for('admin.jobs_draft_decide', draft_id=row.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -86,16 +87,25 @@
 
   <section class="draft-section">
     <h2>Tailored resume</h2>
-    {% if row.resume_file_name %}
-    <p><a href="{{ url_for('admin.jobs_draft_resume', draft_id=row.id) }}"><i data-lucide="download"></i> {{ row.resume_file_name }}</a></p>
+    {% if resume_link %}
+    <p><a class="btn btn-primary" href="{{ resume_link }}" target="_blank" rel="noopener noreferrer"><i data-lucide="download"></i> Download tailored resume</a></p>
+    <small class="jobs-sub">Opens in Google Drive: use Download there to get the .docx.</small>
     {% elif row.resume %}
-    <p class="jobs-sub">Claude made: {{ row.resume }}</p>
+    <p class="jobs-sub">Claude made: {{ row.resume }} (no link yet, so it can't be downloaded here)</p>
+    {% else %}
+    <p class="jobs-sub">No tailored resume yet.</p>
     {% endif %}
-    <form method="post" action="{{ url_for('admin.jobs_draft_resume', draft_id=row.id) }}" enctype="multipart/form-data" class="draft-upload">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <input type="file" name="file" accept=".docx,.pdf" required aria-label="Resume file">
-      <button type="submit" class="btn-secondary-admin">{{ 'Replace' if row.resume_file_name else 'Attach' }}</button>
-    </form>
+    {% if row.resume_file_name %}
+    <p><a href="{{ url_for('admin.jobs_draft_resume', draft_id=row.id) }}"><i data-lucide="download"></i> Your file: {{ row.resume_file_name }}</a></p>
+    {% endif %}
+    <details class="draft-own-resume"{% if not resume_link and not row.resume_file_name %} open{% endif %}>
+      <summary>Use your own file instead</summary>
+      <form method="post" action="{{ url_for('admin.jobs_draft_resume', draft_id=row.id) }}" enctype="multipart/form-data" class="draft-upload">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="file" name="file" accept=".docx,.pdf" required aria-label="Resume file">
+        <button type="submit" class="btn-secondary-admin">{{ 'Replace' if row.resume_file_name else 'Attach' }}</button>
+      </form>
+    </details>
   </section>
 
   <form method="post" class="admin-form draft-form">

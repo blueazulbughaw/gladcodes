@@ -183,6 +183,19 @@ class ConnectorToolTests(unittest.TestCase):
         mock_list.assert_called_once_with("To review", 50)
         self.assertEqual(out["drafts"][0]["answers"][0]["answer"], "Because.")
 
+    @patch("services.mcp_server.job_drafts.status_counts", return_value={s: 0 for s in job_drafts.STATUSES})
+    @patch("services.mcp_server.job_drafts.list_drafts", return_value=[])
+    def test_list_gives_the_resume_folder(self, _list, _counts):
+        folder = "https://drive.google.com/drive/folders/abc"
+        with patch.object(mcp_server.Config, "JOB_RESUME_FOLDER_URL", folder):
+            self.assertEqual(mcp_server.call_tool("list_drafts", {}, TODAY)["resume_folder"], folder)
+        with patch.object(mcp_server.Config, "JOB_RESUME_FOLDER_URL", ""):
+            self.assertNotIn("resume_folder", mcp_server.call_tool("list_drafts", {}, TODAY))
+
+    def test_resume_described_as_a_drive_link(self):
+        add = next(t for t in mcp_server.TOOLS if t["name"] == "add_draft")
+        self.assertIn("resume_folder", add["inputSchema"]["properties"]["resume"]["description"])
+
     @patch("services.job_drafts.update_draft")
     @patch("services.job_drafts.get_draft", return_value=DRAFT)
     def test_update_draft(self, _get, mock_update):
@@ -288,6 +301,21 @@ class PageTests(unittest.TestCase):
                                 data={"csrf_token": "test-csrf", "action": "submitted_confirmed"})
         self.assertEqual(resp.status_code, 302)
         mock_done.assert_called_once_with(3, TODAY)
+
+    def test_resume_link_is_a_download_button(self):
+        link = "https://drive.google.com/file/d/xyz/view"
+        for status in ("To review", "Approved"):
+            with patch("blueprints.admin.job_queue.job_drafts.get_draft",
+                       return_value={**DRAFT, "status": status, "resume": link}):
+                body = self.client.get("/gc-admin/jobs/queue/3").get_data(as_text=True)
+            self.assertIn("Download tailored resume", body)
+            self.assertIn(f'href="{link}"', body)
+            self.assertIn("Use your own file instead", body)
+
+    def test_resume_file_name_is_not_a_link(self):
+        body = self.client.get("/gc-admin/jobs/queue/3").get_data(as_text=True)
+        self.assertNotIn("Download tailored resume", body)
+        self.assertIn("Glad Cedeno - Resume - Acme.docx", body)
 
     def test_submitted_draft_offers_undo(self):
         with patch("blueprints.admin.job_queue.job_drafts.get_draft", return_value={**DRAFT, "status": "Submitted"}):

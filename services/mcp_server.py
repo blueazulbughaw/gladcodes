@@ -24,6 +24,7 @@ arithmetic.
 import json
 from datetime import date
 
+from config import Config
 from services import devotion, faithfulness, job_drafts, jobs, reminders, trivia
 
 SERVER_NAME = "glad-codes-devotions"
@@ -50,6 +51,8 @@ INSTRUCTIONS = (
     "to change a status or next step. Use only facts Glad or the job posting gave; never invent them. "
     "Her apply queue holds application drafts for her review: add_draft saves a tailored draft (fit notes with "
     "red flags, cover letter, form answers), update_draft fills in more later, and list_drafts reads them. "
+    "Save each tailored resume as a .docx in her resume folder on Google Drive (list_drafts gives its link as "
+    "resume_folder) and put the file's Drive link in the draft's resume, so she can download it from the page. "
     "When you're not sure of a fact for a draft, add it to the draft's questions instead of guessing; Glad answers "
     "on the page, and list_drafts shows answers waiting to be read. Drafts never send anything: Glad approves "
     "a draft and submits it herself on the company's page. "
@@ -288,8 +291,10 @@ _DRAFT_PROPS = {
     "fit": _JOB_PROPS["fit"],
     "job_url": {"type": "string", "description": "The real apply link on the company's own page (https://)."},
     "source": _JOB_PROPS["source"],
-    "resume": {"type": "string", "description": "File name of the tailored resume made for this role (Glad attaches "
-                                                "the file on the review page)."},
+    "resume": {"type": "string", "description": "Google Drive link (https://) to the tailored resume for this role. "
+                                                "Save the .docx in Glad's resume folder (list_drafts gives its link as "
+                                                "resume_folder) and send the file's link here: the page shows it as a "
+                                                "Download button. A file name alone can't be downloaded."},
     "fit_notes": {"type": "string", "description": "Short fit check for Glad: score reason, top matches, gaps, "
                                                    "red flags. Plain text, max 5,000 characters."},
     "cover_letter": {"type": "string", "description": "The tailored cover letter, ready to paste. Max 20,000 characters."},
@@ -624,8 +629,11 @@ def call_tool(name, args, today: date) -> dict:
         return {"saved": True, "draft": job_drafts.serialize(row)}
     if name == "list_drafts":
         rows = job_drafts.list_drafts(args.get("status"), args.get("limit") or 50)
-        return {"counts": job_drafts.status_counts(), "returned": len(rows),
-                "drafts": [job_drafts.serialize(r) for r in rows]}
+        out = {"counts": job_drafts.status_counts(), "returned": len(rows),
+               "drafts": [job_drafts.serialize(r) for r in rows]}
+        if Config.JOB_RESUME_FOLDER_URL:
+            out["resume_folder"] = Config.JOB_RESUME_FOLDER_URL
+        return out
     if name in FAITH_TOOLS:
         return _faith_tool(name, args, today)
     raise RpcError(-32602, f"Unknown tool: {name}")

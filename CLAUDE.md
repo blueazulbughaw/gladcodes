@@ -641,6 +641,14 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   "To apply" with no applied date when there's no snapshot. A tracker row
   that has moved past Applied is left alone. Setting a tracker row back to
   "To apply" also clears its applied_on.
+  **Tailored resumes live in Google Drive** (by request, Dec 14 2026: Glad
+  downloads them, she doesn't upload them): Claude saves the .docx in her
+  resume folder (`JOB_RESUME_FOLDER_URL`, server .env only since the repo is
+  public; `list_drafts` returns it as `resume_folder`) and puts the file's
+  Drive link in `resume`. The draft page shows an http(s) `resume` as
+  "Download tailored resume" (also beside the apply link once Approved); a
+  bare file name is only text. Uploading a file is optional, under "Use your
+  own file instead".
 - **Daily trivia** (Growth nav, `/gc-admin/trivia?date=…`, by request Dec
   2026): 3 cards a day that Claude Duet saves through the connector
   (`save_trivia`, `get_trivia`; same ask/replace/add rule as devotions). Data

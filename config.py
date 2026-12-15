@@ -31,6 +31,10 @@ class Config:
     DB_USER = os.environ.get("DB_USER", "gladcodes_admn")
     DB_PASSWORD = os.environ.get("DB_PASSWORD", "")
 
+    # Google Drive folder where Claude saves tailored resumes for the apply
+    # queue (handed to Claude by list_drafts). Kept out of the public repo.
+    JOB_RESUME_FOLDER_URL = os.environ.get("JOB_RESUME_FOLDER_URL", "")
+
     GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "")
     GITHUB_CACHE_TTL_SECONDS = 15 * 60  # 15 minutes; the push webhook clears it sooner
     # Shared secret for the GitHub push webhook (POST /hooks/github). Empty =

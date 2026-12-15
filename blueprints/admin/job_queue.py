@@ -27,8 +27,16 @@ def _draft_or_404(draft_id):
     return row
 
 
+def _resume_link(row):
+    """Claude's tailored resume as a downloadable link (a Drive URL), or None
+    when it's only a file name. Only http(s), never javascript: etc."""
+    value = (row.get("resume") or "").strip()
+    return value if value.lower().startswith(("https://", "http://")) else None
+
+
 def _render_draft(row, error=None, notice=None, confirm_approve=False, confirm_submitted=False):
     return render_template("jobs_draft.html", row=row, answers=job_drafts.answers_of(row),
+                           resume_link=_resume_link(row),
                            questions=job_drafts.questions_of(row), unanswered=len(job_drafts.unanswered(row)),
                            error=error, notice=notice, confirm_approve=confirm_approve,
                            confirm_submitted=confirm_submitted, status_keys=job_drafts.STATUS_KEYS)
