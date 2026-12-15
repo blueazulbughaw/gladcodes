@@ -469,13 +469,17 @@ _ADD_RULES = (
 )
 SEARCH_PROMPT = (
     "Manual job search, job boards only (no email): search EVERY board now, no caps, no 'top few'. Every role "
-    "family, Los Angeles + US remote, posted in the last 24 hours: LinkedIn, Dice (one search per title), "
-    "ZipRecruiter, Indeed, Glassdoor, Built In LA, Wellfound, Remotive, Dynamite Jobs, We Work Remotely, AI "
-    "Native Builder, Greenhouse/Lever/Ashby boards of my watch-list companies, plus Christian, school and "
-    "government boards (governmentjobs.com, CalCareers, USAJobs, HigherEdJobs, EDJOIN, Christian Tech Jobs). "
+    "family (one title per search where a board ignores OR), Los Angeles + US remote, posted in the last 24 "
+    "hours: LinkedIn (guest API), Dice (connector, one title per call, Los Angeles 40 mi too), ZipRecruiter "
+    "(connector, LA and remote), Indeed (connector; stop if rate-limited), Remotive, Remote OK, Himalayas, "
+    "Jobicy, Working Nomads, We Work Remotely, Jobspresso, SkipTheDrive, Dynamite Jobs, Built In LA, AI Native "
+    "Builder, the Greenhouse/Ashby/Lever boards of my watch-list companies, Virtual Vocations (leads only: "
+    "find the real employer elsewhere), plus Christian, school and government boards (governmentjobs.com, "
+    "CalCareers, USAJobs, HigherEdJobs, EDJOIN, Christian Tech Jobs). Use the URLs and methods in my search "
+    "plan's 'ALL JOB BOARDS' section; prefer the browser over cached fetches. "
     + _ADD_RULES +
-    "When done, call finish_manual_search with how many you added, and tell me what you found, with a "
-    "coverage line (boards searched, any that couldn't be opened)."
+    "When done, call finish_manual_search with how many you added, and tell me what you found, with a count "
+    "per board ('Board: N results, M new, X at 7+') and any board that couldn't be opened."
 )
 SEARCH_URL = "https://claude.ai/new?q=" + quote(SEARCH_PROMPT, safe="")
 
