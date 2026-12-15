@@ -9,12 +9,11 @@ posting, fit notes, cover letter, the tailored resume (previewed from
 Drive) and answers to open questions. Glad applies on the company's own
 page, then taps Mark as applied, which moves the role to Applications."""
 import re
-from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from flask import abort, redirect, render_template, request, url_for
 
-from services import jobs
+from services import jobs, tailor
 
 from . import admin_bp
 from . import checkin
@@ -75,15 +74,6 @@ def drive_links(link):
             f"https://drive.google.com/uc?export=download&id={file_id}")
 
 
-def claude_tailor_url(row):
-    """A new Claude chat, pre-filled, asking it to tailor this role."""
-    prompt = (f"Please tailor my application for {row['company']} – {row['role']} (job #{row['id']}) with the "
-              f"Glad.Codes connector: read it with list_applications (id {row['id']}), save the tailored resume to "
-              f"my resume folder, and update the role with the cover letter, resume link and suggested answers to "
-              f"its open questions (like 'Why this company?').")
-    return "https://claude.ai/new?q=" + quote(prompt, safe="")
-
-
 def _filters():
     source = request.args.get("source") or None
     posted = request.args.get("posted")
@@ -140,7 +130,8 @@ def _render_view(row, notice=None, error=None, confirm_applied=False):
     return render_template("jobs_view.html", row=row, answers=jobs.answers_of(row), resume_link=resume_link,
                            resume_preview=preview, resume_download=download or resume_link,
                            status_keys=jobs.STATUS_KEYS, notice=notice, error=error, confirm_applied=confirm_applied,
-                           job_page_list=_list_name(row))
+                           job_page_list=_list_name(row), tailor_state=tailor.state(row),
+                           tailor_missing=tailor.missing_setup())
 
 
 @admin_bp.route("/jobs/<int:job_id>", methods=["GET", "POST"])
@@ -180,15 +171,6 @@ def jobs_undo_applied(job_id):
     _row_or_404(job_id)
     jobs.undo_applied(job_id, local_today())
     return redirect(url_for("admin.jobs_view", job_id=job_id))
-
-
-@admin_bp.route("/jobs/<int:job_id>/tailor", methods=["POST"])
-def jobs_tailor(job_id):
-    """Mark the role for Claude and open a pre-filled Claude chat (the form
-    opens it in a new tab). The site never calls an AI itself."""
-    row = _row_or_404(job_id)
-    jobs.request_tailor(job_id)
-    return redirect(claude_tailor_url(row))
 
 
 @admin_bp.route("/jobs/new", methods=["GET", "POST"])

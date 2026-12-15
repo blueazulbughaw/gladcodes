@@ -26,9 +26,9 @@
 
   <div class="role-actions">
     {% if row.job_url %}<a class="btn btn-primary" href="{{ row.job_url }}" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i> Apply to this job</a>{% endif %}
-    <form method="post" action="{{ url_for('admin.jobs_tailor', job_id=row.id) }}" target="_blank">
+    <form method="post" action="{{ url_for('admin.jobs_tailor', job_id=row.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button type="submit" class="btn-outline"><i data-lucide="wand-2"></i> Tailor resume</button>
+      <button type="submit" class="btn-outline" {{ 'disabled' if tailor_state in ('running', 'waiting') }}><i data-lucide="wand-2"></i> {{ 'Tailor again' if row.resume else 'Tailor resume' }}</button>
     </form>
     <a class="btn-outline" href="{{ url_for('admin.jobs_edit', job_id=row.id) }}"><i data-lucide="pencil"></i> Edit details</a>
   </div>
@@ -120,12 +120,30 @@
     <aside class="role-side">
       <section class="role-card role-resume">
         <h2>Tailored resume</h2>
+        <div id="tailorBox" data-state="{{ tailor_state }}"
+             data-run="{{ url_for('admin.jobs_tailor_run', job_id=row.id) }}"
+             data-status="{{ url_for('admin.jobs_tailor_status', job_id=row.id) }}">
+          {% if tailor_state in ('running', 'waiting') %}
+          <div class="role-tailoring"><i data-lucide="loader-circle" class="role-spin"></i>
+            <p><strong>Tailoring your resume…</strong><br>Claude is reading the posting and your sources. This takes about a minute; you can leave this page and come back.</p></div>
+          {% elif tailor_state == 'error' %}
+          <div class="role-tailoring role-tailoring--error"><i data-lucide="circle-alert"></i>
+            <p><strong>It didn't finish.</strong><br>{{ row.tailor_error }}</p></div>
+          {% endif %}
+        </div>
         {% if resume_preview %}
         <iframe class="role-resume-frame" src="{{ resume_preview }}" title="Tailored resume for {{ row.company }}" loading="lazy"></iframe>
-        {% elif row.tailor_requested_at %}
-        <div class="role-resume-empty"><i data-lucide="loader"></i><p>Tailoring started {{ row.tailor_requested_at|local_time }}.</p></div>
-        {% else %}
-        <div class="role-resume-empty"><i data-lucide="file-text"></i><p>No tailored resume yet. Press Tailor resume above.</p></div>
+        {% if row.tailored_at %}<p class="role-hint role-tailored-at">Tailored {{ row.tailored_at|local_time }}.</p>{% endif %}
+        {% elif tailor_state not in ('running', 'waiting') %}
+        <div class="role-resume-empty"><i data-lucide="file-text"></i>
+          {% if tailor_missing %}
+          <p>Tailor resume needs a little setup first:</p>
+          <ul class="role-missing">{% for m in tailor_missing %}<li>{{ m }}</li>{% endfor %}</ul>
+          <a class="btn-outline btn-small" href="{{ url_for('admin.jobs_sources') }}">Open Resume sources</a>
+          {% else %}
+          <p>No tailored resume yet. Press Tailor resume above.</p>
+          {% endif %}
+        </div>
         {% endif %}
         {% if resume_link %}
         <div class="role-resume-buttons">
@@ -140,6 +158,25 @@
   </div>
 </div>
 <script>
+  // Tailoring: start the run once, then check every few seconds and reload
+  // when it's done. The run keeps going on the server if this page closes.
+  (function () {
+    var box = document.getElementById("tailorBox");
+    if (!box || ["running", "waiting"].indexOf(box.dataset.state) < 0) return;
+    if (box.dataset.state === "waiting") {
+      var form = new FormData();
+      form.append("csrf_token", document.querySelector("input[name=csrf_token]").value);
+      fetch(box.dataset.run, { method: "POST", body: form, credentials: "same-origin" }).catch(function () {});
+    }
+    var timer = setInterval(function () {
+      fetch(box.dataset.status, { credentials: "same-origin" })
+        .then(function (r) { return r.json(); })
+        .then(function (s) {
+          if (s.state !== "running" && s.state !== "waiting") { clearInterval(timer); location.reload(); }
+        }).catch(function () {});
+    }, 4000);
+  })();
+
   document.querySelectorAll(".copy-btn").forEach(function (btn) {
     btn.addEventListener("click", function () {
       var box = document.getElementById(btn.dataset.copyFrom);

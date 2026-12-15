@@ -251,6 +251,7 @@ class PageTests(unittest.TestCase):
             patch("blueprints.admin.jobs.jobs.sources", return_value=["LinkedIn", "Greenhouse"]),
             patch("blueprints.admin.jobs.jobs.status_counts", return_value={**{s: 0 for s in jobs.STATUSES}, "Applied": 1}),
             patch("blueprints.admin.checkin.local_tz_name", return_value="America/Los_Angeles"),
+            patch("blueprints.admin.jobs.tailor.missing_setup", return_value=[]),
         ]
         for p in self.patches:
             p.start()
@@ -291,7 +292,7 @@ class PageTests(unittest.TestCase):
                "answers": json.dumps([{"question": "Why Acme?", "answer": "Because.", "sent": "Mine."}])}
         with patch("blueprints.admin.jobs.jobs.get_application", return_value=row):
             body = self.client.get("/gc-admin/jobs/7").get_data(as_text=True)
-        for text in ("Tailor resume", "Apply to this job", "https://acme.example/jobs/1", "Download resume",
+        for text in ("Tailor again", "Apply to this job", "https://acme.example/jobs/1", "Download resume",
                      "https://drive.google.com/file/d/abcdefghij12/view", "We build rockets.", "Strong match.", "Dear team",
                      "Why Acme?", "Because.", "What I sent", "Mine.", "Posted Nov 28", "on Greenhouse",
                      "Mark as applied", "Open in Drive", 'src="https://drive.google.com/file/d/abcdefghij12/preview"',
@@ -319,14 +320,6 @@ class PageTests(unittest.TestCase):
             resp = self.client.post("/gc-admin/jobs/7/undo-applied", data={"csrf_token": "test-csrf"})
         self.assertEqual(resp.status_code, 302)
         mock_undo.assert_called_once_with(7, TODAY)
-
-    @patch("blueprints.admin.jobs.jobs.request_tailor")
-    def test_tailor_opens_claude(self, mock_tailor):
-        resp = self.client.post("/gc-admin/jobs/7/tailor", data={"csrf_token": "test-csrf"})
-        self.assertEqual(resp.status_code, 302)
-        self.assertTrue(resp.headers["Location"].startswith("https://claude.ai/new?q="))
-        self.assertIn("%237", resp.headers["Location"])  # "#7"
-        mock_tailor.assert_called_once_with(7)
 
     @patch("blueprints.admin.jobs.jobs.update_application", return_value=ROW)
     def test_save_letter_and_what_i_sent(self, mock_update):

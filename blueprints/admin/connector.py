@@ -22,7 +22,7 @@ from urllib.parse import urlencode, urlsplit
 
 from flask import Blueprint, abort, current_app, g, jsonify, redirect, render_template, request, url_for
 
-from services import mcp_server, oauth, tracking
+from services import google_drive, mcp_server, oauth, tracking
 from services import mfa as mfa_service
 
 from . import admin_bp
@@ -262,6 +262,9 @@ def connectors():
         site_base=current_app.config["PUBLIC_SITE_URL"].rstrip("/"),
         status=tracking.tracking_status(),
         tracked_app=tracking.TRACKED_APP,
+        google=google_drive.status(),
+        google_ready=google_drive.configured(),
+        google_result=request.args.get("google"),
     )
 
 

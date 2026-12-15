@@ -1054,3 +1054,24 @@ WHERE d.application_id IS NULL AND d.status IN ('To review', 'Approved');
 UPDATE job_applications a JOIN job_drafts d ON d.application_id = a.id
 SET a.fit_notes = d.fit_notes
 WHERE a.fit_notes IS NULL AND d.fit_notes IS NOT NULL AND d.status = 'Submitted';
+
+-- Tailor resume on the site (services/tailor.py, Dec 2026). Resume sources:
+-- one row holding the master resume (.docx bytes, the template), the bank of
+-- accomplishments and "About me", shown on /gc-admin/jobs/sources. Private.
+CREATE TABLE IF NOT EXISTS job_resume_sources (
+    id TINYINT PRIMARY KEY,
+    master_name VARCHAR(255) NULL,
+    master_docx MEDIUMBLOB NULL,
+    bank MEDIUMTEXT NULL,
+    about_me MEDIUMTEXT NULL,
+    updated_at DATETIME NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT IGNORE INTO job_resume_sources (id) VALUES (1);
+-- A run is claimed once (tailor_started_at); failures are a plain sentence.
+ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS tailor_started_at DATETIME NULL;
+ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS tailor_error VARCHAR(500) NULL;
+ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS tailored_at DATETIME NULL;
+-- Google Drive sign-in for saving tailored resumes (services/google_drive.py):
+-- made by the app, like the VAPID keys, so it lives here, never in site_settings.
+ALTER TABLE checkin_app_state ADD COLUMN IF NOT EXISTS google_refresh_token TEXT NULL;
+ALTER TABLE checkin_app_state ADD COLUMN IF NOT EXISTS google_email VARCHAR(255) NULL;

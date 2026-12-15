@@ -100,6 +100,7 @@
       <div class="admin-nav-links">
         <a href="{{ url_for('admin.jobs_leads') }}" class="{{ 'active' if request.endpoint == 'admin.jobs_leads' or (job_page_list == 'leads') }}"><i data-lucide="search"></i><span>Job leads</span></a>
         <a href="{{ url_for('admin.jobs_index') }}" class="{{ 'active' if request.endpoint == 'admin.jobs_index' or (job_page_list == 'applications') }}"><i data-lucide="briefcase"></i><span>Applications</span></a>
+        <a href="{{ url_for('admin.jobs_sources') }}" class="{{ 'active' if request.endpoint == 'admin.jobs_sources' }}"><i data-lucide="library"></i><span>Resume sources</span></a>
       </div>
     </details>
     <details class="admin-nav-section" data-nav-group="financials" open>

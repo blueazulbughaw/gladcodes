@@ -66,6 +66,28 @@
       </form>
     </div>
   </details>
+
+  <details class="card connector-card" id="google">
+    {{ card_head('hard-drive', 'Google Drive', google.connected, 'Connected' if google.connected else 'Not connected') }}
+    <div class="connector-card-body personal-tracking">
+      <p class="admin-meta">Tailor resume saves each tailored resume into your Applications folder in Google Drive and links it to the role.</p>
+      {% if google_result == 'connected' %}<p class="jobs-notice">Google Drive is connected.</p>{% elif google_result == 'error' %}<p class="admin-error">Google didn't finish connecting. Try again.</p>{% endif %}
+      <dl class="personal-tracking-grid">
+        <dt>Account</dt><dd>{{ google.email or ('Connected' if google.connected else 'None') }}</dd>
+        <dt>Can use</dt><dd>Saves new resumes into your Applications folder. It never deletes or changes your other files.</dd>
+      </dl>
+      {% if not google_ready %}
+      <p class="admin-meta">The Google sign-in keys aren't on the server yet, so this can't connect.</p>
+      {% elif google.connected %}
+      <form method="post" action="{{ url_for('admin.google_disconnect') }}" onsubmit="return confirm('Disconnect Google Drive? Tailor resume will stop saving resumes until you connect again.');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn-link btn-link-danger">Disconnect</button>
+      </form>
+      {% else %}
+      <a class="btn btn-primary" href="{{ url_for('admin.google_connect') }}"><i data-lucide="log-in"></i> Connect Google Drive</a>
+      {% endif %}
+    </div>
+  </details>
 </div>
 {% endblock %}
 

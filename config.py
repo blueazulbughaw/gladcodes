@@ -31,9 +31,14 @@ class Config:
     DB_USER = os.environ.get("DB_USER", "gladcodes_admn")
     DB_PASSWORD = os.environ.get("DB_PASSWORD", "")
 
-    # Google Drive folder where Claude saves tailored resumes for the apply
-    # queue (handed to Claude by list_drafts). Kept out of the public repo.
+    # Google Drive folder where tailored resumes are saved (services/tailor.py
+    # writes them; the connector also hands it to Claude). Kept out of the repo.
     JOB_RESUME_FOLDER_URL = os.environ.get("JOB_RESUME_FOLDER_URL", "")
+    # Tailor resume on the site: Claude API key, and Glad's own Google Cloud
+    # OAuth client for saving into Drive (services/google_drive.py).
+    ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
+    GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
+    GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")
 
     GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "")
     GITHUB_CACHE_TTL_SECONDS = 15 * 60  # 15 minutes; the push webhook clears it sooner

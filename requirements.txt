@@ -12,3 +12,6 @@ bleach==6.1.0
 tzdata==2025.2
 # Web Push for check-in reminders (services/push.py); same range Secret Santa runs on this host.
 pywebpush==1.14.1
+# Tailor resume (services/tailor.py). anthropic 1.x needs Python 3.10+, the server is 3.9.
+anthropic==0.125.0
+python-docx==1.2.0

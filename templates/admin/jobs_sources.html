@@ -1,0 +1,61 @@
+{% extends "admin/_shell.html" %}
+
+{% block title %}Resume sources{% endblock %}
+
+{% block content %}
+<div class="container jobs role">
+  <div class="admin-page-header">
+    <div>
+      <h1>Resume sources</h1>
+      <span class="admin-meta">Everything Tailor resume reads, and nothing else: your master resume, your bank of accomplishments, and what you want Claude to know about you. It never makes up facts that aren't here.</span>
+    </div>
+  </div>
+
+  {% if error %}<p class="admin-error">{{ error }}</p>{% endif %}
+  {% if notice %}<p class="jobs-notice">{{ notice }}</p>{% endif %}
+
+  {% if missing %}
+  <section class="role-card sources-setup">
+    <h2>Before Tailor resume can work</h2>
+    <ul>{% for m in missing %}<li>{{ m }}</li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+
+  <section class="role-card">
+    <div class="role-card-head">
+      <h2>Master resume</h2>
+      {% if sources.master_name %}<span class="lead-state lead-state--ready"><i data-lucide="file-check-2"></i>{{ sources.master_name }}</span>{% endif %}
+    </div>
+    <p class="role-hint">The starting point for every tailored resume. Your fonts and layout stay; only the summary, bullets and skills get rewritten for each job.</p>
+    <form method="post" enctype="multipart/form-data" class="sources-upload">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="master">
+      <input type="file" name="master" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required aria-label="Master resume (.docx)">
+      <button type="submit" class="btn-outline"><i data-lucide="upload"></i> {{ 'Replace' if sources.master_name else 'Upload' }} master resume</button>
+    </form>
+    {% if master_text %}
+    <details class="role-collapse sources-preview">
+      <summary><h2>Read it</h2><i data-lucide="chevron-down"></i></summary>
+      <div class="role-text">{{ master_text }}</div>
+    </details>
+    {% endif %}
+  </section>
+
+  <form method="post" class="admin-form role-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" value="text">
+    <section class="role-card">
+      <h2>Bank</h2>
+      <p class="role-hint">Every accomplishment, project, number and story you might use, even ones not on the master. Claude picks the ones that fit each job.</p>
+      <textarea name="bank" rows="18" maxlength="60000" placeholder="Paste your bank here.">{{ sources.bank or '' }}</textarea>
+    </section>
+    <section class="role-card">
+      <h2>About me</h2>
+      <p class="role-hint">What Claude should know that isn't a resume line: the roles you want, what you won't do, how you like to sound.</p>
+      <textarea name="about_me" rows="10" maxlength="60000" placeholder="For example: the kinds of roles you're going for, and what matters to you.">{{ sources.about_me or '' }}</textarea>
+    </section>
+    <button type="submit" class="btn btn-primary">Save</button>
+  </form>
+  {% if sources.updated_at %}<p class="role-hint sources-updated">Last changed {{ sources.updated_at|local_time }}.</p>{% endif %}
+</div>
+{% endblock %}

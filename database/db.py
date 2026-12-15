@@ -69,6 +69,16 @@ def execute(sql: str, params: tuple = ()) -> int:
     return cursor.lastrowid
 
 
+def execute_count(sql: str, params: tuple = ()) -> int:
+    """Like execute(), but returns how many rows changed (for a claim-once
+    UPDATE ... WHERE that must not run twice)."""
+    db = get_db()
+    with db.cursor() as cursor:
+        count = cursor.execute(sql, params)
+    db.commit()
+    return count
+
+
 @contextmanager
 def transaction():
     """Group several execute() calls into one commit/rollback unit.

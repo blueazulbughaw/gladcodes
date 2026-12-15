@@ -103,6 +103,8 @@ def back_url():
         return url_for("admin.personal_dashboard")
     if endpoint == "admin.jobs_edit":
         return url_for("admin.jobs_view", job_id=request.view_args["job_id"])
+    if endpoint == "admin.jobs_sources":
+        return url_for("admin.jobs_leads")
     if endpoint == "admin.jobs_leads":
         return url_for("admin.personal_dashboard")
     if endpoint in ("admin.jobs_view", "admin.jobs_applied"):
