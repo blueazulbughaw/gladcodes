@@ -47,7 +47,7 @@ def jobs_sources():
     sources = resume_sources.get()
     return render_template("jobs_sources.html", sources=sources,
                            master_text=resume_sources.master_text(sources.get("master_docx")),
-                           missing=tailor.missing_setup(), notice=notice, error=error)
+                           notice=notice, error=error)
 
 
 # --- Google Drive sign-in -------------------------------------------------------

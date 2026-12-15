@@ -244,8 +244,9 @@ class PageTests(unittest.TestCase):
         with patch("blueprints.admin.jobs_tailor.resume_sources.get", return_value=sources):
             body = self.client.get("/gc-admin/jobs/sources").get_data(as_text=True)
         for text in ("Resume sources", "Gladwin_Cedeno_Master_Resume.docx", SUMMARY, "Shipped the badge printer.",
-                     "Wants TPM roles.", "Google Drive isn&#39;t connected", 'class="admin-back" href="/gc-admin/jobs/leads"'):
+                     "Wants TPM roles.", 'class="admin-back" href="/gc-admin/jobs/leads"'):
             self.assertIn(text, body)
+        self.assertNotIn("Before Tailor resume can work", body)
 
     def test_sources_save_and_upload(self):
         with patch("blueprints.admin.jobs_tailor.resume_sources.get", return_value={}), \

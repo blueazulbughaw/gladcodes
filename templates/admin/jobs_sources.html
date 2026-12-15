@@ -7,19 +7,12 @@
   <div class="admin-page-header">
     <div>
       <h1>Resume sources</h1>
-      <span class="admin-meta">Everything Tailor resume reads, and nothing else: your master resume, your bank of accomplishments, and what you want Claude to know about you. It never makes up facts that aren't here.</span>
+      <span class="admin-meta">A read-only copy of what Claude tailors your resumes from: your career history, master resume, bank of accomplishments and resume rules. Claude keeps it in sync with your project automatically. You don't need to do anything here.</span>
     </div>
   </div>
 
   {% if error %}<p class="admin-error">{{ error }}</p>{% endif %}
   {% if notice %}<p class="jobs-notice">{{ notice }}</p>{% endif %}
-
-  {% if missing %}
-  <section class="role-card sources-setup">
-    <h2>Before Tailor resume can work</h2>
-    <ul>{% for m in missing %}<li>{{ m }}</li>{% endfor %}</ul>
-  </section>
-  {% endif %}
 
   <section class="role-card">
     <div class="role-card-head">
