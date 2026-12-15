@@ -400,6 +400,70 @@ class SyncTests(unittest.TestCase):
         self.assertTrue(reply["result"]["isError"])
 
 
+def contact_docx(*runs):
+    doc = Document()
+    doc.add_paragraph("Jane Example")
+    p = doc.add_paragraph()
+    for text in runs:
+        p.add_run(text)
+    out = io.BytesIO()
+    doc.save(out)
+    return out.getvalue()
+
+
+class MaskTests(unittest.TestCase):
+    def texts(self, data):
+        return [p.text for p in Document(io.BytesIO(data)).paragraphs]
+
+    def test_masks_formats_and_split_runs(self):
+        for runs in (["a@b.com | (555) 010-1234 | site"], ["a@b.com | 555-010-1234"], ["+1 555.010.1234"],
+                     ["a@b.com | (555) ", "010-", "1234", " | site"]):
+            data, count = resume_sources.mask_phone(contact_docx(*runs))
+            line = self.texts(data)[1]
+            self.assertEqual(count, 1, runs)
+            self.assertIn("XXX-XXX-1234", line)
+            self.assertNotIn("010", line)
+        self.assertEqual(self.texts(resume_sources.mask_phone(contact_docx("a | (555) ", "010-1234 | site"))[0])[1],
+                         "a | XXX-XXX-1234 | site")
+
+    def test_leaves_dates_and_masked_alone(self):
+        data = contact_docx("2016 – 2021 | XXX-XXX-1234 | 14+ years")
+        self.assertEqual(resume_sources.mask_phone(data), (data, 0))
+
+    def test_save_master_masks(self):
+        with patch("services.resume_sources.execute") as execute:
+            resume_sources.save_master("M.docx", contact_docx("(555) 010-1234"))
+        self.assertIn("XXX-XXX-1234", self.texts(execute.call_args[0][1][1])[1])
+
+
+class PublishTests(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.mkdtemp()
+
+    def b64(self, data):
+        return base64.b64encode(data).decode()
+
+    def test_publishes_both(self):
+        with patch("services.resume_sources.execute") as execute:
+            name = resume_sources.publish_master(self.b64(contact_docx("XXX-XXX-1234")), self.b64(b"%PDF-1.7 x"),
+                                                 "Master.docx", "Claude project", self.tmp)
+        import os
+        with open(os.path.join(self.tmp, name), "rb") as fh:
+            self.assertEqual(fh.read(), b"%PDF-1.7 x")
+        sqls = " ".join(c[0][0] for c in execute.call_args_list)
+        self.assertIn("job_resume_sources SET master_name", sqls)
+        self.assertIn("resume_meta SET file_path", sqls)
+
+    def test_refuses_unmasked_or_bad(self):
+        with patch("services.resume_sources.execute") as execute:
+            for docx, pdf in ((contact_docx("(555) 010-1234"), b"%PDF-1.7"), (contact_docx("x"), b"not pdf"),
+                              (b"nope", b"%PDF-1.7")):
+                with self.assertRaises(resume_sources.SourceError):
+                    resume_sources.publish_master(self.b64(docx), self.b64(pdf), None, None, self.tmp)
+        execute.assert_not_called()
+
+
 import mfa_stub  # noqa: E402  (authenticator check needs the DB; see test_mfa.py)
 
 
