@@ -245,8 +245,10 @@ _JOB_PROPS = {
                                                 "'Company site' (no dates or notes: it's a filter). Always fill this in."},
     "job_description": {"type": "string", "description": "The full posting, word for word, so Glad keeps it if it's "
                                                          "taken down. Max 30,000 characters."},
-    "fit_notes": {"type": "string", "description": "Short fit check: score reason, top matches, gaps, red flags. "
-                                                   "Max 5,000 characters."},
+    "fit_notes": {"type": "string", "description": "Short fit check, one item per line as 'Label: details' (shown "
+                                                   "as a bold label with the details below it), e.g. 'Fit: 7/10', "
+                                                   "'Pay: ...', 'Posted: ...', 'Location: ...', 'Asks for: ...', "
+                                                   "'Matches: ...', 'Gaps: ...', 'Red flags: ...'. Max 5,000 characters."},
     "cover_letter": {"type": "string", "description": "The tailored cover letter, ready to paste. Max 20,000 characters."},
     "answers": {
         "type": "array", "maxItems": jobs.MAX_ANSWERS,

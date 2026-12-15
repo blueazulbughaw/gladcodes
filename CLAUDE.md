@@ -627,7 +627,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   resume, then one **Applied** button that asks "Did you press Submit on X's
   own page?" first (a mistaken tap once marked one applied) and records
   `applied_at`; an Applied role has "Not applied? Undo" (back to To apply,
-  date and time cleared). The details form moved to `/jobs/<id>/edit`. The list
+  date and time cleared). The details form moved to `/jobs/<id>/edit`. Fit notes show as bold labels with their details on the next line (by request, Dec 15 2026): Claude writes one `Label: details` per line, and `jobs.fit_sections` also splits older "Fit 7/10. Pay $X. Posted …" sentences; lines without a label join the item above. The job description is shown open on the role page (not folded), with a "Not saved yet" hint when empty. The list
   shows Posted and Job board (`source`; Claude saves just the board's name)
   and filters by status, board and posted within 7/14/30 days. Its column headers sort (by request, Dec 15 2026): `?sort=company|role|status|fit|posted|board|applied&dir=asc|desc`, whitelisted in `jobs.SORTS` (keys are only looked up, never put into SQL; empty values last; clicking the sorted header flips it). Filters, status chips and the row status dropdown keep the sort; phones, which hide the header row, get a Sort select in the filter bar. Old
   `/jobs/queue` links redirect. The `job_drafts` table stays (unused): its

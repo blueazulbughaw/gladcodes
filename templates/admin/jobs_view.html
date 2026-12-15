@@ -68,16 +68,23 @@
       {% if row.fit_notes %}
       <section class="role-card">
         <h2>Why it fits, and red flags</h2>
-        <div class="role-text">{{ row.fit_notes }}</div>
+        <dl class="fit-notes">
+          {% for item in fit_sections %}
+          {% if item.label %}<dt>{{ item.label }}:</dt>{% endif %}
+          <dd>{{ item.text }}</dd>
+          {% endfor %}
+        </dl>
       </section>
       {% endif %}
 
-      {% if row.job_description %}
-      <details class="role-card role-collapse">
-        <summary><h2>Job description</h2><i data-lucide="chevron-down"></i></summary>
+      <section class="role-card">
+        <h2>Job description</h2>
+        {% if row.job_description %}
         <div class="role-text">{{ row.job_description }}</div>
-      </details>
-      {% endif %}
+        {% else %}
+        <p class="role-hint">Not saved yet.{% if row.job_url %} Read it on <a href="{{ row.job_url }}" target="_blank" rel="noopener">the job posting</a>, or paste it in with Edit details.{% else %} Paste it in with Edit details.{% endif %}</p>
+        {% endif %}
+      </section>
 
       <form method="post" class="admin-form role-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
