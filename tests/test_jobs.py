@@ -211,6 +211,9 @@ class ConnectorToolTests(unittest.TestCase):
         out = mcp_server.call_tool("add_application", {"company": "Acme", "role": "TPM", "job_description": "Full post"}, TODAY)
         self.assertNotIn("next_step", out)
         self.assertIn("job_description", jobs.SEARCH_PROMPT)
+        self.assertIn("job_description", jobs.EMAIL_SEARCH_PROMPT)
+        self.assertNotIn("Gmail", jobs.SEARCH_PROMPT)  # boards only; email is its own button
+        self.assertIn("Gmail", jobs.EMAIL_SEARCH_PROMPT)
 
     def test_bad_input_is_a_tool_error(self):
         reply = mcp_server.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
@@ -476,6 +479,8 @@ class PageTests(unittest.TestCase):
     def test_manual_search_button(self):
         body = self.client.get("/gc-admin/jobs/leads").get_data(as_text=True)
         self.assertIn("Manual Search", body)
+        self.assertIn("Email Search", body)
+        self.assertIn("https://claude.ai/new?q=Email%20job%20search", body)
         self.assertIn('action="/gc-admin/jobs/leads/search" target="_blank"', body)
         with patch("blueprints.admin.jobs.jobs.request_manual_search", return_value=True):
             go = self.client.post("/gc-admin/jobs/leads/search", data={"csrf_token": "test-csrf"})

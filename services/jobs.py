@@ -461,15 +461,37 @@ def import_json(raw_bytes):
 # and opens a Claude chat on Glad's plan, which runs it and calls
 # finish_manual_search. Times are UTC, kept in checkin_app_state.
 SEARCH_COOLDOWN = timedelta(hours=8)
+_ADD_RULES = (
+    "Follow all my job search rules (no contract roles, 7/10 or better, follow Apply to the employer's real "
+    "page and use that link). Skip roles already in my glad.codes tracker (check list_applications first). "
+    "Add each new role with add_application. Every role MUST include job_description: the posting's full "
+    "text, word for word, from the employer's own page (fit_notes as one 'Label: details' per line). "
+)
 SEARCH_PROMPT = (
-    "Manual job search: run my job search now, the same way as my daily job run. Search every job alert email "
-    "and job board for roles posted in the last 24 hours that fit me 7/10 or better, follow all my job search "
-    "rules, skip roles already in my glad.codes tracker (check list_applications first), and add each new one "
-    "with add_application. Every role you add MUST include job_description: the posting's full text, word "
-    "for word, copied from the employer's own page (fit_notes as one 'Label: details' per line). When done, call finish_manual_search "
-    "with how many you added, and tell me what you found."
+    "Manual job search, job boards only (no email): search EVERY board now, no caps, no 'top few'. Every role "
+    "family, Los Angeles + US remote, posted in the last 24 hours: LinkedIn, Dice (one search per title), "
+    "ZipRecruiter, Indeed, Glassdoor, Built In LA, Wellfound, Remotive, Dynamite Jobs, We Work Remotely, AI "
+    "Native Builder, Greenhouse/Lever/Ashby boards of my watch-list companies, plus Christian, school and "
+    "government boards (governmentjobs.com, CalCareers, USAJobs, HigherEdJobs, EDJOIN, Christian Tech Jobs). "
+    + _ADD_RULES +
+    "When done, call finish_manual_search with how many you added, and tell me what you found, with a "
+    "coverage line (boards searched, any that couldn't be opened)."
 )
 SEARCH_URL = "https://claude.ai/new?q=" + quote(SEARCH_PROMPT, safe="")
+
+# Email Search (by request, Dec 15 2026): its own button, separate from
+# Manual Search. Only Gmail; no cooldown and no flag, it just opens the chat.
+EMAIL_SEARCH_PROMPT = (
+    "Email job search: scan my Gmail now. Open EVERY job alert and recruiter email from the last 7 days "
+    "(LinkedIn digests and picks, Indeed, Glassdoor, Dice, ZipRecruiter, Monster, TalentHop, Built In, "
+    "Wellfound, HigherEdJobs, governmentjobs.com, USAJobs, CalCareers, and recruiter outreach), page by page, "
+    "and score every job inside each one, not just the subject lines. Also note replies to my applications "
+    "and update those roles' status with update_application. "
+    + _ADD_RULES +
+    "When done, tell me what you found, with a coverage line (emails opened, jobs scored, any that couldn't "
+    "be opened)."
+)
+EMAIL_SEARCH_URL = "https://claude.ai/new?q=" + quote(EMAIL_SEARCH_PROMPT, safe="")
 
 
 def manual_search_state(now=None):

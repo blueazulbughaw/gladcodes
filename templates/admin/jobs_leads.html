@@ -46,6 +46,7 @@
       {% else %}
       <button type="button" class="btn-outline" disabled title="Once every 8 hours"><i data-lucide="search"></i> Manual Search</button>
       {% endif %}
+      <a class="btn-outline" href="{{ email_search_url }}" target="_blank" rel="noopener noreferrer"><i data-lucide="mail-search"></i> Email Search</a>
       <a class="btn btn-primary" href="{{ url_for('admin.jobs_new') }}"><i data-lucide="plus"></i> Add a lead</a>
     </div>
   </div>
