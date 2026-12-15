@@ -13,6 +13,10 @@ with get_resume_sources, so every Claude works from the same facts."""
 import base64
 import binascii
 import io
+import os
+import re
+import secrets
+from datetime import date
 
 from docx import Document
 from docx.oxml.ns import qn
@@ -104,8 +108,64 @@ def check_docx(data):
         raise SourceError("That isn't a Word (.docx) file.")
 
 
+# Any phone number (US style, with or without +1, brackets, dots, dashes or
+# spaces). The site copy of the master resume shows only its last 4 digits
+# (Glad, Dec 15 2026). No real number lives in this public repo.
+PHONE = re.compile(r"(?<![\d\w])(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?(\d{4})(?!\d)")
+MAX_PDF_BYTES = 10 * 1024 * 1024
+
+
+def _mask_text_nodes(nodes):
+    """Mask phone numbers across one paragraph's w:t nodes (a number can be
+    split over several runs). The mask goes in the node where the number
+    starts; its other characters are removed. Returns how many were masked."""
+    texts = [n.text or "" for n in nodes]
+    full = "".join(texts)
+    matches = list(PHONE.finditer(full))
+    if not matches:
+        return 0
+    starts, pos = [], 0
+    for t in texts:
+        starts.append(pos)
+        pos += len(t)
+    for m in reversed(matches):
+        masked = "XXX-XXX-" + m.group(1)
+        for i in range(len(nodes) - 1, -1, -1):
+            a, b = starts[i], starts[i] + len(texts[i])
+            lo, hi = max(a, m.start()), min(b, m.end())
+            if lo >= hi:
+                continue
+            first = a <= m.start() < b
+            texts[i] = texts[i][:lo - a] + (masked if first else "") + texts[i][hi - a:]
+    for n, t in zip(nodes, texts):
+        n.text = t
+    return len(matches)
+
+
+def mask_phone(data):
+    """(new .docx bytes, how many phone numbers were masked), body, tables,
+    headers and footers included."""
+    doc = Document(io.BytesIO(data))
+    parts = [doc.element.body]
+    for section in doc.sections:
+        for hf in (section.header, section.footer, section.first_page_header, section.first_page_footer):
+            if not hf.is_linked_to_previous:
+                parts.append(hf._element)
+    count = 0
+    for part in parts:
+        for p in part.iter(qn("w:p")):
+            count += _mask_text_nodes(list(p.iter(qn("w:t"))))
+    if not count:
+        return data, 0
+    out = io.BytesIO()
+    doc.save(out)
+    return out.getvalue(), count
+
+
 def save_master(filename, data):
+    """Every site copy of the master resume has the phone masked."""
     check_docx(data)
+    data, _ = mask_phone(data)
     name = (filename or "Master resume.docx").replace("\\", "/").rsplit("/", 1)[-1][:255]
     execute("UPDATE job_resume_sources SET master_name = %s, master_docx = %s, updated_at = %s WHERE id = 1",
             (name, data, utc_now()))
@@ -127,3 +187,30 @@ def numbered_text(data):
 def master_text(data):
     """The master resume as plain text, for reading on the page."""
     return "\n".join(text for _, text in numbered_text(data)) if data else ""
+
+
+def publish_master(docx_base64, pdf_base64, file_name=None, synced_by=None, upload_folder=None):
+    """The connector's publish_master_resume: one master resume, both places.
+    The .docx becomes the Resume sources master; the PDF (made from that same
+    .docx) becomes the public resume download. Refuses a .docx with an
+    unmasked phone number, so the PDF made from it is masked too."""
+    try:
+        docx = base64.b64decode(docx_base64 or "", validate=True)
+        pdf = base64.b64decode(pdf_base64 or "", validate=True)
+    except (binascii.Error, ValueError):
+        raise SourceError("docx_base64 and pdf_base64 must be valid base64.")
+    check_docx(docx)
+    if mask_phone(docx)[1]:
+        raise SourceError("The phone number isn't masked. Change it to XXX-XXX- and its last 4 digits in the "
+                          ".docx, make the PDF from that masked copy, then send both again.")
+    if not pdf.startswith(b"%PDF-"):
+        raise SourceError("pdf_base64 isn't a PDF.")
+    if len(pdf) > MAX_PDF_BYTES:
+        raise SourceError("The PDF is over 10 MB.")
+    save_master(file_name, docx)
+    execute("UPDATE job_resume_sources SET synced_by = %s WHERE id = 1", ((synced_by or "").strip()[:200] or None,))
+    pdf_name = f"{secrets.token_hex(16)}.pdf"
+    with open(os.path.join(upload_folder, pdf_name), "wb") as fh:
+        fh.write(pdf)
+    execute("UPDATE resume_meta SET file_path = %s, last_updated = %s WHERE id = 1", (pdf_name, date.today()))
+    return pdf_name
