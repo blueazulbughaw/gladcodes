@@ -214,6 +214,9 @@ class ConnectorToolTests(unittest.TestCase):
         self.assertIn("job_description", jobs.EMAIL_SEARCH_PROMPT)
         self.assertNotIn("Gmail", jobs.SEARCH_PROMPT)  # boards only; email is its own button
         self.assertIn("Gmail", jobs.EMAIL_SEARCH_PROMPT)
+        for board in ("Dice", "ZipRecruiter", "Remote OK", "Himalayas", "Jobicy", "Working Nomads", "Jobspresso",
+                      "SkipTheDrive", "Dynamite Jobs", "Remotive", "We Work Remotely"):
+            self.assertIn(board, jobs.SEARCH_PROMPT)
 
     def test_bad_input_is_a_tool_error(self):
         reply = mcp_server.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
