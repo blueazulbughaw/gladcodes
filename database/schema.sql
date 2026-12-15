@@ -1034,6 +1034,8 @@ ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS fit_notes TEXT NULL;
 ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS cover_letter MEDIUMTEXT NULL;
 ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS answers MEDIUMTEXT NULL;
 ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS tailor_requested_at DATETIME NULL;
+-- Cover letters are on demand (Glad, Dec 14 2026): set when she taps "Write cover letter".
+ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS cover_requested_at DATETIME NULL;
 -- One-time move of unreviewed drafts into Applications as "To apply" (role,
 -- link, board, fit notes, posting, letter; not the old routine form answers,
 -- which stay in job_drafts). Each moved draft gets its application_id, so a

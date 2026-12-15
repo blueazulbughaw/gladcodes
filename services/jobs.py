@@ -52,7 +52,10 @@ MAX_ANSWERS = 20
 MAX_ANSWER = 5000
 APPLIED_STEP = "Applied. Waiting to hear back."
 # Claude sending any of these = it tailored the role (clears the Tailor request).
-TAILOR_FIELDS = {"cover_letter", "answers", "resume"}
+TAILOR_FIELDS = {"answers", "resume"}
+# Cover letters are on demand (Glad, Dec 14 2026, to save credits): Claude
+# writes one only after she taps "Write cover letter" (cover_requested) or
+# when the posting asks for one. Sending cover_letter clears the request.
 POSTED_WITHIN = {"7": 7, "14": 14, "30": 30}  # filter: posted in the last N days
 REQUIRED = ("company", "role")
 MAX_IMPORT_BYTES = 2_000_000
@@ -193,6 +196,7 @@ def serialize(row, full=False):
         value = answers_of(row) if name == "answers" else row.get(name)
         out[name] = value.isoformat() if isinstance(value, date) else value
     out["tailor_requested"] = bool(row.get("tailor_requested_at"))
+    out["cover_requested"] = bool(row.get("cover_requested_at"))
     applied_at = row.get("applied_at")
     out["applied_at"] = applied_at.isoformat() + "Z" if applied_at else None  # UTC
     return out
@@ -334,8 +338,18 @@ def update_from_claude(job_id, data, today):
     if "answers" in data:
         new = json.loads(_clean_answers(data["answers"]) or "[]")
         data = {**data, "answers": keep_sent(answers_of(row), new)}
-    extra = {"tailor_requested_at": None} if TAILOR_FIELDS & set(data) else None
+    extra = {}
+    if TAILOR_FIELDS & set(data):
+        extra["tailor_requested_at"] = None
+    if "cover_letter" in data:
+        extra["cover_requested_at"] = None
+    extra = extra or None
     return update_application(job_id, data, today, extra)
+
+
+def request_cover(job_id):
+    """Glad tapped Write cover letter: Claude sees cover_requested."""
+    execute("UPDATE job_applications SET cover_requested_at = %s WHERE id = %s", (utc_now(), job_id))
 
 
 def request_tailor(job_id):

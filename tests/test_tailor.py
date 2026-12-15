@@ -88,7 +88,25 @@ class EditTests(unittest.TestCase):
 
 
 class StateTests(unittest.TestCase):
+    def setUp(self):
+        self.app = create_app()
+        self.ctx = self.app.app_context()
+        self.ctx.push()
+
+    def tearDown(self):
+        self.ctx.pop()
+
+    def test_queued_without_api_key(self):
+        """No API key (Glad's choice): Tailor only queues it for a Claude chat."""
+        self.app.config["ANTHROPIC_API_KEY"] = ""
+        now = utc_now()
+        self.assertEqual(tailor.state({**ROW, "tailor_requested_at": now}), "queued")
+        self.assertEqual(tailor.state(ROW), "idle")
+        self.assertEqual(tailor.missing_setup(), [])
+        self.assertEqual(tailor.run(7, TODAY), "queued")
+
     def test_states(self):
+        self.app.config["ANTHROPIC_API_KEY"] = "k"
         now = utc_now()
         self.assertEqual(tailor.state(ROW), "idle")
         self.assertEqual(tailor.state({**ROW, "tailor_requested_at": now}), "waiting")
@@ -125,10 +143,18 @@ class RunTests(unittest.TestCase):
             result = tailor.run(7, TODAY)
         return result, ask, upload, save, execute
 
+    def test_no_cover_letter_unless_requested(self):
+        result, ask, _, save, _ = self._run({"edits": [], "cover_letter": "Dear team", "answers": []})
+        self.assertEqual(result, "done")
+        self.assertIn("Cover letter wanted: no", ask.call_args[0][0])
+        self.assertNotIn("cover_letter", save.call_args[0][1])
+
     def test_happy_path_saves_resume_letter_and_answers(self):
         result, ask, upload, save, _ = self._run({"edits": [{"index": 1, "text": SUMMARY + " Now with AI."}],
                                                   "cover_letter": "Dear team",
-                                                  "answers": [{"question": "Why Acme?", "answer": "Because."}]})
+                                                  "answers": [{"question": "Why Acme?", "answer": "Because."}]},
+                                                 row={**ROW, "cover_requested_at": datetime(2026, 12, 14)})
+        self.assertIn("Cover letter wanted: yes", ask.call_args[0][0])
         self.assertEqual(result, "done")
         prompt = ask.call_args[0][0]
         self.assertIn("Lead platform programs.", prompt)
@@ -182,10 +208,10 @@ class RunTests(unittest.TestCase):
                 tailor._ask_claude("p", "Acme")
 
     def test_missing_setup_lists_each_gap(self):
-        self.app.config.update(ANTHROPIC_API_KEY="", GOOGLE_CLIENT_ID="", JOB_RESUME_FOLDER_URL="")
+        self.app.config.update(ANTHROPIC_API_KEY="k", GOOGLE_CLIENT_ID="", JOB_RESUME_FOLDER_URL="")
         with patch("services.tailor.resume_sources.get", return_value={"master_docx": None}):
             missing = tailor.missing_setup()
-        self.assertEqual(len(missing), 4)
+        self.assertEqual(len(missing), 3)
         self.assertTrue(any("master resume" in m for m in missing))
 
 
@@ -256,7 +282,31 @@ class PageTests(unittest.TestCase):
                              {"state": "error", "error": "No key."})
         self.assertEqual(self.client.post("/gc-admin/jobs/7/tailor/run").status_code, 400)  # no CSRF
 
+    def test_write_cover_letter_button(self):
+        with patch("blueprints.admin.jobs.jobs.get_application", return_value={**ROW, "cover_letter": None}):
+            body = self.client.get("/gc-admin/jobs/7").get_data(as_text=True)
+        self.assertIn("Write cover letter", body)
+        with patch("blueprints.admin.jobs_tailor.jobs.request_cover") as req:
+            resp = self.client.post("/gc-admin/jobs/7/cover", data={"csrf_token": "test-csrf"})
+        self.assertEqual(resp.status_code, 302)
+        req.assert_called_once_with(7)
+        with patch("blueprints.admin.jobs.jobs.get_application",
+                   return_value={**ROW, "cover_letter": None, "cover_requested_at": utc_now()}):
+            body = self.client.get("/gc-admin/jobs/7").get_data(as_text=True)
+        self.assertIn("Requested. Claude writes it", body)
+
+    def test_role_page_queued_without_api_key(self):
+        self.app.config["ANTHROPIC_API_KEY"] = ""
+        with patch("blueprints.admin.jobs.jobs.get_application", return_value={**ROW, "tailor_requested_at": utc_now()}):
+            body = self.client.get("/gc-admin/jobs/7").get_data(as_text=True)
+        self.assertIn('data-state="queued"', body)
+        self.assertIn("Claude tailors it in your next chat", body)
+        self.assertNotIn("needs a little setup", body)
+        self.assertEqual(self.client.post("/gc-admin/jobs/7/tailor/run", data={"csrf_token": "test-csrf"}).get_json(),
+                         {"state": "queued"})
+
     def test_role_page_shows_progress_and_setup(self):
+        self.app.config["ANTHROPIC_API_KEY"] = "k"
         now = utc_now()
         with patch("blueprints.admin.jobs.jobs.get_application", return_value={**ROW, "tailor_requested_at": now}), \
                 patch("blueprints.admin.jobs.tailor.missing_setup", return_value=[]):

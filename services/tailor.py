@@ -42,7 +42,7 @@ Resume edits:
 - You may swap a weaker bullet for a stronger, relevant accomplishment from the bank, rewritten to fit that role.
 - Mirror the posting's important keywords where they are true for her. Plain, confident, specific; no buzzword filler.
 
-Cover letter: under 350 words, addressed to the hiring team, specific to this company and role, grounded in her real accomplishments. Plain text with blank lines between paragraphs. No placeholders.
+Cover letter: only when the prompt says "Cover letter wanted: yes"; otherwise return an empty string. When wanted: under 350 words, addressed to the hiring team, specific to this company and role, grounded in her real accomplishments. Plain text with blank lines between paragraphs. No placeholders.
 
 Answers: answer each listed open question in her voice, 80-180 words each, true to her sources. If no questions are listed, answer one: "Why {company}?"."""
 
@@ -66,13 +66,24 @@ class TailorError(RuntimeError):
     pass
 
 
+def runs_on_site():
+    """True only when ANTHROPIC_API_KEY is set. Without it (Glad's choice,
+    Dec 14 2026: no separate pay-as-you-go API bill) Tailor resume just
+    marks the role requested, and a Claude chat on her own plan picks it up
+    through the connector (list_applications shows tailor_requested),
+    builds the resume, saves it to Drive and links it with
+    update_application."""
+    return bool(current_app.config.get("ANTHROPIC_API_KEY"))
+
+
 def missing_setup():
-    """What still needs setting up before Tailor resume can run (plain
-    sentences, empty when ready). Cheap: no API calls."""
+    """What still needs setting up before Tailor resume can run on the site
+    (plain sentences, empty when ready). Empty without an API key: then the
+    site only queues the request for Claude. Cheap: no API calls."""
+    if not runs_on_site():
+        return []
     cfg = current_app.config
     missing = []
-    if not cfg.get("ANTHROPIC_API_KEY"):
-        missing.append("The Anthropic API key isn't on the server yet.")
     if not google_drive.configured():
         missing.append("The Google sign-in keys aren't on the server yet.")
     elif not google_drive.status()["connected"]:
@@ -111,9 +122,13 @@ def _fail(job_id, message):
 
 
 def state(row):
-    """"running" | "done" | "error" | "idle" for the page's progress check."""
+    """"running" | "waiting" | "queued" | "done" | "error" | "idle" for the
+    page's progress check. "queued" = requested, waiting for a Claude chat
+    (no API key on the server)."""
     if row.get("tailor_error"):
         return "error"
+    if not runs_on_site():
+        return "queued" if row.get("tailor_requested_at") else ("done" if row.get("resume") else "idle")
     started = row.get("tailor_started_at")
     if started and started > utc_now() - RUN_TIMEOUT:
         return "running"
@@ -211,6 +226,8 @@ def file_name(master_name, company, role):
 def run(job_id, today):
     """Do the whole job for one role. -> "done" | "busy"; failures are
     stored in tailor_error (and re-raised as TailorError)."""
+    if not runs_on_site():
+        return "queued"
     if not _claim(job_id):
         return "busy"
     try:
@@ -225,13 +242,17 @@ def run(job_id, today):
         sources = resume_sources.get()
         numbered = resume_sources.numbered_text(sources["master_docx"])
         questions = [a["question"] for a in jobs.answers_of(row) if a.get("question")]
-        result = _ask_claude(_prompt(row, numbered, sources, questions), row["company"])
+        prompt = _prompt(row, numbered, sources, questions)
+        prompt += "\n\nCover letter wanted: " + ("yes" if row.get("cover_requested_at") else "no")
+        result = _ask_claude(prompt, row["company"])
         docx_bytes, _ = apply_edits(sources["master_docx"], result.get("edits") or [])
         folder = google_drive.folder_id(current_app.config["JOB_RESUME_FOLDER_URL"])
         link = google_drive.upload_docx(file_name(sources.get("master_name"), row["company"], row["role"]),
                                         docx_bytes, folder)
-        jobs.update_from_claude(job_id, {"resume": link, "cover_letter": result.get("cover_letter") or "",
-                                         "answers": result.get("answers") or []}, today)
+        update = {"resume": link, "answers": result.get("answers") or []}
+        if row.get("cover_requested_at") and result.get("cover_letter"):
+            update["cover_letter"] = result["cover_letter"]
+        jobs.update_from_claude(job_id, update, today)
         execute("UPDATE job_applications SET tailor_started_at = NULL, tailor_error = NULL, tailored_at = %s "
                 "WHERE id = %s", (utc_now(), job_id))
         return "done"
