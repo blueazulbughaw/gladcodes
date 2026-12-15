@@ -103,6 +103,15 @@ def jobs_tailor(job_id):
     return redirect(url_for("admin.jobs_view", job_id=job_id))
 
 
+@admin_bp.route("/jobs/<int:job_id>/cover", methods=["POST"])
+def jobs_cover(job_id):
+    """Write cover letter: only marks it requested. A Claude chat writes it
+    (cover letters are on demand, so none are written unless she asks)."""
+    _row_or_404(job_id)
+    jobs.request_cover(job_id)
+    return redirect(url_for("admin.jobs_view", job_id=job_id))
+
+
 @admin_bp.route("/jobs/<int:job_id>/tailor/run", methods=["POST"])
 def jobs_tailor_run(job_id):
     _row_or_404(job_id)
@@ -110,7 +119,7 @@ def jobs_tailor_run(job_id):
         result = tailor.run(job_id, local_today())
     except tailor.TailorError as err:
         return jsonify(state="error", error=str(err))
-    return jsonify(state="running" if result == "busy" else "done")
+    return jsonify(state={"busy": "running", "queued": "queued"}.get(result, "done"))
 
 
 @admin_bp.route("/jobs/<int:job_id>/tailor/status")
