@@ -16,6 +16,8 @@ from database.db import execute, query, query_one, utc_now
 STATUSES = ("To apply", "Applied", "Interviewing", "Offer", "Rejected", "Withdrawn")
 # CSS modifier per status (admin.css .job-status--<key>)
 STATUS_KEYS = {s: s.lower().replace(" ", "-") for s in STATUSES}
+LEAD_STATUS = "To apply"  # Job leads page; everything after it is on Applications
+APPLIED_STATUSES = tuple(s for s in STATUSES if s != LEAD_STATUS)
 
 # column -> (kind, max length / range)
 FIELDS = {
@@ -199,12 +201,19 @@ def serialize(row, full=False):
 # --- reads ----------------------------------------------------------------------
 
 _ORDER = "ORDER BY COALESCE(last_update, applied_on, DATE(created_at)) DESC, id DESC"
+_FOUND_ORDER = "ORDER BY created_at DESC, id DESC"
 
 
-def list_applications(status=None, company=None, limit=MAX_LIST, source=None, posted_days=None, today=None):
+def list_applications(status=None, company=None, limit=MAX_LIST, source=None, posted_days=None, today=None,
+                      applied_only=False, newest_found=False):
     """Filters: status, part of a company name, job board (source, exact),
-    posted within the last posted_days days (needs today)."""
+    posted within the last posted_days days (needs today). applied_only =
+    everything past To apply (the Applications page); newest_found sorts by
+    when the role was added (the Job leads page)."""
     where, params = [], []
+    if applied_only and not status:
+        where.append("status <> %s")
+        params.append(LEAD_STATUS)
     if status:
         where.append("status = %s")
         params.append(_clean_value("status", status))
@@ -224,7 +233,7 @@ def list_applications(status=None, company=None, limit=MAX_LIST, source=None, po
     sql = "SELECT * FROM job_applications"
     if where:
         sql += " WHERE " + " AND ".join(where)
-    sql += f" {_ORDER} LIMIT %s"
+    sql += f" {_FOUND_ORDER if newest_found else _ORDER} LIMIT %s"
     return query(sql, tuple(params) + (limit,))
 
 

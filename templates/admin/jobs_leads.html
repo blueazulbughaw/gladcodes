@@ -1,0 +1,83 @@
+{% extends "admin/_shell.html" %}
+
+{% block title %}Job leads{% endblock %}
+
+{% macro day(d) %}{% if d %}{{ d.strftime('%b') }} {{ d.day }}{% endif %}{% endmacro %}
+
+{% macro lead_card(r) %}
+<article class="lead-card">
+  <a class="lead-card-body" href="{{ url_for('admin.jobs_view', job_id=r.id) }}">
+    <div class="lead-card-title">
+      <h3>{{ r.company }}</h3>
+      {% if r.fit %}<span class="lead-fit" title="Fit score">Fit {{ r.fit }}/10</span>{% endif %}
+    </div>
+    <p class="lead-role">{{ r.role }}</p>
+    <ul class="lead-meta">
+      {% if r.location %}<li><i data-lucide="map-pin"></i>{{ r.location }}</li>{% endif %}
+      {% if r.pay_min or r.pay_max %}<li><i data-lucide="banknote"></i>${{ '{:,}'.format(r.pay_min) if r.pay_min else '?' }}{% if r.pay_max %} – ${{ '{:,}'.format(r.pay_max) }}{% endif %}</li>{% endif %}
+      {% if r.posted_on %}<li><i data-lucide="calendar"></i>Posted {{ day(r.posted_on) }}</li>{% endif %}
+      {% if r.source %}<li><i data-lucide="globe"></i>{{ r.source }}</li>{% endif %}
+    </ul>
+  </a>
+  <div class="lead-card-foot">
+    {% if r.resume %}
+    <span class="lead-state lead-state--ready"><i data-lucide="file-check-2"></i>Resume ready</span>
+    {% else %}
+    <span class="lead-state"><i data-lucide="file"></i>No tailored resume yet</span>
+    {% endif %}
+    <a class="btn-outline" href="{{ url_for('admin.jobs_view', job_id=r.id) }}">View role <i data-lucide="arrow-right"></i></a>
+  </div>
+</article>
+{% endmacro %}
+
+{% block content %}
+<div class="container jobs">
+  <div class="admin-page-header">
+    <div>
+      <h1>Job leads</h1>
+      <span class="admin-meta">Roles found for you that you haven't applied to yet. Once you apply, mark it applied and it moves to Applications.</span>
+    </div>
+    <a class="btn btn-primary" href="{{ url_for('admin.jobs_new') }}"><i data-lucide="plus"></i> Add a lead</a>
+  </div>
+
+  <form method="get" class="jobs-more-filters" aria-label="Filters">
+    <label>Job board
+      <select name="source">
+        <option value="">Any</option>
+        {% for s in sources %}<option value="{{ s }}" {{ 'selected' if s == source }}>{{ s }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Posted
+      <select name="posted">
+        <option value="">Any time</option>
+        {% for key, label in (('7', 'Last 7 days'), ('14', 'Last 14 days'), ('30', 'Last 30 days')) %}<option value="{{ key }}" {{ 'selected' if posted == key }}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    <noscript><button type="submit" class="btn-secondary-admin">Filter</button></noscript>
+    {% if source or posted %}<a class="btn-link" href="{{ url_for('admin.jobs_leads') }}">Clear filters</a>{% endif %}
+  </form>
+
+  <section class="lead-group">
+    <h2 class="lead-group-title">Found today <span class="lead-count">{{ found_today|length }}</span></h2>
+    {% if found_today %}
+    <div class="lead-list">{% for r in found_today %}{{ lead_card(r) }}{% endfor %}</div>
+    {% else %}
+    <p class="lead-empty">Nothing new today yet.</p>
+    {% endif %}
+  </section>
+
+  <section class="lead-group">
+    <h2 class="lead-group-title">Earlier <span class="lead-count">{{ earlier|length }}</span></h2>
+    {% if earlier %}
+    <div class="lead-list">{% for r in earlier %}{{ lead_card(r) }}{% endfor %}</div>
+    {% else %}
+    <p class="lead-empty">{% if source or posted %}No leads match these filters.{% else %}No older leads.{% endif %}</p>
+    {% endif %}
+  </section>
+</div>
+<script>
+  document.querySelectorAll(".jobs-more-filters select").forEach(function (select) {
+    select.addEventListener("change", function () { select.form.submit(); });
+  });
+</script>
+{% endblock %}

@@ -1,6 +1,7 @@
 from flask import abort, current_app, g, redirect, render_template, request, url_for
 
 from database.db import query_one
+from services import jobs
 from services.metrics import get_chart_series
 
 from . import admin_bp
@@ -74,6 +75,14 @@ PERSONAL_RESOURCES = {"medications", "app_ideas"}
 MONEY_RESOURCES = {"recurring_bills", "credit_cards"}
 
 
+def _job_list_url(job_id):
+    """A role's page goes back to the list it's on (Job leads or Applications)."""
+    row = jobs.get_application(job_id)
+    if row and row["status"] == jobs.LEAD_STATUS:
+        return url_for("admin.jobs_leads")
+    return url_for("admin.jobs_index")
+
+
 def back_url():
     """Where the Back button goes: the page's parent, not browser history
     (history.back() after saving a form lands on the stale form, and the
@@ -94,6 +103,10 @@ def back_url():
         return url_for("admin.personal_dashboard")
     if endpoint == "admin.jobs_edit":
         return url_for("admin.jobs_view", job_id=request.view_args["job_id"])
+    if endpoint == "admin.jobs_leads":
+        return url_for("admin.personal_dashboard")
+    if endpoint in ("admin.jobs_view", "admin.jobs_applied"):
+        return _job_list_url(request.view_args["job_id"])
     name = endpoint.split(".", 1)[-1]
     index = f"admin.{name.rsplit('_', 1)[0]}_index"  # journal_edit -> journal_index
     if index != endpoint and index in current_app.view_functions:

@@ -2,17 +2,22 @@
 The same table Claude reads and writes through the connector's job tools
 (services/mcp_server.py); all data access is in services/jobs.py.
 
-Each role has its own page (/jobs/<id>) holding Claude's prep: the posting,
-fit notes, cover letter, tailored resume link and answers to open questions.
-Glad applies on the company's own page herself, then taps Applied. (The
-separate apply queue was folded in here, Dec 2026; its old links redirect.)"""
+Two lists over one table: Job leads (/jobs/leads, status To apply, roles
+found today in their own section) and Applications (/jobs, Applied and
+after). Each role has its own page (/jobs/<id>) with Claude's prep: the
+posting, fit notes, cover letter, the tailored resume (previewed from
+Drive) and answers to open questions. Glad applies on the company's own
+page, then taps Mark as applied, which moves the role to Applications."""
+import re
 from urllib.parse import quote
+from zoneinfo import ZoneInfo
 
 from flask import abort, redirect, render_template, request, url_for
 
 from services import jobs
 
 from . import admin_bp
+from . import checkin
 from .checkin import local_today
 
 # The details form (not the prep text, which is edited on the role's page).
@@ -26,7 +31,15 @@ def _form_data():
 
 
 def _list_url(status=None):
+    """Roles still to apply to live on Job leads; the rest on Applications."""
+    if status == jobs.LEAD_STATUS:
+        return url_for("admin.jobs_leads")
     return url_for("admin.jobs_index", status=status) if status else url_for("admin.jobs_index")
+
+
+def _list_name(row):
+    """Which nav item a role's pages light up."""
+    return "leads" if (row or {}).get("status") == jobs.LEAD_STATUS else "applications"
 
 
 def _row_or_404(job_id):
@@ -42,6 +55,26 @@ def link_or_none(value):
     return value if value.lower().startswith(("https://", "http://")) else None
 
 
+_DRIVE_ID = re.compile(r"(?:/d/|[?&]id=)([A-Za-z0-9_-]{10,})")
+
+
+def drive_links(link):
+    """A Google Drive / Docs link -> (embeddable preview, download) URLs,
+    or (None, None) for anything else."""
+    if not link or link.count("/") < 3:
+        return None, None
+    host = link.split("/")[2].lower()
+    match = _DRIVE_ID.search(link)
+    if host not in ("drive.google.com", "docs.google.com") or not match:
+        return None, None
+    file_id = match.group(1)
+    if host == "docs.google.com" and "/document/" in link:
+        base = f"https://docs.google.com/document/d/{file_id}"
+        return base + "/preview", base + "/export?format=docx"
+    return (f"https://drive.google.com/file/d/{file_id}/preview",
+            f"https://drive.google.com/uc?export=download&id={file_id}")
+
+
 def claude_tailor_url(row):
     """A new Claude chat, pre-filled, asking it to tailor this role."""
     prompt = (f"Please tailor my application for {row['company']} – {row['role']} (job #{row['id']}) with the "
@@ -51,29 +84,63 @@ def claude_tailor_url(row):
     return "https://claude.ai/new?q=" + quote(prompt, safe="")
 
 
-def _render_list(import_result=None, error=None):
-    status = request.args.get("status")
-    if status not in jobs.STATUSES:
-        status = None
+def _filters():
     source = request.args.get("source") or None
     posted = request.args.get("posted")
     posted = posted if posted in jobs.POSTED_WITHIN else None
+    return source, posted
+
+
+def found_on(created_at):
+    """The local day a role was added (created_at is stored in UTC)."""
+    if not created_at:
+        return None
+    return created_at.replace(tzinfo=ZoneInfo("UTC")).astimezone(ZoneInfo(checkin.local_tz_name())).date()
+
+
+def _render_list(import_result=None, error=None):
+    """Applications: roles Glad has applied to (Applied and after)."""
+    status = request.args.get("status")
+    if status not in jobs.APPLIED_STATUSES:
+        status = None
+    source, posted = _filters()
     counts = jobs.status_counts()
-    rows = jobs.list_applications(status=status, source=source,
-                                  posted_days=jobs.POSTED_WITHIN.get(posted), today=local_today())
-    return render_template("jobs.html", rows=rows, counts=counts, total=sum(counts.values()), status=status,
-                           statuses=jobs.STATUSES, status_keys=jobs.STATUS_KEYS, sources=jobs.sources(),
-                           source=source, posted=posted, import_result=import_result, error=error)
+    rows = jobs.list_applications(status=status, source=source, posted_days=jobs.POSTED_WITHIN.get(posted),
+                                  today=local_today(), applied_only=True)
+    return render_template("jobs.html", rows=rows, counts=counts, status=status, statuses=jobs.APPLIED_STATUSES,
+                           total=sum(counts[s] for s in jobs.APPLIED_STATUSES), status_keys=jobs.STATUS_KEYS,
+                           sources=jobs.sources(), source=source, posted=posted,
+                           import_result=import_result, error=error)
 
 
 @admin_bp.route("/jobs")
 def jobs_index():
+    if request.args.get("status") == jobs.LEAD_STATUS:  # old links
+        return redirect(url_for("admin.jobs_leads"))
     return _render_list()
 
 
+@admin_bp.route("/jobs/leads")
+def jobs_leads():
+    """Job leads: roles Claude found that Glad hasn't applied to yet, with
+    the ones found today in their own section at the top."""
+    source, posted = _filters()
+    today = local_today()
+    rows = jobs.list_applications(status=jobs.LEAD_STATUS, source=source, posted_days=jobs.POSTED_WITHIN.get(posted),
+                                  today=today, newest_found=True)
+    found_today = [r for r in rows if found_on(r.get("created_at")) == today]
+    earlier = [r for r in rows if found_on(r.get("created_at")) != today]
+    return render_template("jobs_leads.html", found_today=found_today, earlier=earlier, total=len(rows),
+                           sources=jobs.sources(), source=source, posted=posted, today=today)
+
+
 def _render_view(row, notice=None, error=None, confirm_applied=False):
-    return render_template("jobs_view.html", row=row, answers=jobs.answers_of(row), resume_link=link_or_none(row.get("resume")),
-                           status_keys=jobs.STATUS_KEYS, notice=notice, error=error, confirm_applied=confirm_applied)
+    resume_link = link_or_none(row.get("resume"))
+    preview, download = drive_links(resume_link)
+    return render_template("jobs_view.html", row=row, answers=jobs.answers_of(row), resume_link=resume_link,
+                           resume_preview=preview, resume_download=download or resume_link,
+                           status_keys=jobs.STATUS_KEYS, notice=notice, error=error, confirm_applied=confirm_applied,
+                           job_page_list=_list_name(row))
 
 
 @admin_bp.route("/jobs/<int:job_id>", methods=["GET", "POST"])
@@ -126,7 +193,8 @@ def jobs_tailor(job_id):
 
 @admin_bp.route("/jobs/new", methods=["GET", "POST"])
 def jobs_new():
-    error, row = None, {"status": "To apply"}
+    status = request.args.get("status")
+    error, row = None, {"status": status if status in jobs.STATUSES else jobs.LEAD_STATUS}
     if request.method == "POST":
         row = _form_data()
         try:
@@ -136,9 +204,9 @@ def jobs_new():
         else:
             if result.get("duplicate"):
                 return render_template("jobs_form.html", row=row, error=None, duplicate=result["existing"],
-                                       statuses=jobs.STATUSES, job_id=None)
+                                       statuses=jobs.STATUSES, job_id=None, job_page_list=_list_name(row))
             return redirect(url_for("admin.jobs_view", job_id=result["id"]))
-    return render_template("jobs_form.html", row=row, error=error, duplicate=None, statuses=jobs.STATUSES, job_id=None)
+    return render_template("jobs_form.html", row=row, error=error, duplicate=None, statuses=jobs.STATUSES, job_id=None, job_page_list=_list_name(row))
 
 
 @admin_bp.route("/jobs/<int:job_id>/edit", methods=["GET", "POST"])
@@ -153,7 +221,7 @@ def jobs_edit(job_id):
             error, row = str(err), {**row, **data}
         else:
             return redirect(url_for("admin.jobs_view", job_id=job_id))
-    return render_template("jobs_form.html", row=row, error=error, duplicate=None, statuses=jobs.STATUSES, job_id=job_id)
+    return render_template("jobs_form.html", row=row, error=error, duplicate=None, statuses=jobs.STATUSES, job_id=job_id, job_page_list=_list_name(row))
 
 
 @admin_bp.route("/jobs/<int:job_id>/status", methods=["POST"])
@@ -164,25 +232,28 @@ def jobs_status(job_id):
             abort(404)
     except jobs.JobError:
         abort(400)
+    if request.form.get("back") == "leads":
+        return redirect(url_for("admin.jobs_leads"))
     return redirect(_list_url(request.form.get("filter") or None))
 
 
 @admin_bp.route("/jobs/<int:job_id>/delete", methods=["POST"])
 def jobs_delete(job_id):
+    row = jobs.get_application(job_id)
     jobs.delete_application(job_id)
-    return redirect(_list_url())
+    return redirect(_list_url(jobs.LEAD_STATUS if row and row["status"] == jobs.LEAD_STATUS else None))
 
 
 @admin_bp.route("/jobs/queue")
 def jobs_queue_moved():
-    """The apply queue was folded into Applications."""
-    return redirect(_list_url())
+    """The old apply queue is Job leads now."""
+    return redirect(url_for("admin.jobs_leads"))
 
 
 @admin_bp.route("/jobs/queue/<int:draft_id>")
 def jobs_draft_moved(draft_id):
     job_id = jobs.application_for_draft(draft_id)
-    return redirect(url_for("admin.jobs_view", job_id=job_id) if job_id else _list_url())
+    return redirect(url_for("admin.jobs_view", job_id=job_id) if job_id else url_for("admin.jobs_leads"))
 
 
 @admin_bp.route("/jobs/import", methods=["POST"])

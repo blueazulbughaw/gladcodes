@@ -265,14 +265,17 @@ class PageTests(unittest.TestCase):
         body = resp.get_data(as_text=True)
         for text in ("Applications", "Acme", "Senior TPM", "$150,000 – $180,000", "Applied <b>1</b>",
                      "Dec 1", "noindex", "Job board", "Posted", "Greenhouse", "Last 7 days",
-                     'href="/gc-admin/jobs/7"', 'action="/gc-admin/jobs/7/tailor"'):
+                     'href="/gc-admin/jobs/7"', 'href="/gc-admin/jobs/leads"', "Job leads"):
             self.assertIn(text, body)
         self.assertNotIn("Apply queue", body)
+        self.assertNotIn("✨", body)
+        self.assertNotIn("To apply <b>", body)  # leads have their own page
 
     def test_filters_reach_the_query(self):
         with patch("blueprints.admin.jobs.jobs.list_applications", return_value=[]) as mock_list:
             body = self.client.get("/gc-admin/jobs?status=Applied&source=LinkedIn&posted=7").get_data(as_text=True)
-        mock_list.assert_called_once_with(status="Applied", source="LinkedIn", posted_days=7, today=TODAY)
+        mock_list.assert_called_once_with(status="Applied", source="LinkedIn", posted_days=7, today=TODAY,
+                                          applied_only=True)
         self.assertIn("No roles match these filters.", body)
 
     def test_list_shows_the_exact_applied_time(self):
@@ -283,16 +286,19 @@ class PageTests(unittest.TestCase):
 
     def test_role_page(self):
         row = {**ROW, "status": "To apply", "job_description": "We build rockets.", "fit_notes": "Strong match.",
-               "cover_letter": "Dear team", "resume": "https://drive.google.com/file/d/x/view",
+               "cover_letter": "Dear team", "resume": "https://drive.google.com/file/d/abcdefghij12/view",
                "posted_on": date(2026, 11, 28), "source": "Greenhouse",
                "answers": json.dumps([{"question": "Why Acme?", "answer": "Because.", "sent": "Mine."}])}
         with patch("blueprints.admin.jobs.jobs.get_application", return_value=row):
             body = self.client.get("/gc-admin/jobs/7").get_data(as_text=True)
-        for text in ("Tailor with Claude", "Apply to this job", "https://acme.example/jobs/1", "Download resume",
-                     "https://drive.google.com/file/d/x/view", "We build rockets.", "Strong match.", "Dear team",
-                     "Why Acme?", "Because.", "What I sent", "Mine.", "Posted Nov 28", "on Greenhouse", "> Applied</button>"):
+        for text in ("Tailor resume", "Apply to this job", "https://acme.example/jobs/1", "Download resume",
+                     "https://drive.google.com/file/d/abcdefghij12/view", "We build rockets.", "Strong match.", "Dear team",
+                     "Why Acme?", "Because.", "What I sent", "Mine.", "Posted Nov 28", "on Greenhouse",
+                     "Mark as applied", "Open in Drive", 'src="https://drive.google.com/file/d/abcdefghij12/preview"',
+                     'href="https://drive.google.com/uc?export=download&amp;id=abcdefghij12"'):
             self.assertIn(text, body)
-        self.assertNotIn("Approve", body)
+        for text in ("Approve", "✨"):
+            self.assertNotIn(text, body)
 
     def test_applied_asks_first_then_records(self):
         with patch("blueprints.admin.jobs.jobs.mark_applied") as mock_applied:
@@ -338,9 +344,51 @@ class PageTests(unittest.TestCase):
             self.assertIn(text, body)
 
     def test_old_apply_queue_links_redirect(self):
-        self.assertTrue(self.client.get("/gc-admin/jobs/queue").headers["Location"].endswith("/gc-admin/jobs"))
+        self.assertTrue(self.client.get("/gc-admin/jobs/queue").headers["Location"].endswith("/gc-admin/jobs/leads"))
+        self.assertTrue(self.client.get("/gc-admin/jobs?status=To+apply").headers["Location"].endswith("/gc-admin/jobs/leads"))
         with patch("blueprints.admin.jobs.jobs.application_for_draft", return_value=7):
             self.assertTrue(self.client.get("/gc-admin/jobs/queue/3").headers["Location"].endswith("/gc-admin/jobs/7"))
+
+    def test_job_leads_page_puts_today_first(self):
+        found_today = {**ROW, "id": 8, "company": "Newco", "status": "To apply", "resume": None,
+                       "created_at": datetime(2026, 12, 3, 18, 0)}   # Dec 3, 10 AM in Los Angeles
+        older = {**ROW, "id": 9, "company": "Oldco", "status": "To apply", "resume": "https://drive.google.com/file/d/abcdefghij12/view",
+                 "created_at": datetime(2026, 12, 3, 5, 0)}         # Dec 2, 9 PM in Los Angeles
+        with patch("blueprints.admin.jobs.jobs.list_applications", return_value=[found_today, older]) as mock_list:
+            body = self.client.get("/gc-admin/jobs/leads").get_data(as_text=True)
+        mock_list.assert_called_once_with(status="To apply", source=None, posted_days=None, today=TODAY, newest_found=True)
+        self.assertLess(body.index("Found today"), body.index("Newco"))
+        self.assertLess(body.index("Newco"), body.index("Earlier"))
+        self.assertLess(body.index("Earlier"), body.index("Oldco"))
+        self.assertIn("Resume ready", body)
+        self.assertIn("No tailored resume yet", body)
+        self.assertIn('href="/gc-admin/jobs/8"', body)
+
+    def test_job_leads_empty(self):
+        with patch("blueprints.admin.jobs.jobs.list_applications", return_value=[]):
+            body = self.client.get("/gc-admin/jobs/leads").get_data(as_text=True)
+        self.assertIn("Nothing new today yet.", body)
+
+    def test_role_page_back_goes_to_its_list(self):
+        lead = {**ROW, "status": "To apply"}
+        with patch("blueprints.admin.jobs.jobs.get_application", return_value=lead), \
+                patch("blueprints.admin.routes.jobs.get_application", return_value=lead):
+            body = self.client.get("/gc-admin/jobs/7").get_data(as_text=True)
+        self.assertIn('class="admin-back" href="/gc-admin/jobs/leads"', body)
+        with patch("blueprints.admin.routes.jobs.get_application", return_value=ROW):
+            body = self.client.get("/gc-admin/jobs/7").get_data(as_text=True)
+        self.assertIn('class="admin-back" href="/gc-admin/jobs"', body)
+
+    def test_drive_links(self):
+        from blueprints.admin.jobs import drive_links
+        self.assertEqual(drive_links("https://drive.google.com/file/d/abcdefghij12/view?usp=sharing"),
+                         ("https://drive.google.com/file/d/abcdefghij12/preview",
+                          "https://drive.google.com/uc?export=download&id=abcdefghij12"))
+        self.assertEqual(drive_links("https://docs.google.com/document/d/abcdefghij12/edit"),
+                         ("https://docs.google.com/document/d/abcdefghij12/preview",
+                          "https://docs.google.com/document/d/abcdefghij12/export?format=docx"))
+        self.assertEqual(drive_links("https://evil.example/file/d/abcdefghij12/view"), (None, None))
+        self.assertEqual(drive_links(None), (None, None))
 
     def test_private_and_csrf(self):
         anon = self.app.test_client()

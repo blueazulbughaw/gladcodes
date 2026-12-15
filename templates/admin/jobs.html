@@ -9,9 +9,9 @@
   <div class="admin-page-header">
     <div>
       <h1>Applications</h1>
-      <span class="admin-meta">Private: just you. Claude adds roles here with everything ready to apply; you apply on the company's page and tap Applied.</span>
+      <span class="admin-meta">Roles you've applied to. New roles to apply to are on <a href="{{ url_for('admin.jobs_leads') }}">Job leads</a>.</span>
     </div>
-    <a class="btn btn-primary" href="{{ url_for('admin.jobs_new') }}"><i data-lucide="plus"></i> Add a job</a>
+    <a class="btn btn-primary" href="{{ url_for('admin.jobs_new', status='Applied') }}"><i data-lucide="plus"></i> Add an application</a>
   </div>
 
   {% if error %}<p class="admin-error">{{ error }}</p>{% endif %}
@@ -56,7 +56,6 @@
         <td><a href="{{ url_for('admin.jobs_view', job_id=r.id) }}"><strong>{{ r.company }}</strong></a>{% if r.location %}<div class="jobs-sub">{{ r.location }}</div>{% endif %}</td>
         <td><a href="{{ url_for('admin.jobs_view', job_id=r.id) }}">{{ r.role }}</a>
           {% if r.pay_min or r.pay_max %}<div class="jobs-sub">${{ '{:,}'.format(r.pay_min) if r.pay_min else '?' }}{% if r.pay_max %} – ${{ '{:,}'.format(r.pay_max) }}{% endif %}</div>{% endif %}
-          {% if r.tailor_requested_at %}<div class="queue-tailor">✨ Waiting for Claude</div>{% endif %}
         </td>
         <td>
           <form method="post" action="{{ url_for('admin.jobs_status', job_id=r.id) }}" class="jobs-status-form">
@@ -72,16 +71,10 @@
         <td data-label="Posted">{{ day(r.posted_on) }}</td>
         <td data-label="Job board">{{ r.source or '' }}</td>
         <td data-label="Applied">{% if r.applied_at %}{{ r.applied_at|local_time }}{% else %}{{ day(r.applied_on) }}{% endif %}</td>
-        <td><div class="admin-table-actions">
-          <form method="post" action="{{ url_for('admin.jobs_tailor', job_id=r.id) }}" target="_blank" class="jobs-tailor-form">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <button type="submit" class="btn-link" title="Ask Claude to tailor this application">✨ Tailor</button>
-          </form>
-          <a href="{{ url_for('admin.jobs_view', job_id=r.id) }}">Open</a>
-        </div></td>
+        <td><a class="btn-outline btn-small" href="{{ url_for('admin.jobs_view', job_id=r.id) }}">Open</a></td>
       </tr>
       {% else %}
-      <tr><td colspan="8" class="admin-empty">{% if status or source or posted %}No roles match these filters.{% else %}No roles yet. Add one, or import your old tracker below.{% endif %}</td></tr>
+      <tr><td colspan="8" class="admin-empty">{% if status or source or posted %}No roles match these filters.{% else %}No applications yet. When you mark a lead applied, it shows up here.{% endif %}</td></tr>
       {% endfor %}
     </tbody>
   </table>

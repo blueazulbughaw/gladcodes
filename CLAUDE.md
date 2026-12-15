@@ -603,6 +603,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   (it's rendered as a link); `resume` is free text (usually a .docx file
   name) and is only linked when it's an http(s) URL. Phones show each role as
   a card instead of a sideways table.
+- **Two job pages over one table** (by request, Dec 14 2026, after a one-page merge was rejected): **Job leads** `/gc-admin/jobs/leads` (status To apply, cards, "Found today" section on top by created_at in local time, then "Earlier") and **Applications** `/gc-admin/jobs` (Applied and after; `?status=To apply` redirects to leads). Mark as applied moves a role from one to the other. The role page shows the tailored resume as a Drive preview iframe (`jobs.drive_links`) beside the details. Buttons are plain text + Lucide icon, never emoji (`.btn-outline` for secondary). Next step agreed: Tailor resume makes the resume on the site itself (Claude API + Drive), replacing the claude.ai hand-off.
 - **Each role holds Claude's prep; there is no separate apply queue** (by
   request, Dec 14 2026: the queue with Approve/Skip was folded into
   Applications because nothing is ever auto-submitted, so a second list only

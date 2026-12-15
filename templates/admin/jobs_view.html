@@ -2,111 +2,152 @@
 
 {% block title %}{{ row.company }} – {{ row.role }}{% endblock %}
 
+{% macro day(d) %}{% if d %}{{ d.strftime('%b') }} {{ d.day }}{% endif %}{% endmacro %}
+
 {% block content %}
-<div class="container jobs draft">
-  <div class="admin-page-header">
+<div class="container jobs role">
+  <header class="role-head">
     <div>
-      <h1>{{ row.company }}</h1>
-      <span class="admin-meta">{{ row.role }}{% if row.location %} · {{ row.location }}{% endif %}{% if row.fit %} · Fit {{ row.fit }}/10{% endif %}</span>
-      <span class="admin-meta">{% if row.posted_on %}Posted {{ row.posted_on.strftime('%b') }} {{ row.posted_on.day }}{% endif %}{% if row.posted_on and row.source %} · {% endif %}{% if row.source %}on {{ row.source }}{% endif %}</span>
+      <p class="role-company">{{ row.company }}</p>
+      <h1>{{ row.role }}</h1>
+      <ul class="lead-meta">
+        {% if row.location %}<li><i data-lucide="map-pin"></i>{{ row.location }}</li>{% endif %}
+        {% if row.pay_min or row.pay_max %}<li><i data-lucide="banknote"></i>${{ '{:,}'.format(row.pay_min) if row.pay_min else '?' }}{% if row.pay_max %} – ${{ '{:,}'.format(row.pay_max) }}{% endif %}</li>{% endif %}
+        {% if row.posted_on %}<li><i data-lucide="calendar"></i>Posted {{ day(row.posted_on) }}</li>{% endif %}
+        {% if row.source %}<li><i data-lucide="globe"></i>on {{ row.source }}</li>{% endif %}
+        {% if row.fit %}<li><i data-lucide="target"></i>Fit {{ row.fit }}/10</li>{% endif %}
+      </ul>
     </div>
     <span class="job-status job-status--{{ status_keys.get(row.status, 'to-apply') }}">{{ row.status }}</span>
-  </div>
+  </header>
 
   {% if error %}<p class="admin-error">{{ error }}</p>{% endif %}
   {% if notice %}<p class="jobs-notice">{{ notice }}</p>{% endif %}
 
-  <div class="draft-actions">
+  <div class="role-actions">
+    {% if row.job_url %}<a class="btn btn-primary" href="{{ row.job_url }}" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i> Apply to this job</a>{% endif %}
     <form method="post" action="{{ url_for('admin.jobs_tailor', job_id=row.id) }}" target="_blank">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button type="submit" class="btn-secondary-admin" title="Opens Claude with this role ready to tailor">✨ Tailor with Claude</button>
+      <button type="submit" class="btn-outline"><i data-lucide="wand-2"></i> Tailor resume</button>
     </form>
-    {% if row.job_url %}<a class="btn-secondary-admin" href="{{ row.job_url }}" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i> Apply to this job</a>{% endif %}
-    {% if resume_link %}<a class="btn-secondary-admin" href="{{ resume_link }}" target="_blank" rel="noopener noreferrer"><i data-lucide="download"></i> Download resume</a>{% elif row.resume %}<span class="jobs-sub">Resume: {{ row.resume }}</span>{% endif %}
-    <a class="btn-link" href="{{ url_for('admin.jobs_edit', job_id=row.id) }}">Edit details</a>
-  </div>
-  {% if row.tailor_requested_at %}<p class="jobs-sub">✨ Waiting for Claude to tailor it (asked {{ row.tailor_requested_at|local_time }}).</p>{% endif %}
-
-  {# One step: apply on their page, then tap Applied. #}
-  <div class="draft-steps">
-    {% if confirm_applied %}
-    <p><strong>Did you press Submit on {{ row.company }}'s own page?</strong> Only say yes once it's really sent.</p>
-    <form method="post" action="{{ url_for('admin.jobs_applied', job_id=row.id) }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <input type="hidden" name="confirm" value="yes">
-      <button type="submit" class="btn btn-primary"><i data-lucide="send"></i> Yes, I applied</button>
-      <a href="{{ url_for('admin.jobs_view', job_id=row.id) }}" class="btn-secondary-admin">Not yet</a>
-    </form>
-    {% elif row.status == 'To apply' %}
-    <form method="post" action="{{ url_for('admin.jobs_applied', job_id=row.id) }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button type="submit" class="btn btn-primary"><i data-lucide="check"></i> Applied</button>
-    </form>
-    <small>Apply on their page first, then tap Applied. It records the date and time.</small>
-    {% elif row.status == 'Applied' %}
-    <p>Applied{% if row.applied_at %} {{ row.applied_at|local_time }}{% elif row.applied_on %} {{ row.applied_on.strftime('%b') }} {{ row.applied_on.day }}{% endif %}.</p>
-    <form method="post" action="{{ url_for('admin.jobs_undo_applied', job_id=row.id) }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button type="submit" class="btn-secondary-admin"><i data-lucide="undo-2"></i> Not applied? Undo</button>
-    </form>
-    {% else %}
-    <p>{{ row.status }}{% if row.next_step %}: {{ row.next_step }}{% endif %}</p>
-    {% endif %}
+    <a class="btn-outline" href="{{ url_for('admin.jobs_edit', job_id=row.id) }}"><i data-lucide="pencil"></i> Edit details</a>
   </div>
 
-  {% if row.job_description %}
-  <details class="draft-section">
-    <summary>Job description</summary>
-    <div class="draft-notes">{{ row.job_description }}</div>
-  </details>
-  {% endif %}
+  <div class="role-grid">
+    <div class="role-main">
+      {# One step: apply on their page, then mark it applied. #}
+      <section class="role-card role-step">
+        {% if confirm_applied %}
+        <p><strong>Did you press Submit on {{ row.company }}'s own page?</strong> Only say yes once it's really sent.</p>
+        <form method="post" action="{{ url_for('admin.jobs_applied', job_id=row.id) }}" class="role-step-buttons">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="confirm" value="yes">
+          <button type="submit" class="btn btn-primary"><i data-lucide="send"></i> Yes, I applied</button>
+          <a href="{{ url_for('admin.jobs_view', job_id=row.id) }}" class="btn-outline">Not yet</a>
+        </form>
+        {% elif row.status == 'To apply' %}
+        <div>
+          <p><strong>Applied on their site?</strong></p>
+          <small>This records the date and time and moves the role to Applications.</small>
+        </div>
+        <form method="post" action="{{ url_for('admin.jobs_applied', job_id=row.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="btn btn-primary"><i data-lucide="check"></i> Mark as applied</button>
+        </form>
+        {% elif row.status == 'Applied' %}
+        <p>Applied{% if row.applied_at %} {{ row.applied_at|local_time }}{% elif row.applied_on %} {{ day(row.applied_on) }}{% endif %}.</p>
+        <form method="post" action="{{ url_for('admin.jobs_undo_applied', job_id=row.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="btn-outline"><i data-lucide="undo-2"></i> Not applied? Undo</button>
+        </form>
+        {% else %}
+        <p>{{ row.status }}{% if row.next_step %}: {{ row.next_step }}{% endif %}</p>
+        {% endif %}
+      </section>
 
-  {% if row.fit_notes %}
-  <section class="draft-section">
-    <h2>Why it fits, and red flags</h2>
-    <div class="draft-notes">{{ row.fit_notes }}</div>
-  </section>
-  {% endif %}
+      {% if row.fit_notes %}
+      <section class="role-card">
+        <h2>Why it fits, and red flags</h2>
+        <div class="role-text">{{ row.fit_notes }}</div>
+      </section>
+      {% endif %}
 
-  <form method="post" class="admin-form draft-form">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {% if row.job_description %}
+      <details class="role-card role-collapse">
+        <summary><h2>Job description</h2><i data-lucide="chevron-down"></i></summary>
+        <div class="role-text">{{ row.job_description }}</div>
+      </details>
+      {% endif %}
 
-    <section class="draft-section">
-      <h2>Cover letter <button type="button" class="btn-link copy-btn" data-copy-from="cover_letter">Copy</button></h2>
-      <textarea id="cover_letter" name="cover_letter" rows="12" maxlength="20000" placeholder="Tap Tailor with Claude to get one">{{ row.cover_letter or '' }}</textarea>
-    </section>
+      <form method="post" class="admin-form role-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
-    <section class="draft-section">
-      <h2>Open questions</h2>
-      <p class="jobs-sub">Questions like “Why Anthropic?”: Claude's suggestion, and the words you actually sent.</p>
-      {% for a in answers %}
-      <div class="draft-answer">
-        <input type="text" name="question" value="{{ a.question }}" maxlength="1000" aria-label="Question {{ loop.index }}">
-        <label class="draft-answer-label" for="answer_{{ loop.index }}">Claude's suggestion <button type="button" class="btn-link copy-btn" data-copy-from="answer_{{ loop.index }}">Copy</button></label>
-        <textarea id="answer_{{ loop.index }}" name="answer" rows="3" maxlength="5000">{{ a.answer }}</textarea>
-        <label class="draft-answer-label" for="sent_{{ loop.index }}">What I sent</label>
-        <textarea id="sent_{{ loop.index }}" name="sent" rows="3" maxlength="5000" placeholder="Paste the answer you submitted">{{ a.sent or '' }}</textarea>
-      </div>
-      {% endfor %}
-      <div class="draft-answer draft-answer--new">
-        <input type="text" name="question" maxlength="1000" placeholder="Add a question, e.g. Why this company?" aria-label="New question">
-        <textarea name="answer" rows="2" maxlength="5000" placeholder="Suggested answer (optional)" aria-label="New suggested answer"></textarea>
-        <textarea name="sent" rows="2" maxlength="5000" placeholder="What I sent" aria-label="New answer you sent"></textarea>
-      </div>
-      <small class="jobs-sub">To remove a question, clear its question box and save.</small>
-    </section>
+        <section class="role-card">
+          <div class="role-card-head">
+            <h2>Cover letter</h2>
+            <button type="button" class="btn-outline btn-small copy-btn" data-copy-from="cover_letter"><i data-lucide="copy"></i> <span>Copy</span></button>
+          </div>
+          <textarea id="cover_letter" name="cover_letter" rows="12" maxlength="20000" placeholder="No cover letter yet.">{{ row.cover_letter or '' }}</textarea>
+        </section>
 
-    <button type="submit" class="btn btn-primary">Save</button>
-  </form>
+        <section class="role-card">
+          <h2>Open questions</h2>
+          <p class="role-hint">Questions like “Why Anthropic?”: a suggested answer, and the words you actually sent.</p>
+          {% for a in answers %}
+          <div class="role-answer">
+            <input type="text" name="question" value="{{ a.question }}" maxlength="1000" class="role-question" aria-label="Question {{ loop.index }}">
+            <div class="role-answer-label">
+              <label for="answer_{{ loop.index }}">Suggested answer</label>
+              <button type="button" class="btn-outline btn-small copy-btn" data-copy-from="answer_{{ loop.index }}"><i data-lucide="copy"></i> <span>Copy</span></button>
+            </div>
+            <textarea id="answer_{{ loop.index }}" name="answer" rows="3" maxlength="5000">{{ a.answer }}</textarea>
+            <label class="role-answer-label" for="sent_{{ loop.index }}">What I sent</label>
+            <textarea id="sent_{{ loop.index }}" name="sent" rows="3" maxlength="5000" placeholder="Paste the answer you submitted">{{ a.sent or '' }}</textarea>
+          </div>
+          {% endfor %}
+          <div class="role-answer role-answer--new">
+            <input type="text" name="question" maxlength="1000" class="role-question" placeholder="Add a question, e.g. Why this company?" aria-label="New question">
+            <textarea name="answer" rows="2" maxlength="5000" placeholder="Suggested answer (optional)" aria-label="New suggested answer"></textarea>
+            <textarea name="sent" rows="2" maxlength="5000" placeholder="What I sent" aria-label="New answer you sent"></textarea>
+          </div>
+          <p class="role-hint">To remove a question, clear its question box and save.</p>
+        </section>
+
+        <button type="submit" class="btn btn-primary">Save changes</button>
+      </form>
+    </div>
+
+    <aside class="role-side">
+      <section class="role-card role-resume">
+        <h2>Tailored resume</h2>
+        {% if resume_preview %}
+        <iframe class="role-resume-frame" src="{{ resume_preview }}" title="Tailored resume for {{ row.company }}" loading="lazy"></iframe>
+        {% elif row.tailor_requested_at %}
+        <div class="role-resume-empty"><i data-lucide="loader"></i><p>Tailoring started {{ row.tailor_requested_at|local_time }}.</p></div>
+        {% else %}
+        <div class="role-resume-empty"><i data-lucide="file-text"></i><p>No tailored resume yet. Press Tailor resume above.</p></div>
+        {% endif %}
+        {% if resume_link %}
+        <div class="role-resume-buttons">
+          <a class="btn-outline" href="{{ resume_link }}" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i> Open in Drive</a>
+          <a class="btn-outline" href="{{ resume_download }}" target="_blank" rel="noopener noreferrer"><i data-lucide="download"></i> Download resume</a>
+        </div>
+        {% elif row.resume %}
+        <p class="role-hint">Resume: {{ row.resume }}</p>
+        {% endif %}
+      </section>
+    </aside>
+  </div>
 </div>
 <script>
   document.querySelectorAll(".copy-btn").forEach(function (btn) {
     btn.addEventListener("click", function () {
       var box = document.getElementById(btn.dataset.copyFrom);
-      if (!box || !navigator.clipboard) return;
+      var label = btn.querySelector("span");
+      if (!box || !navigator.clipboard || !label) return;
       navigator.clipboard.writeText(box.value).then(function () {
-        btn.textContent = "Copied";
-        setTimeout(function () { btn.textContent = "Copy"; }, 1500);
+        label.textContent = "Copied";
+        setTimeout(function () { label.textContent = "Copy"; }, 1500);
       });
     });
   });
