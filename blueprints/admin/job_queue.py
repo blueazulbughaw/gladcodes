@@ -27,11 +27,11 @@ def _draft_or_404(draft_id):
     return row
 
 
-def _render_draft(row, error=None, notice=None, confirm_approve=False):
+def _render_draft(row, error=None, notice=None, confirm_approve=False, confirm_submitted=False):
     return render_template("jobs_draft.html", row=row, answers=job_drafts.answers_of(row),
                            questions=job_drafts.questions_of(row), unanswered=len(job_drafts.unanswered(row)),
                            error=error, notice=notice, confirm_approve=confirm_approve,
-                           status_keys=job_drafts.STATUS_KEYS)
+                           confirm_submitted=confirm_submitted, status_keys=job_drafts.STATUS_KEYS)
 
 
 @admin_bp.route("/jobs/queue")
@@ -114,9 +114,16 @@ def jobs_draft_decide(draft_id):
     if action in ("approve", "approve_anyway"):
         job_drafts.approve(draft_id, local_today())
         return redirect(url_for("admin.jobs_draft", draft_id=draft_id))
+    # "I submitted" asks once more first (a mistaken tap marked one applied),
+    # and a submitted draft can be undone.
     if action == "submitted":
+        return _render_draft(row, confirm_submitted=True)
+    if action == "submitted_confirmed":
         job_drafts.mark_submitted(draft_id, local_today())
         return redirect(_queue_url("Approved"))
+    if action == "undo_submitted":
+        job_drafts.undo_submitted(draft_id, local_today())
+        return redirect(url_for("admin.jobs_draft", draft_id=draft_id))
     if action == "skip":
         job_drafts.skip(draft_id)
         return redirect(_queue_url())

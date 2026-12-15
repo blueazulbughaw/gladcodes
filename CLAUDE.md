@@ -632,6 +632,15 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   (`keep_answers`). list_drafts shows `questions_to_read`; Claude fixes the
   draft, adds new facts to the master file, and sets `used`. Approve with
   unanswered questions shows a warning with "Approve anyway".
+  **"I submitted" asks first and can be undone** (by request, Dec 14 2026,
+  after a mistaken tap): the button shows "Did you press Submit on X's own
+  page?" (Yes, I submitted / Not yet) before anything changes. Marking it
+  saves the tracker row's status, next_step and applied_on as JSON in
+  `job_drafts.before_submit` (never sent to Claude); "Not submitted? Undo"
+  (`undo_submitted`) puts the draft back to Approved and restores those, or
+  "To apply" with no applied date when there's no snapshot. A tracker row
+  that has moved past Applied is left alone. Setting a tracker row back to
+  "To apply" also clears its applied_on.
 - **Daily trivia** (Growth nav, `/gc-admin/trivia?date=…`, by request Dec
   2026): 3 cards a day that Claude Duet saves through the connector
   (`save_trivia`, `get_trivia`; same ask/replace/add rule as devotions). Data

@@ -196,6 +196,9 @@ def update_application(job_id, data, today):
         raise JobError("nothing to change")
     if values.get("status") == "Applied" and not row.get("applied_on") and "applied_on" not in values:
         values["applied_on"] = today
+    # Back to "To apply" = not applied after all (e.g. a mistaken tap).
+    if values.get("status") == "To apply" and "applied_on" not in values:
+        values["applied_on"] = None
     values.setdefault("last_update", today)
     values["updated_at"] = utc_now()
     assignments = ", ".join(f"{name} = %s" for name in values)  # names come from FIELDS only

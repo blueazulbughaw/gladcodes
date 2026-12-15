@@ -1014,3 +1014,6 @@ CREATE TABLE IF NOT EXISTS job_drafts (
 -- "Questions for you" (Dec 2026): JSON list of {question, answer, used}.
 -- Claude asks here instead of guessing; Glad answers on the draft page.
 ALTER TABLE job_drafts ADD COLUMN IF NOT EXISTS questions MEDIUMTEXT NULL AFTER answers;
+-- Undo for a mistaken "I submitted" (Dec 2026): the tracker row's status,
+-- next_step and applied_on from just before, as JSON. Never sent to Claude.
+ALTER TABLE job_drafts ADD COLUMN IF NOT EXISTS before_submit TEXT NULL AFTER application_id;

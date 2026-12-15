@@ -44,7 +44,7 @@ FILE_TYPES = {
 
 # Columns read for lists (never the file bytes).
 _LIST_COLUMNS = ("id, company, role, location, fit, job_url, source, resume, fit_notes, cover_letter, answers, "
-                 "questions, status, application_id, resume_file_name, created_at, updated_at")
+                 "questions, status, application_id, before_submit, resume_file_name, created_at, updated_at")
 
 
 class DraftError(ValueError):
@@ -337,20 +337,58 @@ def approve(draft_id, today):
             app_id = existing["id"]
         else:
             data = {k: row.get(k) for k in SHARED_FIELDS if row.get(k) not in (None, "")}
-            data["next_step"] = "Approved in the apply queue. Apply on the company's page, then tap I submitted."
+            data["next_step"] = APPROVED_STEP
             app_id = jobs.add_application(data, today)["id"]
     _set(draft_id, {"status": "Approved", "application_id": app_id})
     return app_id
 
 
+APPROVED_STEP = "Approved in the apply queue. Apply on the company's page, then tap I submitted."
+# Tracker fields "I submitted" changes, saved first so undo_submitted can put them back.
+SNAPSHOT_FIELDS = ("status", "next_step", "applied_on")
+
+
+def _tracker_snapshot(app_id):
+    row = jobs.get_application(app_id) or {}
+    out = {name: row.get(name) for name in SNAPSHOT_FIELDS}
+    if out["applied_on"] is not None:
+        out["applied_on"] = out["applied_on"].isoformat()
+    return json.dumps(out)
+
+
 def mark_submitted(draft_id, today):
-    """Glad applied on the company's page: the tracker row becomes Applied."""
+    """Glad applied on the company's page: the tracker row becomes Applied.
+    The row's status/next step/applied date from before are kept on the draft
+    (before_submit) so a mistaken tap can be undone exactly."""
     app_id = approve(draft_id, today)  # also fine if it was approved already
     if app_id is None:
         return None
+    before = _tracker_snapshot(app_id)
     jobs.update_application(app_id, {"status": "Applied", "next_step": "Applied. Waiting to hear back."}, today)
-    _set(draft_id, {"status": "Submitted"})
+    _set(draft_id, {"status": "Submitted", "before_submit": before})
     return app_id
+
+
+def undo_submitted(draft_id, today):
+    """Undo "I submitted": the draft goes back to Approved and the tracker
+    row back to what it was before. A tracker row that has moved on since
+    (Interviewing, Rejected...) is left alone. -> True, or False when the
+    draft isn't Submitted."""
+    row = get_draft(draft_id)
+    if not row or row.get("status") != "Submitted":
+        return False
+    app_id = row.get("application_id")
+    tracker = jobs.get_application(app_id) if app_id else None
+    if tracker and tracker.get("status") == "Applied":
+        try:
+            before = json.loads(row.get("before_submit") or "null")
+        except ValueError:
+            before = None
+        if not isinstance(before, dict) or before.get("status") not in jobs.STATUSES:
+            before = {"status": "To apply", "next_step": APPROVED_STEP, "applied_on": None}
+        jobs.update_application(app_id, {name: before.get(name) for name in SNAPSHOT_FIELDS}, today)
+    _set(draft_id, {"status": "Approved", "before_submit": None})
+    return True
 
 
 def skip(draft_id):

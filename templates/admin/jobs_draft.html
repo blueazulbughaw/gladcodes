@@ -46,6 +46,13 @@
       <a href="#questions" class="btn btn-primary">Answer the questions</a>
       <button type="submit" name="action" value="approve_anyway" class="btn-secondary-admin">Approve anyway</button>
     </form>
+    {% elif confirm_submitted %}
+    <p><strong>Did you press Submit on {{ row.company }}'s own page?</strong> Only say yes once it's really sent: this marks the role Applied in your tracker.</p>
+    <form method="post" action="{{ url_for('admin.jobs_draft_decide', draft_id=row.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" name="action" value="submitted_confirmed" class="btn btn-primary"><i data-lucide="send"></i> Yes, I submitted</button>
+      <a href="{{ url_for('admin.jobs_draft', draft_id=row.id) }}" class="btn-secondary-admin">Not yet</a>
+    </form>
     {% elif row.status == 'To review' or row.status == 'Skipped' %}
     <form method="post" action="{{ url_for('admin.jobs_draft_decide', draft_id=row.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -62,6 +69,11 @@
     <small>Copy your answers below into the form there, press Submit on their page, then tap “I submitted”.</small>
     {% else %}
     <p>Submitted. Your tracker shows it as Applied.</p>
+    <form method="post" action="{{ url_for('admin.jobs_draft_decide', draft_id=row.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" name="action" value="undo_submitted" class="btn-secondary-admin"><i data-lucide="undo-2"></i> Not submitted? Undo</button>
+    </form>
+    <small>Undo puts this draft back to Approved and your tracker back to how it was.</small>
     {% endif %}
   </div>
 

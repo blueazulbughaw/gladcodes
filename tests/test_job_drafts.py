@@ -101,12 +101,66 @@ class ServiceTests(unittest.TestCase):
 
     @patch("services.job_drafts.execute")
     @patch("services.job_drafts.jobs.update_application")
+    @patch("services.job_drafts.jobs.get_application", return_value={"id": 41, "status": "To apply"})
     @patch("services.job_drafts.get_draft", return_value={**DRAFT, "status": "Approved", "application_id": 41})
-    def test_submitted_marks_applied(self, _get, mock_update, mock_exec):
+    def test_submitted_marks_applied(self, _get, _app, mock_update, mock_exec):
         self.assertEqual(job_drafts.mark_submitted(3, TODAY), 41)
         self.assertEqual(mock_update.call_args[0][0], 41)
         self.assertEqual(mock_update.call_args[0][1]["status"], "Applied")
         self.assertEqual(mock_exec.call_args[0][1][0], "Submitted")
+
+    @patch("services.job_drafts.execute")
+    @patch("services.job_drafts.jobs.update_application")
+    @patch("services.job_drafts.jobs.get_application",
+           return_value={"id": 41, "status": "To apply", "next_step": "Apply Friday", "applied_on": None})
+    @patch("services.job_drafts.get_draft", return_value={**DRAFT, "status": "Approved", "application_id": 41})
+    def test_submitted_keeps_tracker_snapshot(self, _get, _app, _update, mock_exec):
+        job_drafts.mark_submitted(3, TODAY)
+        sql, params = mock_exec.call_args[0]
+        self.assertIn("before_submit = %s", sql)
+        snapshot = json.loads(params[sql.split("SET ")[1].split(", ").index("before_submit = %s")])
+        self.assertEqual(snapshot, {"status": "To apply", "next_step": "Apply Friday", "applied_on": None})
+
+    @patch("services.job_drafts.execute")
+    @patch("services.job_drafts.jobs.update_application")
+    @patch("services.job_drafts.jobs.get_application", return_value={"id": 41, "status": "Applied"})
+    def test_undo_submitted_restores_tracker(self, _app, mock_update, mock_exec):
+        before = json.dumps({"status": "To apply", "next_step": "Apply Friday", "applied_on": None})
+        with patch("services.job_drafts.get_draft",
+                   return_value={**DRAFT, "status": "Submitted", "application_id": 41, "before_submit": before}):
+            self.assertTrue(job_drafts.undo_submitted(3, TODAY))
+        mock_update.assert_called_once_with(41, {"status": "To apply", "next_step": "Apply Friday",
+                                                 "applied_on": None}, TODAY)
+        sql, params = mock_exec.call_args[0]
+        self.assertEqual(params[0], "Approved")
+        self.assertIn("before_submit = %s", sql)
+
+    @patch("services.job_drafts.execute")
+    @patch("services.job_drafts.jobs.update_application")
+    @patch("services.job_drafts.jobs.get_application", return_value={"id": 41, "status": "Applied"})
+    @patch("services.job_drafts.get_draft", return_value={**DRAFT, "status": "Submitted", "application_id": 41})
+    def test_undo_without_snapshot_goes_back_to_apply(self, _get, _app, mock_update, _exec):
+        self.assertTrue(job_drafts.undo_submitted(3, TODAY))
+        changes = mock_update.call_args[0][1]
+        self.assertEqual((changes["status"], changes["applied_on"]), ("To apply", None))
+
+    @patch("services.job_drafts.execute")
+    @patch("services.job_drafts.jobs.update_application")
+    @patch("services.job_drafts.jobs.get_application", return_value={"id": 41, "status": "Interviewing"})
+    @patch("services.job_drafts.get_draft", return_value={**DRAFT, "status": "Submitted", "application_id": 41})
+    def test_undo_leaves_a_moved_on_tracker_row(self, _get, _app, mock_update, mock_exec):
+        self.assertTrue(job_drafts.undo_submitted(3, TODAY))
+        mock_update.assert_not_called()
+        self.assertEqual(mock_exec.call_args[0][1][0], "Approved")
+
+    @patch("services.job_drafts.execute")
+    @patch("services.job_drafts.get_draft", return_value={**DRAFT, "status": "Approved"})
+    def test_undo_only_for_submitted(self, _get, mock_exec):
+        self.assertFalse(job_drafts.undo_submitted(3, TODAY))
+        mock_exec.assert_not_called()
+
+    def test_snapshot_never_goes_to_claude(self):
+        self.assertNotIn("before_submit", job_drafts.serialize({**DRAFT, "before_submit": "{}"}))
 
 
 class ConnectorToolTests(unittest.TestCase):
@@ -217,10 +271,35 @@ class PageTests(unittest.TestCase):
         mock_approve.assert_called_once_with(3, TODAY)
 
     @patch("blueprints.admin.job_queue.job_drafts.mark_submitted", return_value=41)
-    def test_submitted(self, mock_done):
-        resp = self.client.post("/gc-admin/jobs/queue/3/decide", data={"csrf_token": "test-csrf", "action": "submitted"})
+    def test_submitted_asks_first(self, mock_done):
+        with patch("blueprints.admin.job_queue.job_drafts.get_draft", return_value={**DRAFT, "status": "Approved"}):
+            resp = self.client.post("/gc-admin/jobs/queue/3/decide",
+                                    data={"csrf_token": "test-csrf", "action": "submitted"})
+        body = resp.get_data(as_text=True)
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("Did you press Submit on Acme", body)
+        self.assertIn("Yes, I submitted", body)
+        self.assertIn("Not yet", body)
+        mock_done.assert_not_called()
+
+    @patch("blueprints.admin.job_queue.job_drafts.mark_submitted", return_value=41)
+    def test_submitted_confirmed(self, mock_done):
+        resp = self.client.post("/gc-admin/jobs/queue/3/decide",
+                                data={"csrf_token": "test-csrf", "action": "submitted_confirmed"})
         self.assertEqual(resp.status_code, 302)
         mock_done.assert_called_once_with(3, TODAY)
+
+    def test_submitted_draft_offers_undo(self):
+        with patch("blueprints.admin.job_queue.job_drafts.get_draft", return_value={**DRAFT, "status": "Submitted"}):
+            body = self.client.get("/gc-admin/jobs/queue/3").get_data(as_text=True)
+        self.assertIn('value="undo_submitted"', body)
+
+    @patch("blueprints.admin.job_queue.job_drafts.undo_submitted", return_value=True)
+    def test_undo_submitted(self, mock_undo):
+        resp = self.client.post("/gc-admin/jobs/queue/3/decide",
+                                data={"csrf_token": "test-csrf", "action": "undo_submitted"})
+        self.assertEqual(resp.status_code, 302)
+        mock_undo.assert_called_once_with(3, TODAY)
 
     @patch("blueprints.admin.job_queue.job_drafts.update_draft")
     def test_save_edits(self, mock_update):

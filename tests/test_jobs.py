@@ -78,6 +78,14 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(params[:3], ("Applied", TODAY, TODAY))
         self.assertEqual(params[-1], 7)
 
+    @patch("services.jobs.execute")
+    @patch("services.jobs.get_application", return_value=ROW)
+    def test_back_to_apply_clears_applied_on(self, _get, mock_exec):
+        jobs.update_application(7, {"status": "To apply"}, TODAY)
+        sql, params = mock_exec.call_args[0]
+        self.assertTrue(sql.startswith("UPDATE job_applications SET status = %s, applied_on = %s"))
+        self.assertEqual(params[:2], ("To apply", None))
+
     @patch("services.jobs.get_application", return_value=None)
     def test_update_missing(self, _get):
         self.assertIsNone(jobs.update_application(99, {"status": "Applied"}, TODAY))
