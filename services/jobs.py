@@ -11,8 +11,9 @@ admin page can delete a row).
 import json
 import re
 from datetime import date, timedelta
+from urllib.parse import quote
 
-from database.db import execute, query, query_one, utc_now
+from database.db import execute, execute_count, query, query_one, utc_now
 
 STATUSES = ("To apply", "Applied", "Interviewing", "Offer", "Rejected", "Withdrawn")
 # CSS modifier per status (admin.css .job-status--<key>)
@@ -455,6 +456,45 @@ def import_json(raw_bytes):
     return {"added": added, "skipped": skipped, "errors": errors}
 
 
+# Manual search (Job leads button, by request Dec 15 2026): at most once
+# every 8 hours. The site never searches; the button records the request
+# and opens a Claude chat on Glad's plan, which runs it and calls
+# finish_manual_search. Times are UTC, kept in checkin_app_state.
+SEARCH_COOLDOWN = timedelta(hours=8)
+SEARCH_PROMPT = (
+    "Manual job search: run my job search now, the same way as my daily job run. Search every job alert email "
+    "and job board for roles posted in the last 24 hours that fit me 7/10 or better, follow all my job search "
+    "rules, skip roles already in my glad.codes tracker (check list_applications first), and add each new one "
+    "with add_application (fit_notes as one 'Label: details' per line). When done, call finish_manual_search "
+    "with how many you added, and tell me what you found."
+)
+SEARCH_URL = "https://claude.ai/new?q=" + quote(SEARCH_PROMPT, safe="")
+
+
+def manual_search_state(now=None):
+    """{requested_at, done_at, pending, can_run, next_at} (UTC, naive)."""
+    now = now or utc_now()
+    row = query_one("SELECT job_search_requested_at, job_search_done_at FROM checkin_app_state WHERE id = 1") or {}
+    requested, done = row.get("job_search_requested_at"), row.get("job_search_done_at")
+    next_at = requested + SEARCH_COOLDOWN if requested else None
+    return {"requested_at": requested, "done_at": done,
+            "pending": bool(requested and (not done or done < requested)),
+            "can_run": not next_at or now >= next_at, "next_at": next_at}
+
+
+def request_manual_search(now=None):
+    """Record a manual search. Returns False (and changes nothing) while
+    the 8-hour wait since the last one is still running. The UPDATE checks
+    the time itself, so two quick taps can't both get through."""
+    now = now or utc_now()
+    changed = execute_count("UPDATE checkin_app_state SET job_search_requested_at = %s WHERE id = 1 AND "
+                      "(job_search_requested_at IS NULL OR job_search_requested_at <= %s)",
+                      (now, now - SEARCH_COOLDOWN))
+    return bool(changed)
+
+
+def finish_manual_search(now=None):
+    execute("UPDATE checkin_app_state SET job_search_done_at = %s WHERE id = 1", (now or utc_now(),))
 # Fit notes shown as bold labels with their details on the next line (by
 # request, Dec 15 2026). Claude writes one "Label: details" per line; older
 # notes start with "Fit 7/10. Pay $X. Posted ~Dec 7." sentences, which are

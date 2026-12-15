@@ -1155,6 +1155,9 @@ a.overview-card { text-decoration: none; color: inherit; }
 .role-card h2 { margin: 0 0 0.75rem; font-family: var(--font-heading); font-size: 1.05rem; }
 .role-card-head { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem; }
 .role-card-head h2 { margin: 0; }
+.lead-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.manual-search-form { margin: 0; }
+.manual-search-note { margin: -0.5rem 0 1rem; }
 .fit-notes { margin: 0; font-size: 0.92rem; line-height: 1.6; color: rgba(var(--navy-rgb), 0.85); }
 .fit-notes dt { font-weight: 700; color: var(--navy); margin-top: 0.75rem; }
 .fit-notes dt:first-child { margin-top: 0; }

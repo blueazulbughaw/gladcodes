@@ -37,8 +37,21 @@
       <h1>Job leads</h1>
       <span class="admin-meta">Roles found for you that you haven't applied to yet. Once you apply, mark it applied and it moves to Applications.</span>
     </div>
-    <a class="btn btn-primary" href="{{ url_for('admin.jobs_new') }}"><i data-lucide="plus"></i> Add a lead</a>
+    <div class="lead-actions">
+      {% if search.can_run %}
+      <form method="post" action="{{ url_for('admin.jobs_manual_search') }}" target="_blank" class="manual-search-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn-outline"><i data-lucide="search"></i> Manual Search</button>
+      </form>
+      {% else %}
+      <button type="button" class="btn-outline" disabled title="Once every 8 hours"><i data-lucide="search"></i> Manual Search</button>
+      {% endif %}
+      <a class="btn btn-primary" href="{{ url_for('admin.jobs_new') }}"><i data-lucide="plus"></i> Add a lead</a>
+    </div>
   </div>
+  {% if search_wait or not search.can_run %}
+  <p class="role-hint manual-search-note">{% if search.pending %}A manual search is running in Claude (started {{ search.requested_at|local_time }}). {% elif search.done_at and search.requested_at and search.done_at >= search.requested_at %}Last manual search finished {{ search.done_at|local_time }}. {% endif %}Manual Search works once every 8 hours; next one from {{ search.next_at|local_time }}.</p>
+  {% endif %}
 
   <form method="get" class="jobs-more-filters" aria-label="Filters">
     <label>Job board
@@ -78,6 +91,12 @@
 <script>
   document.querySelectorAll(".jobs-more-filters select").forEach(function (select) {
     select.addEventListener("change", function () { select.form.submit(); });
+  });
+</script>
+<script>
+  // The search opens in a new tab; refresh this one so the button shows it's used.
+  document.querySelectorAll(".manual-search-form").forEach(function (form) {
+    form.addEventListener("submit", function () { setTimeout(function () { location.reload(); }, 1500); });
   });
 </script>
 {% endblock %}
