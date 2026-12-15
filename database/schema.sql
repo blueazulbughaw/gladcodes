@@ -1017,3 +1017,13 @@ ALTER TABLE job_drafts ADD COLUMN IF NOT EXISTS questions MEDIUMTEXT NULL AFTER 
 -- Undo for a mistaken "I submitted" (Dec 2026): the tracker row's status,
 -- next_step and applied_on from just before, as JSON. Never sent to Claude.
 ALTER TABLE job_drafts ADD COLUMN IF NOT EXISTS before_submit TEXT NULL AFTER application_id;
+-- Tailor / apply flow (Dec 2026): the saved job posting (also copied to the
+-- tracker on Approve), when Glad tapped "Tailor with Claude" (cleared once
+-- Claude fills the draft), and the exact time she marked it submitted (UTC).
+ALTER TABLE job_drafts ADD COLUMN IF NOT EXISTS job_description MEDIUMTEXT NULL;
+ALTER TABLE job_drafts ADD COLUMN IF NOT EXISTS tailor_requested_at DATETIME NULL;
+ALTER TABLE job_drafts ADD COLUMN IF NOT EXISTS submitted_at DATETIME NULL;
+-- The tracker keeps the posting too, and the exact time a role became
+-- Applied (UTC; applied_on stays the plain date).
+ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS job_description MEDIUMTEXT NULL;
+ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS applied_at DATETIME NULL AFTER applied_on;

@@ -162,6 +162,68 @@ class ServiceTests(unittest.TestCase):
     def test_snapshot_never_goes_to_claude(self):
         self.assertNotIn("before_submit", job_drafts.serialize({**DRAFT, "before_submit": "{}"}))
 
+    @patch("services.job_drafts.execute")
+    @patch("services.job_drafts.jobs.update_application")
+    @patch("services.job_drafts.jobs.get_application", return_value={"id": 41, "status": "To apply"})
+    @patch("services.job_drafts.get_draft", return_value={**DRAFT, "status": "Approved", "application_id": 41})
+    def test_submitted_records_the_time(self, _get, _app, _update, mock_exec):
+        job_drafts.mark_submitted(3, TODAY)
+        self.assertIn("submitted_at = %s", mock_exec.call_args[0][0])
+
+    @patch("services.job_drafts.execute")
+    def test_request_tailor(self, mock_exec):
+        job_drafts.request_tailor(3)
+        sql, params = mock_exec.call_args[0]
+        self.assertIn("tailor_requested_at = %s", sql)
+        self.assertIsInstance(params[0], datetime)
+
+    @patch("services.job_drafts.execute")
+    def test_claude_filling_a_draft_clears_the_tailor_request(self, mock_exec):
+        with patch("services.job_drafts.get_draft", return_value=DRAFT):
+            job_drafts.update_from_claude(3, {"cover_letter": "Dear team"})
+        sql, params = mock_exec.call_args[0]
+        names = sql.split("SET ")[1].split(" WHERE")[0].split(", ")
+        self.assertIsNone(params[names.index("tailor_requested_at = %s")])
+
+    @patch("services.job_drafts.execute")
+    def test_claude_answering_questions_keeps_the_tailor_request(self, mock_exec):
+        with patch("services.job_drafts.get_draft", return_value=DRAFT):
+            job_drafts.update_from_claude(3, {"fit": 9})
+        self.assertNotIn("tailor_requested_at", mock_exec.call_args[0][0])
+
+    def test_serialize_tailor_and_description(self):
+        row = {**DRAFT, "tailor_requested_at": datetime(2026, 12, 14, 9, 0), "job_description": "We build X."}
+        short = job_drafts.serialize(row)
+        self.assertTrue(short["tailor_requested"])
+        self.assertTrue(short["has_job_description"])
+        self.assertNotIn("job_description", short)
+        self.assertEqual(job_drafts.serialize(row, full=True)["job_description"], "We build X.")
+
+    @patch("services.job_drafts.execute", return_value=12)
+    @patch("services.job_drafts.query_one", return_value=None)
+    def test_tailor_for_a_row_without_a_draft_makes_one(self, _find, mock_exec):
+        row = {"id": 7, "company": "Acme", "role": "TPM", "status": "To apply", "job_url": "https://acme.example/1",
+               "job_description": "We build X.", "location": None}
+        self.assertEqual(job_drafts.tailor_for_application(row), 12)
+        sql, params = mock_exec.call_args[0]
+        self.assertIn("INSERT INTO job_drafts", sql)
+        for value in ("Acme", "TPM", "https://acme.example/1", "We build X.", 7):
+            self.assertIn(value, params)
+
+    @patch("services.job_drafts.execute")
+    @patch("services.job_drafts.query_one", return_value={"id": 4})
+    def test_tailor_for_a_row_reuses_its_draft(self, _find, mock_exec):
+        self.assertEqual(job_drafts.tailor_for_application({"id": 7, "company": "Acme", "role": "TPM"}), 4)
+        self.assertIn("tailor_requested_at = %s", mock_exec.call_args[0][0])
+
+    @patch("services.job_drafts.execute")
+    @patch("services.job_drafts.jobs.add_application", return_value={"saved": True, "id": 41})
+    @patch("services.job_drafts.jobs.find_duplicate", return_value=None)
+    @patch("services.job_drafts.get_draft", return_value={**DRAFT, "job_description": "We build X."})
+    def test_approve_copies_the_job_description(self, _get, _dup, mock_add, _exec):
+        job_drafts.approve(3, TODAY)
+        self.assertEqual(mock_add.call_args[0][0]["job_description"], "We build X.")
+
 
 class ConnectorToolTests(unittest.TestCase):
     def test_tools_listed_without_delete_or_submit(self):
@@ -192,6 +254,15 @@ class ConnectorToolTests(unittest.TestCase):
         with patch.object(mcp_server.Config, "JOB_RESUME_FOLDER_URL", ""):
             self.assertNotIn("resume_folder", mcp_server.call_tool("list_drafts", {}, TODAY))
 
+    @patch("services.mcp_server.job_drafts.get_draft", return_value={**DRAFT, "job_description": "We build X."})
+    def test_list_one_draft_in_full(self, _get):
+        out = mcp_server.call_tool("list_drafts", {"id": 3}, TODAY)
+        self.assertEqual(out["drafts"][0]["job_description"], "We build X.")
+
+    def test_draft_tools_take_a_job_description(self):
+        add = next(t for t in mcp_server.TOOLS if t["name"] == "add_draft")
+        self.assertIn("job_description", add["inputSchema"]["properties"])
+
     def test_resume_described_as_a_drive_link(self):
         add = next(t for t in mcp_server.TOOLS if t["name"] == "add_draft")
         self.assertIn("resume_folder", add["inputSchema"]["properties"]["resume"]["description"])
@@ -200,7 +271,7 @@ class ConnectorToolTests(unittest.TestCase):
     @patch("services.job_drafts.get_draft", return_value=DRAFT)
     def test_update_draft(self, _get, mock_update):
         out = mcp_server.call_tool("update_draft", {"id": 3, "cover_letter": "New"}, TODAY)
-        mock_update.assert_called_once_with(3, {"cover_letter": "New"})
+        mock_update.assert_called_once_with(3, {"cover_letter": "New"}, {"tailor_requested_at": None})
         self.assertTrue(out["saved"])
 
     def test_update_draft_refusals(self):
@@ -260,14 +331,41 @@ class PageTests(unittest.TestCase):
 
     def test_draft_page(self):
         body = self.client.get("/gc-admin/jobs/queue/3").get_data(as_text=True)
-        for text in ("Approve", "Skip", "Red flag: no PMP.", "Why Acme?", "Because.", "Dear team,", "Copy"):
+        for text in ("Approve", "Skip", "Red flag: no PMP.", "Dear team,", "Copy"):
             self.assertIn(text, body)
         self.assertNotIn("I submitted", body)
+        self.assertNotIn("Form answers", body)  # not needed: Glad fills the form herself
+
+    def test_every_draft_can_be_tailored_and_applied_to(self):
+        body = self.client.get("/gc-admin/jobs/queue/3").get_data(as_text=True)
+        self.assertIn("Apply to this job", body)
+        self.assertIn("https://boards.example/acme/1", body)
+        self.assertIn('action="/gc-admin/jobs/queue/3/tailor"', body)
+        self.assertIn("Tailor with Claude", body)
+
+    def test_job_description_shown(self):
+        with patch("blueprints.admin.job_queue.job_drafts.get_draft",
+                   return_value={**DRAFT, "job_description": "We build rockets."}):
+            body = self.client.get("/gc-admin/jobs/queue/3").get_data(as_text=True)
+        self.assertIn("Job description", body)
+        self.assertIn("We build rockets.", body)
+
+    @patch("blueprints.admin.job_queue.job_drafts.request_tailor")
+    def test_tailor_opens_claude(self, mock_tailor):
+        resp = self.client.post("/gc-admin/jobs/queue/3/tailor", data={"csrf_token": "test-csrf"})
+        self.assertEqual(resp.status_code, 302)
+        self.assertTrue(resp.headers["Location"].startswith("https://claude.ai/new?q="))
+        self.assertIn("%233", resp.headers["Location"])
+        mock_tailor.assert_called_once_with(3)
+
+    def test_queue_has_no_submitted_tab(self):
+        body = self.client.get("/gc-admin/jobs/queue").get_data(as_text=True)
+        self.assertNotIn("Submitted <b>", body)
 
     def test_approved_draft_shows_apply_steps(self):
         with patch("blueprints.admin.job_queue.job_drafts.get_draft", return_value={**DRAFT, "status": "Approved"}):
             body = self.client.get("/gc-admin/jobs/queue/3").get_data(as_text=True)
-        self.assertIn("Open the company's apply page", body)
+        self.assertIn("Apply to this job", body)
         self.assertIn("https://boards.example/acme/1", body)
         self.assertIn("I submitted", body)
 
@@ -318,9 +416,12 @@ class PageTests(unittest.TestCase):
         self.assertIn("Glad Cedeno - Resume - Acme.docx", body)
 
     def test_submitted_draft_offers_undo(self):
-        with patch("blueprints.admin.job_queue.job_drafts.get_draft", return_value={**DRAFT, "status": "Submitted"}):
+        with patch("blueprints.admin.job_queue.job_drafts.get_draft",
+                   return_value={**DRAFT, "status": "Submitted", "submitted_at": datetime(2026, 12, 14, 23, 42)}), \
+                patch("blueprints.admin.checkin.local_tz_name", return_value="America/Los_Angeles"):
             body = self.client.get("/gc-admin/jobs/queue/3").get_data(as_text=True)
         self.assertIn('value="undo_submitted"', body)
+        self.assertIn("Dec 14, 3:42 PM", body)
 
     @patch("blueprints.admin.job_queue.job_drafts.undo_submitted", return_value=True)
     def test_undo_submitted(self, mock_undo):
@@ -337,7 +438,14 @@ class PageTests(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         data = mock_update.call_args[0][1]
         self.assertEqual(data["cover_letter"], "New letter")
-        self.assertEqual(data["answers"], [{"question": "Why Acme?", "answer": "Edited."}])
+        self.assertEqual(data["answers"], [{"question": "Why Acme?", "answer": "Edited.", "sent": ""}])
+
+    @patch("blueprints.admin.job_queue.job_drafts.update_draft")
+    def test_save_what_i_sent(self, mock_update):
+        self.client.post("/gc-admin/jobs/queue/3", data={
+            "csrf_token": "test-csrf", "company": "Acme", "role": "Senior TPM",
+            "question": ["Why Acme?"], "answer": ["Because."], "sent": ["Because I love it."]})
+        self.assertEqual(mock_update.call_args[0][1]["answers"][0]["sent"], "Because I love it.")
 
     @patch("blueprints.admin.job_queue.job_drafts.attach_resume")
     def test_upload_and_download(self, mock_attach):
@@ -444,3 +552,17 @@ def tearDownModule():
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SentAnswerTests(unittest.TestCase):
+    def test_claude_resending_suggestions_keeps_what_glad_sent(self):
+        old = [{"question": "Why Acme?", "answer": "Old idea", "sent": "What I sent"},
+               {"question": "Salary?", "answer": "", "sent": "150k"}]
+        new = [{"question": "Why Acme?", "answer": "Better idea", "sent": "Claude can't set this"}]
+        self.assertEqual(job_drafts.keep_sent(old, new), [
+            {"question": "Why Acme?", "answer": "Better idea", "sent": "What I sent"},
+            {"question": "Salary?", "answer": "", "sent": "150k"}])
+
+    def test_sent_is_optional(self):
+        self.assertEqual(job_drafts.clean_answers([{"question": "Q", "answer": "A", "sent": ""}]),
+                         [{"question": "Q", "answer": "A"}])

@@ -51,6 +51,8 @@ INSTRUCTIONS = (
     "to change a status or next step. Use only facts Glad or the job posting gave; never invent them. "
     "Her apply queue holds application drafts for her review: add_draft saves a tailored draft (fit notes with "
     "red flags, cover letter, form answers), update_draft fills in more later, and list_drafts reads them. "
+    "Save the posting's full text as job_description. When Glad taps Tailor, list_drafts shows tailor_requested "
+    "(and she may open a chat asking for it): fill that draft in. "
     "Save each tailored resume as a .docx in her resume folder on Google Drive (list_drafts gives its link as "
     "resume_folder) and put the file's Drive link in the draft's resume, so she can download it from the page. "
     "When you're not sure of a fact for a draft, add it to the draft's questions instead of guessing; Glad answers "
@@ -298,9 +300,13 @@ _DRAFT_PROPS = {
     "fit_notes": {"type": "string", "description": "Short fit check for Glad: score reason, top matches, gaps, "
                                                    "red flags. Plain text, max 5,000 characters."},
     "cover_letter": {"type": "string", "description": "The tailored cover letter, ready to paste. Max 20,000 characters."},
+    "job_description": {"type": "string", "description": "The full job posting text, copied word for word, so Glad "
+                                                         "keeps it if the posting is taken down. Max 30,000 characters."},
     "answers": {
         "type": "array", "maxItems": job_drafts.MAX_ANSWERS,
-        "description": "The application form's questions with Glad's answers, from her verified history only.",
+        "description": "Suggested answers to the application's open questions (e.g. 'Why Anthropic?'), from her "
+                       "verified history only. Glad copies them and keeps what she actually sent in her own box; "
+                       "you can't change that.",
         "items": {"type": "object", "properties": {"question": {"type": "string"}, "answer": {"type": "string"}},
                   "required": ["question", "answer"], "additionalProperties": False},
     },
@@ -355,12 +361,15 @@ TOOLS += [
         "title": "List application drafts",
         "description": "Read Glad's apply queue, newest first, with counts per status (To review, Approved, "
                        "Submitted, Skipped). questions_to_read > 0 means Glad answered your questions: use the "
-                       "answers to fix that draft, then mark them used with update_draft.",
+                       "answers to fix that draft, then mark them used with update_draft. tailor_requested true "
+                       "means Glad tapped Tailor: tailor it (cover letter, suggested answers, resume link). Pass "
+                       "id to read one draft in full, with its job_description.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "status": {"type": "string", "enum": list(job_drafts.STATUSES)},
                 "limit": {"type": "integer", "minimum": 1, "maximum": job_drafts.MAX_LIST, "default": 50},
+                "id": {"type": "integer", "description": "One draft, in full (with job_description)."},
             },
             "additionalProperties": False,
         },
@@ -628,6 +637,15 @@ def call_tool(name, args, today: date) -> dict:
             raise job_drafts.DraftError(f"No draft with id {draft_id}")
         return {"saved": True, "draft": job_drafts.serialize(row)}
     if name == "list_drafts":
+        if args.get("id") is not None:
+            draft_id = args["id"]
+            if not isinstance(draft_id, int) or isinstance(draft_id, bool):
+                raise job_drafts.DraftError("id must be a number from list_drafts")
+            row = job_drafts.get_draft(draft_id)
+            if row is None:
+                raise job_drafts.DraftError(f"No draft with id {draft_id}")
+            return {"returned": 1, "drafts": [job_drafts.serialize(row, full=True)],
+                    **({"resume_folder": Config.JOB_RESUME_FOLDER_URL} if Config.JOB_RESUME_FOLDER_URL else {})}
         rows = job_drafts.list_drafts(args.get("status"), args.get("limit") or 50)
         out = {"counts": job_drafts.status_counts(), "returned": len(rows),
                "drafts": [job_drafts.serialize(r) for r in rows]}

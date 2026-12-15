@@ -33,6 +33,9 @@ FIELDS = {
     "job_url": ("url", 1000),
     "resume": ("text", 1000),  # a link or a file name (often a .docx in the Resume Project)
     "source": ("text", 100),
+    # The posting, saved so it survives the role closing. Never in lists sent
+    # to Claude (has_job_description says it's there).
+    "job_description": ("text", 30000),
 }
 REQUIRED = ("company", "role")
 MAX_IMPORT_BYTES = 2_000_000
@@ -115,8 +118,13 @@ def serialize(row):
         return None
     out = {"id": row["id"]}
     for name in FIELDS:
+        if name == "job_description":
+            continue
         value = row.get(name)
         out[name] = value.isoformat() if isinstance(value, date) else value
+    out["has_job_description"] = bool(row.get("job_description"))
+    applied_at = row.get("applied_at")
+    out["applied_at"] = applied_at.isoformat() + "Z" if applied_at else None  # UTC
     return out
 
 
@@ -179,8 +187,11 @@ def add_application(data, today, allow_duplicate=False):
     existing = find_duplicate(values["company"], values["role"])
     if existing and not allow_duplicate:
         return {"saved": False, "duplicate": True, "existing": existing}
-    if values["status"] == "Applied" and not values.get("applied_on"):
-        values["applied_on"] = today
+    if values["status"] == "Applied":
+        if not values.get("applied_on"):
+            values["applied_on"] = today
+        if values["applied_on"] == today:  # not for roles applied to long ago (imports)
+            values["applied_at"] = utc_now()
     values.setdefault("last_update", today)
     return {"saved": True, "id": _insert(values)}
 
@@ -196,9 +207,16 @@ def update_application(job_id, data, today):
         raise JobError("nothing to change")
     if values.get("status") == "Applied" and not row.get("applied_on") and "applied_on" not in values:
         values["applied_on"] = today
+    # The exact moment it became Applied (UTC), set once, and only when that
+    # was today (marking an old application doesn't invent a time).
+    if (values.get("status") == "Applied" and not row.get("applied_at")
+            and values.get("applied_on", row.get("applied_on")) == today):
+        values["applied_at"] = utc_now()
     # Back to "To apply" = not applied after all (e.g. a mistaken tap).
-    if values.get("status") == "To apply" and "applied_on" not in values:
-        values["applied_on"] = None
+    if values.get("status") == "To apply":
+        if "applied_on" not in values:
+            values["applied_on"] = None
+        values["applied_at"] = None
     values.setdefault("last_update", today)
     values["updated_at"] = utc_now()
     assignments = ", ".join(f"{name} = %s" for name in values)  # names come from FIELDS only

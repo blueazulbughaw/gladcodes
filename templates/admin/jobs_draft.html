@@ -17,6 +17,16 @@
   {% if error %}<p class="admin-error">{{ error }}</p>{% endif %}
   {% if notice %}<p class="jobs-notice">{{ notice }}</p>{% endif %}
 
+  <div class="draft-actions">
+    <form method="post" action="{{ url_for('admin.jobs_draft_tailor', draft_id=row.id) }}" target="_blank">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn-secondary-admin" title="Opens Claude with this draft ready to tailor">✨ Tailor with Claude</button>
+    </form>
+    {% if row.job_url %}<a class="btn-secondary-admin" href="{{ row.job_url }}" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i> Apply to this job</a>{% endif %}
+    {% if resume_link %}<a class="btn-secondary-admin" href="{{ resume_link }}" target="_blank" rel="noopener noreferrer"><i data-lucide="download"></i> Download resume</a>{% endif %}
+    {% if row.tailor_requested_at %}<small class="jobs-sub">✨ Waiting for Claude to tailor it (asked {{ row.tailor_requested_at|local_time }})</small>{% endif %}
+  </div>
+
   {% if questions %}
   <section class="draft-section draft-questions" id="questions">
     <h2>Questions for you <span class="draft-q-count" data-q-count>{% if unanswered %}{{ unanswered }} to answer{% else %}All answered{% endif %}</span></h2>
@@ -61,15 +71,14 @@
     </form>
     <small>Approve adds it to your Applications tracker as “To apply”.</small>
     {% elif row.status == 'Approved' %}
-    {% if resume_link %}<a class="btn-secondary-admin" href="{{ resume_link }}" target="_blank" rel="noopener noreferrer"><i data-lucide="download"></i> Download tailored resume</a>{% endif %}
-    {% if row.job_url %}<a class="btn btn-primary" href="{{ row.job_url }}" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i> Open the company's apply page</a>{% endif %}
+    {% if row.job_url %}<a class="btn btn-primary" href="{{ row.job_url }}" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i> Apply to this job</a>{% endif %}
     <form method="post" action="{{ url_for('admin.jobs_draft_decide', draft_id=row.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <button type="submit" name="action" value="submitted" class="btn-secondary-admin"><i data-lucide="send"></i> I submitted</button>
     </form>
-    <small>Copy your answers below into the form there, press Submit on their page, then tap “I submitted”.</small>
+    <small>Fill in their form (Claude's suggestions are below), press Submit on their page, then tap “I submitted”.</small>
     {% else %}
-    <p>Submitted. Your tracker shows it as Applied.</p>
+    <p>Submitted{% if row.submitted_at %} {{ row.submitted_at|local_time }}{% endif %}. It's in Applications as Applied.</p>
     <form method="post" action="{{ url_for('admin.jobs_draft_decide', draft_id=row.id) }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <button type="submit" name="action" value="undo_submitted" class="btn-secondary-admin"><i data-lucide="undo-2"></i> Not submitted? Undo</button>
@@ -77,6 +86,13 @@
     <small>Undo puts this draft back to Approved and your tracker back to how it was.</small>
     {% endif %}
   </div>
+
+  {% if row.job_description %}
+  <details class="draft-section">
+    <summary>Job description</summary>
+    <div class="draft-notes">{{ row.job_description }}</div>
+  </details>
+  {% endif %}
 
   {% if row.fit_notes %}
   <section class="draft-section">
@@ -117,17 +133,21 @@
     </section>
 
     <section class="draft-section">
-      <h2>Form answers</h2>
+      <h2>Application questions</h2>
+      <p class="jobs-sub">Questions like “Why Anthropic?”: Claude's suggestion, and the words you actually sent.</p>
       {% for a in answers %}
       <div class="draft-answer">
         <input type="text" name="question" value="{{ a.question }}" maxlength="1000" aria-label="Question {{ loop.index }}">
-        <textarea id="answer_{{ loop.index }}" name="answer" rows="3" maxlength="5000" aria-label="Answer {{ loop.index }}">{{ a.answer }}</textarea>
-        <button type="button" class="btn-link copy-btn" data-copy-from="answer_{{ loop.index }}">Copy</button>
+        <label class="draft-answer-label" for="answer_{{ loop.index }}">Claude's suggestion <button type="button" class="btn-link copy-btn" data-copy-from="answer_{{ loop.index }}">Copy</button></label>
+        <textarea id="answer_{{ loop.index }}" name="answer" rows="3" maxlength="5000">{{ a.answer }}</textarea>
+        <label class="draft-answer-label" for="sent_{{ loop.index }}">What I sent</label>
+        <textarea id="sent_{{ loop.index }}" name="sent" rows="3" maxlength="5000" placeholder="Paste the answer you submitted">{{ a.sent or '' }}</textarea>
       </div>
       {% endfor %}
       <div class="draft-answer draft-answer--new">
         <input type="text" name="question" maxlength="1000" placeholder="Add a question" aria-label="New question">
-        <textarea name="answer" rows="2" maxlength="5000" placeholder="Answer" aria-label="New answer"></textarea>
+        <textarea name="answer" rows="2" maxlength="5000" placeholder="Suggested answer (optional)" aria-label="New suggested answer"></textarea>
+        <textarea name="sent" rows="2" maxlength="5000" placeholder="What I sent" aria-label="New answer you sent"></textarea>
       </div>
       <small class="jobs-sub">To remove a question, clear its question box and save.</small>
     </section>

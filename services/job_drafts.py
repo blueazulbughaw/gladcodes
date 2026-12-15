@@ -23,11 +23,14 @@ from database.db import execute, query, query_one, utc_now
 from services import jobs
 
 STATUSES = ("To review", "Approved", "Submitted", "Skipped")
+# The queue page's tabs: once Glad applies, a draft leaves the queue (it's in
+# Applications, which links back to it for Undo).
+QUEUE_STATUSES = ("To review", "Approved", "Skipped")
 STATUS_KEYS = {s: s.lower().replace(" ", "-") for s in STATUSES}
 
 # Draft fields shared with the tracker reuse jobs' validation.
 SHARED_FIELDS = ("company", "role", "location", "fit", "job_url", "source", "resume")
-TEXT_LIMITS = {"fit_notes": 5000, "cover_letter": 20000}
+TEXT_LIMITS = {"fit_notes": 5000, "cover_letter": 20000, "job_description": 30000}
 MAX_ANSWERS = 40
 MAX_QUESTION = 1000
 MAX_ANSWER = 5000
@@ -44,7 +47,8 @@ FILE_TYPES = {
 
 # Columns read for lists (never the file bytes).
 _LIST_COLUMNS = ("id, company, role, location, fit, job_url, source, resume, fit_notes, cover_letter, answers, "
-                 "questions, status, application_id, before_submit, resume_file_name, created_at, updated_at")
+                 "questions, status, application_id, before_submit, resume_file_name, job_description, "
+                 "tailor_requested_at, submitted_at, created_at, updated_at")
 
 
 class DraftError(ValueError):
@@ -52,7 +56,8 @@ class DraftError(ValueError):
 
 
 def clean_answers(value):
-    """-> list of {"question", "answer"}. Accepts the list Claude sends."""
+    """-> list of {"question", "answer"[, "sent"]}: "answer" is Claude's
+    suggestion, "sent" the words Glad actually submitted (only she writes it)."""
     if value is None or value == "":
         return []
     if not isinstance(value, list):
@@ -61,7 +66,7 @@ def clean_answers(value):
         raise DraftError(f"too many answers (max {MAX_ANSWERS})")
     out = []
     for number, item in enumerate(value, start=1):
-        if not isinstance(item, dict) or set(item) - {"question", "answer"}:
+        if not isinstance(item, dict) or set(item) - {"question", "answer", "sent"}:
             raise DraftError(f"answer {number} must be {{question, answer}}")
         question = item.get("question")
         answer = item.get("answer")
@@ -69,10 +74,13 @@ def clean_answers(value):
             raise DraftError(f"answer {number} needs a question")
         if not isinstance(answer, str):
             raise DraftError(f"answer {number} needs an answer (text)")
-        question, answer = question.strip(), answer.strip()
-        if len(question) > MAX_QUESTION or len(answer) > MAX_ANSWER:
+        sent = item.get("sent") or ""
+        if not isinstance(sent, str):
+            raise DraftError(f"answer {number}: sent must be text")
+        question, answer, sent = question.strip(), answer.strip(), sent.strip()
+        if len(question) > MAX_QUESTION or len(answer) > MAX_ANSWER or len(sent) > MAX_ANSWER:
             raise DraftError(f"answer {number} is too long")
-        out.append({"question": question, "answer": answer})
+        out.append({"question": question, "answer": answer, **({"sent": sent} if sent else {})})
     return out
 
 
@@ -163,8 +171,10 @@ def unanswered(row):
     return [q for q in questions_of(row) if not (q.get("answer") or "").strip()]
 
 
-def serialize(row):
-    """DB row -> JSON-safe dict for the connector (no file bytes)."""
+def serialize(row, full=False):
+    """DB row -> JSON-safe dict for the connector (no file bytes). The job
+    description is long, so lists only say it's there; full=True (one
+    draft asked for by id) includes it."""
     if row is None:
         return None
     out = {name: row.get(name) for name in ("id", "status", "application_id") + SHARED_FIELDS}
@@ -176,6 +186,10 @@ def serialize(row):
     out["questions_to_read"] = sum(1 for q in questions if q.get("answer") and not q.get("used"))
     out["questions_unanswered"] = len(unanswered(row))
     out["resume_file_attached"] = bool(row.get("resume_file_name"))
+    out["tailor_requested"] = bool(row.get("tailor_requested_at"))
+    out["has_job_description"] = bool(row.get("job_description"))
+    if full:
+        out["job_description"] = row.get("job_description")
     created = row.get("created_at")
     out["created_at"] = created.isoformat() if created else None
     return out
@@ -241,12 +255,13 @@ def add_draft(data, allow_duplicate=False):
     return {"saved": True, "id": draft_id, "already_in_tracker": tracked}
 
 
-def update_draft(draft_id, data):
-    """Glad's edits on the review page (cover letter, answers, notes...)."""
+def update_draft(draft_id, data, extra=None):
+    """Glad's edits on the review page (cover letter, answers, notes...).
+    extra = system columns set alongside (e.g. clearing the tailor request)."""
     values = clean(data, partial=True)
     if not values:
         raise DraftError("nothing to change")
-    _set(draft_id, values)
+    _set(draft_id, {**values, **(extra or {})})
 
 
 EDITABLE_BY_CLAUDE = ("To review", "Approved")
@@ -265,8 +280,27 @@ def update_from_claude(draft_id, data):
         raise DraftError(f"This draft is {row['status']}; only drafts To review or Approved can be changed.")
     if "questions" in data:
         data = {**data, "questions": keep_answers(questions_of(row), clean_questions(data["questions"]))}
-    update_draft(draft_id, data)
+    if "answers" in data:
+        data = {**data, "answers": keep_sent(answers_of(row), clean_answers(data["answers"]))}
+    if TAILOR_FIELDS & set(data):
+        update_draft(draft_id, data, {"tailor_requested_at": None})  # done: Claude filled it in
+    else:
+        update_draft(draft_id, data)
     return get_draft(draft_id)
+
+
+# Sending any of these counts as Claude having tailored the draft.
+TAILOR_FIELDS = {"cover_letter", "answers", "resume"}
+
+
+def keep_sent(old, new):
+    """Only Glad writes what she sent: Claude's list keeps her "sent" text
+    (matched by question), and a question she answered is never dropped."""
+    sent = {a["question"]: a["sent"] for a in old if a.get("sent")}
+    out = [{**{k: v for k, v in a.items() if k != "sent"},
+            **({"sent": sent[a["question"]]} if a["question"] in sent else {})} for a in new]
+    asked = {a["question"] for a in new}
+    return out + [a for a in old if a.get("sent") and a["question"] not in asked]
 
 
 def keep_answers(old, new):
@@ -336,7 +370,7 @@ def approve(draft_id, today):
         if existing:
             app_id = existing["id"]
         else:
-            data = {k: row.get(k) for k in SHARED_FIELDS if row.get(k) not in (None, "")}
+            data = {k: row.get(k) for k in SHARED_FIELDS + ("job_description",) if row.get(k) not in (None, "")}
             data["next_step"] = APPROVED_STEP
             app_id = jobs.add_application(data, today)["id"]
     _set(draft_id, {"status": "Approved", "application_id": app_id})
@@ -365,7 +399,7 @@ def mark_submitted(draft_id, today):
         return None
     before = _tracker_snapshot(app_id)
     jobs.update_application(app_id, {"status": "Applied", "next_step": "Applied. Waiting to hear back."}, today)
-    _set(draft_id, {"status": "Submitted", "before_submit": before})
+    _set(draft_id, {"status": "Submitted", "before_submit": before, "submitted_at": utc_now()})
     return app_id
 
 
@@ -387,8 +421,38 @@ def undo_submitted(draft_id, today):
         if not isinstance(before, dict) or before.get("status") not in jobs.STATUSES:
             before = {"status": "To apply", "next_step": APPROVED_STEP, "applied_on": None}
         jobs.update_application(app_id, {name: before.get(name) for name in SNAPSHOT_FIELDS}, today)
-    _set(draft_id, {"status": "Approved", "before_submit": None})
+    _set(draft_id, {"status": "Approved", "before_submit": None, "submitted_at": None})
     return True
+
+
+def request_tailor(draft_id):
+    """Glad tapped Tailor: Claude sees tailor_requested in list_drafts."""
+    _set(draft_id, {"tailor_requested_at": utc_now()})
+
+
+def tailor_for_application(app_row):
+    """Tailor from an Applications row: reuse its draft (linked, or the same
+    company + role and not Skipped), else start one from the row. -> draft id."""
+    found = query_one("SELECT id FROM job_drafts WHERE application_id = %s OR (company = %s AND role = %s "
+                      "AND status <> 'Skipped') ORDER BY id DESC LIMIT 1",
+                      (app_row["id"], app_row["company"], app_row["role"]))
+    if found:
+        request_tailor(found["id"])
+        return found["id"]
+    now = utc_now()
+    values = {k: app_row.get(k) for k in SHARED_FIELDS + ("job_description",) if app_row.get(k) not in (None, "")}
+    values.update({"status": "Approved" if app_row.get("status") == "To apply" else "To review",
+                   "application_id": app_row["id"], "tailor_requested_at": now, "created_at": now, "updated_at": now})
+    columns = list(values)
+    return execute(f"INSERT INTO job_drafts ({', '.join(columns)}) "
+                   f"VALUES ({', '.join(['%s'] * len(columns))})", tuple(values.values()))
+
+
+def draft_ids_by_application():
+    """{application_id: newest draft id}, for the Applications page's links."""
+    rows = query("SELECT application_id, MAX(id) AS id FROM job_drafts WHERE application_id IS NOT NULL "
+                 "GROUP BY application_id")
+    return {r["application_id"]: r["id"] for r in rows}
 
 
 def skip(draft_id):

@@ -56,6 +56,16 @@ def local_now() -> datetime:
     return datetime.now(ZoneInfo(local_tz_name()))
 
 
+@admin_bp.app_template_filter("local_time")
+def local_time(utc_naive):
+    """A stored UTC time -> "Dec 14, 3:42 PM" in Glad's timezone."""
+    if not utc_naive:
+        return ""
+    t = utc_naive.replace(tzinfo=ZoneInfo("UTC")).astimezone(ZoneInfo(local_tz_name()))
+    hour = t.hour % 12 or 12
+    return f"{t.strftime('%b')} {t.day}, {hour}:{t.minute:02d} {'AM' if t.hour < 12 else 'PM'}"
+
+
 def local_today() -> date:
     return local_now().date()
 

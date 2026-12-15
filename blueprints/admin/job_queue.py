@@ -42,15 +42,32 @@ def _render_draft(row, error=None, notice=None, confirm_approve=False, confirm_s
                            confirm_submitted=confirm_submitted, status_keys=job_drafts.STATUS_KEYS)
 
 
+def claude_tailor_url(draft_id, company, role):
+    """A new Claude chat, pre-filled, asking it to tailor this draft."""
+    prompt = (f"Please tailor my application for {company} – {role} (apply queue draft #{draft_id}) with the "
+              f"Glad.Codes connector: read it with list_drafts (id {draft_id}), save the tailored resume to my "
+              f"resume folder, and update the draft with the cover letter, suggested answers and resume link.")
+    return "https://claude.ai/new?q=" + quote(prompt, safe="")
+
+
 @admin_bp.route("/jobs/queue")
 def jobs_queue():
     status = request.args.get("status")
-    if status not in job_drafts.STATUSES:
+    if status not in job_drafts.QUEUE_STATUSES:
         status = "To review"
     counts = job_drafts.status_counts()
     return render_template("jobs_queue.html", rows=job_drafts.list_drafts(status=status), counts=counts,
-                           status=status, statuses=job_drafts.STATUSES, status_keys=job_drafts.STATUS_KEYS,
+                           status=status, statuses=job_drafts.QUEUE_STATUSES, status_keys=job_drafts.STATUS_KEYS,
                            unanswered=job_drafts.unanswered)
+
+
+@admin_bp.route("/jobs/queue/<int:draft_id>/tailor", methods=["POST"])
+def jobs_draft_tailor(draft_id):
+    """Mark the draft for Claude and open a pre-filled Claude chat (the
+    form opens it in a new tab). The site never calls an AI itself."""
+    row = _draft_or_404(draft_id)
+    job_drafts.request_tailor(draft_id)
+    return redirect(claude_tailor_url(draft_id, row["company"], row["role"]))
 
 
 @admin_bp.route("/jobs/queue/<int:draft_id>", methods=["GET", "POST"])
@@ -60,8 +77,11 @@ def jobs_draft(draft_id):
         return _render_draft(row)
     questions = request.form.getlist("question")
     answers = request.form.getlist("answer")
+    sent = request.form.getlist("sent")
+    sent += [""] * (len(questions) - len(sent))
     data = {name: request.form.get(name, "") for name in EDIT_FIELDS}
-    data["answers"] = [{"question": q, "answer": a} for q, a in zip(questions, answers) if q.strip()]
+    data["answers"] = [{"question": q, "answer": a, "sent": s} for q, a, s in zip(questions, answers, sent)
+                       if q.strip()]
     try:
         job_drafts.update_draft(draft_id, data)
     except job_drafts.DraftError as err:

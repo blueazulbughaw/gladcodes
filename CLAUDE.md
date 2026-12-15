@@ -649,6 +649,25 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   "Download tailored resume" (also beside the apply link once Approved); a
   bare file name is only text. Uploading a file is optional, under "Use your
   own file instead".
+  **Tailor, apply, and the exact applied time** (by request, Dec 14 2026):
+  every draft has "✨ Tailor with Claude" and "Apply to this job"; every
+  Applications row has "✨ Tailor" (reuses its draft or starts one from the
+  row). Tailor sets `tailor_requested_at` and opens a pre-filled
+  `claude.ai/new?q=` chat in a new tab (`job_queue.claude_tailor_url`); the
+  site still never calls an AI. Claude sees `tailor_requested` in
+  list_drafts; sending a cover letter, answers or resume clears it.
+  `job_description` (the posting, word for word) is saved on the draft,
+  copied to the tracker row on Approve, editable on the Applications form,
+  and kept out of list responses (list_drafts `id` returns one draft in full).
+  **Application questions** (renamed from Form answers): `answer` is Claude's
+  suggestion, `sent` is what Glad actually submitted; only she writes it, and
+  Claude resending answers never drops or changes it (`keep_sent`).
+  Submitted drafts leave the queue (`QUEUE_STATUSES` tabs: To review,
+  Approved, Skipped); Applications links each row to its draft ("Draft"), where
+  Undo lives. `job_applications.applied_at` and `job_drafts.submitted_at` hold
+  the exact UTC time (shown via the `local_time` filter in Glad's timezone);
+  applied_at is only set when the applied date is today, so imports and old
+  roles never get an invented time.
 - **Daily trivia** (Growth nav, `/gc-admin/trivia?date=…`, by request Dec
   2026): 3 cards a day that Claude Duet saves through the connector
   (`save_trivia`, `get_trivia`; same ask/replace/add rule as devotions). Data

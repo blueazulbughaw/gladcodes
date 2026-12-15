@@ -3,10 +3,11 @@ The same table Claude reads and writes through the connector's job tools
 (services/mcp_server.py); all data access is in services/jobs.py."""
 from flask import abort, redirect, render_template, request, url_for
 
-from services import jobs
+from services import job_drafts, jobs
 
 from . import admin_bp
 from .checkin import local_today
+from .job_queue import claude_tailor_url
 
 FORM_FIELDS = [name for name in jobs.FIELDS if name != "last_update"]
 
@@ -34,9 +35,21 @@ def jobs_index():
         status=status,
         statuses=jobs.STATUSES,
         status_keys=jobs.STATUS_KEYS,
+        drafts=job_drafts.draft_ids_by_application(),
         import_result=None,
         error=None,
     )
+
+
+@admin_bp.route("/jobs/<int:job_id>/tailor", methods=["POST"])
+def jobs_tailor(job_id):
+    """Tailor from an Applications row: reuse or start its draft, mark it
+    for Claude, and open a pre-filled Claude chat (in a new tab)."""
+    row = jobs.get_application(job_id)
+    if not row:
+        abort(404)
+    draft_id = job_drafts.tailor_for_application(row)
+    return redirect(claude_tailor_url(draft_id, row["company"], row["role"]))
 
 
 @admin_bp.route("/jobs/new", methods=["GET", "POST"])
@@ -115,6 +128,7 @@ def jobs_import():
         status=None,
         statuses=jobs.STATUSES,
         status_keys=jobs.STATUS_KEYS,
+        drafts=job_drafts.draft_ids_by_application(),
         import_result=result,
         error=error,
     )

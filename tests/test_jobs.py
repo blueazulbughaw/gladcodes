@@ -3,7 +3,7 @@ connector's job tools (list_applications, add_application, update_application)."
 import io
 import json
 import unittest
-from datetime import date
+from datetime import date, datetime
 from unittest.mock import patch
 
 from app import create_app
@@ -74,9 +74,24 @@ class ServiceTests(unittest.TestCase):
     def test_update_to_applied(self, _get, mock_exec):
         jobs.update_application(7, {"status": "Applied"}, TODAY)
         sql, params = mock_exec.call_args[0]
-        self.assertTrue(sql.startswith("UPDATE job_applications SET status = %s, applied_on = %s, last_update = %s"))
-        self.assertEqual(params[:3], ("Applied", TODAY, TODAY))
+        self.assertTrue(sql.startswith("UPDATE job_applications SET status = %s, applied_on = %s, applied_at = %s, "
+                                       "last_update = %s"))
+        self.assertEqual(params[:2], ("Applied", TODAY))
+        self.assertIsInstance(params[2], datetime)  # the exact time, UTC
         self.assertEqual(params[-1], 7)
+
+    @patch("services.jobs.execute")
+    @patch("services.jobs.get_application", return_value={**ROW, "applied_at": datetime(2026, 12, 1, 9, 0)})
+    def test_applied_time_kept_once_set(self, _get, mock_exec):
+        jobs.update_application(7, {"status": "Applied"}, TODAY)
+        self.assertNotIn("applied_at", mock_exec.call_args[0][0])
+
+    def test_job_description_stored_but_not_listed(self):
+        self.assertEqual(jobs.clean({"job_description": " We build X. "}, partial=True), {"job_description": "We build X."})
+        out = jobs.serialize({**ROW, "job_description": "We build X.", "applied_at": datetime(2026, 12, 1, 9, 0)})
+        self.assertNotIn("job_description", out)
+        self.assertTrue(out["has_job_description"])
+        self.assertEqual(out["applied_at"], "2026-12-01T09:00:00Z")
 
     @patch("services.jobs.execute")
     @patch("services.jobs.get_application", return_value=ROW)
@@ -85,6 +100,7 @@ class ServiceTests(unittest.TestCase):
         sql, params = mock_exec.call_args[0]
         self.assertTrue(sql.startswith("UPDATE job_applications SET status = %s, applied_on = %s"))
         self.assertEqual(params[:2], ("To apply", None))
+        self.assertIn("applied_at = %s", sql)
 
     @patch("services.jobs.get_application", return_value=None)
     def test_update_missing(self, _get):
@@ -164,6 +180,8 @@ class PageTests(unittest.TestCase):
             patch("blueprints.admin.jobs.local_today", return_value=TODAY),
             patch("blueprints.admin.jobs.jobs.list_applications", return_value=[ROW]),
             patch("blueprints.admin.jobs.jobs.status_counts", return_value={**{s: 0 for s in jobs.STATUSES}, "Applied": 1}),
+            patch("blueprints.admin.jobs.job_drafts.draft_ids_by_application", return_value={7: 3}),
+            patch("blueprints.admin.checkin.local_tz_name", return_value="America/Los_Angeles"),
         ]
         for p in self.patches:
             p.start()
@@ -203,6 +221,29 @@ class PageTests(unittest.TestCase):
         resp = self.client.post("/gc-admin/jobs/7/status", data={"csrf_token": "test-csrf", "status": "Interviewing"})
         self.assertEqual(resp.status_code, 302)
         mock_update.assert_called_once_with(7, {"status": "Interviewing"}, TODAY)
+
+    def test_list_shows_applied_time_draft_link_and_tailor(self):
+        row = {**ROW, "applied_at": datetime(2026, 12, 1, 23, 42)}  # UTC = 3:42 PM in Los Angeles
+        with patch("blueprints.admin.jobs.jobs.list_applications", return_value=[row]):
+            body = self.client.get("/gc-admin/jobs").get_data(as_text=True)
+        self.assertIn("3:42 PM", body)
+        self.assertIn('href="/gc-admin/jobs/queue/3"', body)
+        self.assertIn('action="/gc-admin/jobs/7/tailor"', body)
+
+    @patch("blueprints.admin.jobs.job_drafts.tailor_for_application", return_value=12)
+    @patch("blueprints.admin.jobs.jobs.get_application", return_value=ROW)
+    def test_tailor_from_a_row_opens_claude(self, _get, mock_tailor):
+        resp = self.client.post("/gc-admin/jobs/7/tailor", data={"csrf_token": "test-csrf"})
+        self.assertEqual(resp.status_code, 302)
+        self.assertTrue(resp.headers["Location"].startswith("https://claude.ai/new?q="))
+        self.assertIn("%2312", resp.headers["Location"])  # "#12", the draft Claude should fill
+        mock_tailor.assert_called_once_with(ROW)
+
+    def test_edit_form_keeps_job_description(self):
+        with patch("blueprints.admin.jobs.jobs.get_application", return_value={**ROW, "job_description": "We build X."}):
+            body = self.client.get("/gc-admin/jobs/7").get_data(as_text=True)
+        self.assertIn('name="job_description"', body)
+        self.assertIn("We build X.", body)
 
     @patch("blueprints.admin.jobs.jobs.import_json", return_value={"added": 51, "skipped": 0, "errors": []})
     def test_import(self, mock_import):

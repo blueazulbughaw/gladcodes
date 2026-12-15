@@ -49,11 +49,16 @@
           </form>
         </td>
         <td data-label="Fit">{{ r.fit or '' }}</td>
-        <td data-label="Applied">{% if r.applied_on %}{{ r.applied_on.strftime('%b') }} {{ r.applied_on.day }}{% endif %}</td>
+        <td data-label="Applied">{% if r.applied_at %}{{ r.applied_at|local_time }}{% elif r.applied_on %}{{ r.applied_on.strftime('%b') }} {{ r.applied_on.day }}{% endif %}</td>
         <td data-label="Latest">{% if r.last_update %}{{ r.last_update.strftime('%b') }} {{ r.last_update.day }}{% endif %}</td>
         <td class="jobs-next" data-label="Next">{{ r.next_step or '' }}</td>
         <td><div class="admin-table-actions">
           {% if r.resume %}{% if r.resume.lower().startswith(('https://', 'http://')) %}<a href="{{ r.resume }}" target="_blank" rel="noopener noreferrer" title="Tailored resume"><i data-lucide="file-text"></i></a>{% else %}<span class="jobs-resume" title="{{ r.resume }}"><i data-lucide="file-text"></i></span>{% endif %}{% endif %}
+          {% if drafts.get(r.id) %}<a href="{{ url_for('admin.jobs_draft', draft_id=drafts[r.id]) }}" title="Its application draft">Draft</a>{% endif %}
+          <form method="post" action="{{ url_for('admin.jobs_tailor', job_id=r.id) }}" target="_blank" class="jobs-tailor-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="btn-link" title="Ask Claude to tailor this application">✨ Tailor</button>
+          </form>
           <a href="{{ url_for('admin.jobs_edit', job_id=r.id) }}">Edit</a>
         </div></td>
       </tr>
