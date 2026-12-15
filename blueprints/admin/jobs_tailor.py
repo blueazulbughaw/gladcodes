@@ -39,7 +39,8 @@ def jobs_sources():
                 resume_sources.save_master(upload.filename, upload.stream.read(resume_sources.MAX_DOCX_BYTES + 1))
                 notice = "Master resume saved."
             else:
-                resume_sources.save_text(request.form.get("bank"), request.form.get("about_me"))
+                resume_sources.save_text(request.form.get("bank"), request.form.get("about_me"),
+                                         request.form.get("career_history"))
                 notice = "Saved."
         except resume_sources.SourceError as err:
             error = str(err)

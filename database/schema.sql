@@ -1067,6 +1067,12 @@ CREATE TABLE IF NOT EXISTS job_resume_sources (
     updated_at DATETIME NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 INSERT IGNORE INTO job_resume_sources (id) VALUES (1);
+-- Kept in sync with Claude's project source of truth (Glad, Dec 15 2026):
+-- career_history = her full verified career file (Markdown); synced_by says
+-- which session last pushed it. Written through the connector's
+-- set_resume_source; read by Claude Code on her PC through get_resume_sources.
+ALTER TABLE job_resume_sources ADD COLUMN IF NOT EXISTS career_history MEDIUMTEXT NULL;
+ALTER TABLE job_resume_sources ADD COLUMN IF NOT EXISTS synced_by VARCHAR(200) NULL;
 -- A run is claimed once (tailor_started_at); failures are a plain sentence.
 ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS tailor_started_at DATETIME NULL;
 ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS tailor_error VARCHAR(500) NULL;

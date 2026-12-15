@@ -34,7 +34,7 @@ MAX_GROWTH = 1.35                     # a rewrite may grow this much (keeps the 
 
 SYSTEM = """You tailor Glad Cedeno's resume, cover letter and application answers for one job.
 
-Sources you may use: the numbered master resume, her bank of accomplishments, and the About me notes. Use ONLY facts found there. Never invent or inflate employers, job titles, dates, degrees, numbers, tools, or results. If the job asks for something she doesn't have, leave it out rather than imply it.
+Sources you may use: the numbered master resume, her career history (the source of truth for facts; follow its OMIT and NDA notes), her bank of accomplishments, and the About me notes. Use ONLY facts found there. Never invent or inflate employers, job titles, dates, degrees, numbers, tools, or results. If the job asks for something she doesn't have, leave it out rather than imply it.
 
 Resume edits:
 - Return edits only for paragraphs whose wording should change: the summary, bullet points and skills lines. Never edit her name, contact line, section headings, job titles, company names, dates or education lines.
@@ -132,6 +132,7 @@ def _prompt(row, numbered, sources, questions):
             f"<master_resume numbered=\"true\">\n{lines}\n</master_resume>\n\n"
             f"<bank>\n{sources.get('bank') or '(empty)'}\n</bank>\n\n"
             f"<about_me>\n{sources.get('about_me') or '(empty)'}\n</about_me>\n\n"
+            f"<career_history>\n{sources.get('career_history') or '(empty)'}\n</career_history>\n\n"
             f"<open_questions>\n{asked}\n</open_questions>")
 
 
