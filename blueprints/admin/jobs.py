@@ -127,7 +127,8 @@ def jobs_leads():
     earlier = [r for r in rows if found_on(r.get("created_at")) != today]
     return render_template("jobs_leads.html", found_today=found_today, earlier=earlier, total=len(rows),
                            sources=jobs.sources(), source=source, posted=posted, today=today,
-                           search=jobs.manual_search_state(), search_wait=request.args.get("search") == "wait")
+                           search=jobs.manual_search_state(), search_wait=request.args.get("search") == "wait",
+                           email_search_url=jobs.EMAIL_SEARCH_URL)
 
 
 @admin_bp.route("/jobs/leads/search", methods=["POST"])
