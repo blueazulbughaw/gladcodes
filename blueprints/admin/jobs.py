@@ -133,6 +133,7 @@ def _render_view(row, notice=None, error=None, confirm_applied=False):
     resume_link = link_or_none(row.get("resume"))
     preview, download = drive_links(resume_link)
     return render_template("jobs_view.html", row=row, answers=jobs.answers_of(row), resume_link=resume_link,
+                           fit_sections=jobs.fit_sections(row.get("fit_notes")),
                            resume_preview=preview, resume_download=download or resume_link,
                            status_keys=jobs.STATUS_KEYS, notice=notice, error=error, confirm_applied=confirm_applied,
                            job_page_list=_list_name(row), tailor_state=tailor.state(row),
