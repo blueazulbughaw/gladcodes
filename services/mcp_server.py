@@ -59,7 +59,9 @@ INSTRUCTIONS = (
     "Tailor, list_applications shows tailor_requested: fill that role in (read it in full with id). Cover letters "
     "are on demand to save credits: write cover_letter ONLY when cover_requested is true or the posting asks for "
     "one. Nothing is "
-    "ever sent: Glad applies on the company's page herself and taps Applied. "
+    "ever sent: Glad applies on the company's page herself and taps Applied. If list_applications shows "
+    "manual_search_requested, Glad pressed Manual Search: run the job search now (roles from the last 24 hours, "
+    "7/10 or better, skip ones already tracked), add them, then call finish_manual_search. "
     "Resume sources (what every tailored resume is built from) live on the site: get_resume_sources reads them "
     "(career history, bullet bank, About me rules, master resume text). Read them before tailoring. Whenever you "
     "change Glad's career history file, bullet bank or resume rules in the project, push the whole new version "
@@ -308,6 +310,17 @@ TOOLS += [
             "additionalProperties": False,
         },
         "annotations": {"title": "Update a job", "readOnlyHint": False, "destructiveHint": False,
+                        "idempotentHint": True, "openWorldHint": False},
+    },    {
+        "name": "finish_manual_search",
+        "title": "Finish a manual job search",
+        "description": "Call this when you finish a manual job search Glad started with the Manual Search button "
+                       "on Job leads (list_applications shows manual_search_requested while one is waiting). It "
+                       "only marks the search done; the button still works once every 8 hours.",
+        "inputSchema": {"type": "object", "properties": {
+            "added": {"type": "integer", "minimum": 0, "description": "How many new roles you added."}},
+            "additionalProperties": False},
+        "annotations": {"title": "Finish a manual job search", "readOnlyHint": False, "destructiveHint": False,
                         "idempotentHint": True, "openWorldHint": False},
     },
 ]
@@ -606,8 +619,15 @@ def call_tool(name, args, today: date) -> dict:
                 raise jobs.JobError(f"No application with id {job_id}")
             return {"returned": 1, "applications": [jobs.serialize(row, full=True)], **folder}
         rows = jobs.list_applications(args.get("status"), args.get("company"), args.get("limit") or 200)
-        return {"counts": jobs.status_counts(), "returned": len(rows),
-                "applications": [jobs.serialize(r) for r in rows], **folder}
+        out = {"counts": jobs.status_counts(), "returned": len(rows),
+               "applications": [jobs.serialize(r) for r in rows], **folder}
+        search = jobs.manual_search_state()
+        if search["pending"]:
+            out["manual_search_requested"] = search["requested_at"].isoformat() + "Z"
+        return out
+    if name == "finish_manual_search":
+        jobs.finish_manual_search()
+        return {"saved": True, "message": "Manual search marked done. Tell Glad what you found."}
     if name == "add_application":
         data = {k: v for k, v in args.items() if k != "allow_duplicate"}
         result = jobs.add_application(data, today, bool(args.get("allow_duplicate")))

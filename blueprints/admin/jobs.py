@@ -126,7 +126,18 @@ def jobs_leads():
     found_today = [r for r in rows if found_on(r.get("created_at")) == today]
     earlier = [r for r in rows if found_on(r.get("created_at")) != today]
     return render_template("jobs_leads.html", found_today=found_today, earlier=earlier, total=len(rows),
-                           sources=jobs.sources(), source=source, posted=posted, today=today)
+                           sources=jobs.sources(), source=source, posted=posted, today=today,
+                           search=jobs.manual_search_state(), search_wait=request.args.get("search") == "wait")
+
+
+@admin_bp.route("/jobs/leads/search", methods=["POST"])
+def jobs_manual_search():
+    """Manual Search (Job leads): once every 8 hours. Records the request and
+    opens a Claude chat that runs the search on Glad's plan (the form posts to
+    a new tab). Too soon = back to Job leads, which says when it's next free."""
+    if jobs.request_manual_search():
+        return redirect(jobs.SEARCH_URL)
+    return redirect(url_for("admin.jobs_leads", search="wait"))
 
 
 def _render_view(row, notice=None, error=None, confirm_applied=False):

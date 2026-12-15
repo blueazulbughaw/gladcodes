@@ -3,7 +3,7 @@ connector's job tools (list_applications, add_application, update_application)."
 import io
 import json
 import unittest
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from unittest.mock import patch
 
 from app import create_app
@@ -97,6 +97,23 @@ class ServiceTests(unittest.TestCase):
         self.assertIn("COALESCE(last_update", mock_query.call_args[0][0])
         self.assertEqual(jobs.sort_order("fit", "sideways"), ("fit", "desc"))
 
+    def test_manual_search_cooldown(self):
+        now = datetime(2026, 12, 15, 15, 0)
+        with patch("services.jobs.query_one", return_value={"job_search_requested_at": now - timedelta(hours=7),
+                                                            "job_search_done_at": None}):
+            state = jobs.manual_search_state(now)
+        self.assertFalse(state["can_run"])
+        self.assertTrue(state["pending"])
+        self.assertEqual(state["next_at"], now + timedelta(hours=1))
+        with patch("services.jobs.query_one", return_value={"job_search_requested_at": now - timedelta(hours=9),
+                                                            "job_search_done_at": now - timedelta(hours=8)}):
+            state = jobs.manual_search_state(now)
+        self.assertTrue(state["can_run"])
+        self.assertFalse(state["pending"])
+        with patch("services.jobs.execute_count", return_value=0) as ex:
+            self.assertFalse(jobs.request_manual_search(now))
+        self.assertEqual(ex.call_args[0][1], (now, now - timedelta(hours=8)))
+
     def test_job_description_stored_but_not_listed(self):
         self.assertEqual(jobs.clean({"job_description": " We build X. "}, partial=True), {"job_description": "We build X."})
         out = jobs.serialize({**ROW, "job_description": "We build X.", "applied_at": datetime(2026, 12, 1, 9, 0)})
@@ -147,12 +164,25 @@ class ConnectorToolTests(unittest.TestCase):
         self.assertEqual(names[6:9], ["list_applications", "add_application", "update_application"])
         self.assertFalse(any("delete" in n for n in names))
 
+    @patch("services.mcp_server.jobs.manual_search_state", return_value={"pending": False})
     @patch("services.mcp_server.jobs.status_counts", return_value={s: 0 for s in jobs.STATUSES})
     @patch("services.mcp_server.jobs.list_applications", return_value=[ROW])
-    def test_list(self, mock_list, _counts):
+    def test_list(self, mock_list, _counts, _search):
         out = mcp_server.call_tool("list_applications", {"status": "Applied"}, TODAY)
         mock_list.assert_called_once_with("Applied", None, 200)
         self.assertEqual(out["applications"][0]["applied_on"], "2026-12-01")
+        self.assertNotIn("manual_search_requested", out)
+
+    @patch("services.mcp_server.jobs.finish_manual_search")
+    @patch("services.mcp_server.jobs.manual_search_state",
+           return_value={"pending": True, "requested_at": datetime(2026, 12, 15, 15, 0)})
+    @patch("services.mcp_server.jobs.status_counts", return_value={s: 0 for s in jobs.STATUSES})
+    @patch("services.mcp_server.jobs.list_applications", return_value=[])
+    def test_manual_search_round_trip(self, _list, _counts, _search, finish):
+        out = mcp_server.call_tool("list_applications", {}, TODAY)
+        self.assertEqual(out["manual_search_requested"], "2026-12-15T15:00:00Z")
+        self.assertTrue(mcp_server.call_tool("finish_manual_search", {"added": 4}, TODAY)["saved"])
+        finish.assert_called_once()
 
     @patch("services.mcp_server.jobs.add_application", return_value={"saved": False, "duplicate": True, "existing": ROW})
     def test_add_duplicate(self, mock_add):
@@ -276,6 +306,9 @@ class PageTests(unittest.TestCase):
             patch("blueprints.admin.jobs.jobs.status_counts", return_value={**{s: 0 for s in jobs.STATUSES}, "Applied": 1}),
             patch("blueprints.admin.checkin.local_tz_name", return_value="America/Los_Angeles"),
             patch("blueprints.admin.jobs.tailor.missing_setup", return_value=[]),
+            patch("blueprints.admin.jobs.jobs.manual_search_state",
+                  return_value={"pending": False, "can_run": True, "requested_at": None, "done_at": None,
+                                "next_at": None}),
         ]
         for p in self.patches:
             p.start()
@@ -404,6 +437,27 @@ class PageTests(unittest.TestCase):
         self.assertIn("Resume ready", body)
         self.assertIn("No tailored resume yet", body)
         self.assertIn('href="/gc-admin/jobs/8"', body)
+
+    def test_manual_search_button(self):
+        body = self.client.get("/gc-admin/jobs/leads").get_data(as_text=True)
+        self.assertIn("Manual Search", body)
+        self.assertIn('action="/gc-admin/jobs/leads/search" target="_blank"', body)
+        with patch("blueprints.admin.jobs.jobs.request_manual_search", return_value=True):
+            go = self.client.post("/gc-admin/jobs/leads/search", data={"csrf_token": "test-csrf"})
+        self.assertTrue(go.headers["Location"].startswith("https://claude.ai/new?q=Manual%20job%20search"))
+        with patch("blueprints.admin.jobs.jobs.request_manual_search", return_value=False):
+            wait = self.client.post("/gc-admin/jobs/leads/search", data={"csrf_token": "test-csrf"})
+        self.assertTrue(wait.headers["Location"].endswith("/gc-admin/jobs/leads?search=wait"))
+        self.assertEqual(self.client.post("/gc-admin/jobs/leads/search").status_code, 400)  # CSRF
+
+    def test_manual_search_cooldown_shown(self):
+        state = {"pending": True, "can_run": False, "requested_at": datetime(2026, 12, 15, 15, 0), "done_at": None,
+                 "next_at": datetime(2026, 12, 15, 23, 0)}
+        with patch("blueprints.admin.jobs.jobs.manual_search_state", return_value=state):
+            body = self.client.get("/gc-admin/jobs/leads?search=wait").get_data(as_text=True)
+        self.assertIn("disabled", body.split("Manual Search")[0].rsplit("<button", 1)[-1])
+        self.assertIn("once every 8 hours; next one from Dec 15, 3:00 PM", body)
+        self.assertIn("running in Claude (started Dec 15, 7:00 AM)", body)
 
     def test_job_leads_empty(self):
         with patch("blueprints.admin.jobs.jobs.list_applications", return_value=[]):

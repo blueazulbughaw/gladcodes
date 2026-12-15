@@ -1083,3 +1083,9 @@ ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS tailored_at DATETIME NULL;
 -- made by the app, like the VAPID keys, so it lives here, never in site_settings.
 ALTER TABLE checkin_app_state ADD COLUMN IF NOT EXISTS google_refresh_token TEXT NULL;
 ALTER TABLE checkin_app_state ADD COLUMN IF NOT EXISTS google_email VARCHAR(255) NULL;
+
+-- Manual job search button on Job leads (Dec 2026): once every 8 hours.
+-- The site never runs the search; it records the request and opens a Claude
+-- chat, which calls finish_manual_search through the connector when done.
+ALTER TABLE checkin_app_state ADD COLUMN IF NOT EXISTS job_search_requested_at DATETIME NULL;
+ALTER TABLE checkin_app_state ADD COLUMN IF NOT EXISTS job_search_done_at DATETIME NULL;
