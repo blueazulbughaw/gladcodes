@@ -50,9 +50,16 @@
           <p><strong>Applied on their site?</strong></p>
           <small>This records the date and time and moves the role to Applications.</small>
         </div>
-        <form method="post" action="{{ url_for('admin.jobs_applied', job_id=row.id) }}">
+        <form method="post" action="{{ url_for('admin.jobs_applied', job_id=row.id) }}" class="role-step-buttons">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <button type="submit" class="btn btn-primary"><i data-lucide="check"></i> Mark as applied</button>
+          <button type="submit" class="btn-outline" formaction="{{ url_for('admin.jobs_skip', job_id=row.id) }}"><i data-lucide="x"></i> Skip</button>
+        </form>
+        {% elif row.status == 'Skipped' %}
+        <p>You skipped this one.</p>
+        <form method="post" action="{{ url_for('admin.jobs_unskip', job_id=row.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="btn-outline"><i data-lucide="undo-2"></i> Back to Job leads</button>
         </form>
         {% elif row.status == 'Applied' %}
         <p>Applied{% if row.applied_at %} {{ row.applied_at|local_time }}{% elif row.applied_on %} {{ day(row.applied_on) }}{% endif %}.</p>

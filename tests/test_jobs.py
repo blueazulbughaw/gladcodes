@@ -305,6 +305,21 @@ class PrepTests(unittest.TestCase):
         with patch("services.jobs.get_application", return_value={**ROW, "status": "Interviewing"}):
             self.assertFalse(jobs.undo_applied(7, TODAY))
 
+    @patch("services.jobs.execute")
+    def test_skip_only_leads_and_undo(self, mock_exec):
+        with patch("services.jobs.get_application", return_value={**ROW, "status": "Applied"}):
+            self.assertFalse(jobs.skip_lead(7, TODAY))
+            self.assertFalse(jobs.undo_skip(7, TODAY))
+        mock_exec.assert_not_called()
+        with patch("services.jobs.get_application", return_value={**ROW, "status": "To apply"}):
+            self.assertTrue(jobs.skip_lead(7, TODAY))
+        sql, params = mock_exec.call_args[0]
+        self.assertEqual(params[0], "Skipped")
+        self.assertIn("tailor_requested_at = %s, cover_requested_at = %s", sql)
+        with patch("services.jobs.get_application", return_value={**ROW, "status": "Skipped"}):
+            self.assertTrue(jobs.undo_skip(7, TODAY))
+        self.assertEqual(mock_exec.call_args[0][1][0], "To apply")
+
     @patch("services.jobs.query", return_value=[])
     def test_filters(self, mock_query):
         jobs.list_applications(status="Applied", source="LinkedIn", posted_days=7, today=TODAY)
@@ -352,6 +367,49 @@ class PageTests(unittest.TestCase):
         self.assertNotIn("Apply queue", body)
         self.assertNotIn("✨", body)
         self.assertNotIn("To apply <b>", body)  # leads have their own page
+
+    def test_skipped_and_rejected_have_their_own_sections(self):
+        rows = [{**ROW, "id": 1, "company": "Liveco"}, {**ROW, "id": 2, "company": "Nopeco", "status": "Rejected"},
+                {**ROW, "id": 3, "company": "Passco", "status": "Skipped"}]
+        with patch("blueprints.admin.jobs.jobs.list_applications", return_value=rows):
+            body = self.client.get("/gc-admin/jobs").get_data(as_text=True)
+        main, rest = body.split('id="skipped"')
+        skipped, rejected = rest.split('id="rejected"')
+        self.assertIn("Liveco", main)
+        self.assertNotIn("Passco", main)
+        self.assertNotIn("Nopeco", main)
+        self.assertIn("Passco", skipped)
+        self.assertIn('action="/gc-admin/jobs/3/unskip"', skipped)
+        self.assertIn("Nopeco", rejected)
+        self.assertNotIn("Liveco", rest)
+        with patch("blueprints.admin.jobs.jobs.list_applications", return_value=rows[1:2]):
+            body = self.client.get("/gc-admin/jobs?status=Rejected").get_data(as_text=True)
+        self.assertIn("Nopeco", body)  # a status filter shows one plain list
+        self.assertNotIn('class="jobs-section"', body)
+
+    def test_skip_button_and_undo(self):
+        lead = {**ROW, "status": "To apply", "created_at": datetime(2026, 12, 3, 18, 0)}
+        skipped = {**lead, "status": "Skipped"}
+        with patch("blueprints.admin.jobs.jobs.list_applications", return_value=[lead]):
+            body = self.client.get("/gc-admin/jobs/leads").get_data(as_text=True)
+            self.assertIn('action="/gc-admin/jobs/7/skip"', body)
+            self.assertNotIn("/unskip", body)
+            with patch("blueprints.admin.jobs.jobs.get_application", return_value=skipped):
+                self.assertIn('action="/gc-admin/jobs/7/unskip"',
+                              self.client.get("/gc-admin/jobs/leads?skipped=7").get_data(as_text=True))
+        with patch("blueprints.admin.jobs.jobs.skip_lead", return_value=True) as mock_skip:
+            resp = self.client.post("/gc-admin/jobs/7/skip", data={"csrf_token": "test-csrf", "source": "LinkedIn"})
+        mock_skip.assert_called_once_with(7, TODAY)
+        self.assertIn("/gc-admin/jobs/leads?source=LinkedIn&skipped=7", resp.headers["Location"])
+        with patch("blueprints.admin.jobs.jobs.undo_skip", return_value=True) as mock_undo:
+            self.client.post("/gc-admin/jobs/7/unskip", data={"csrf_token": "test-csrf"})
+        mock_undo.assert_called_once_with(7, TODAY)
+        self.assertEqual(self.client.post("/gc-admin/jobs/7/skip").status_code, 400)  # CSRF
+
+    def test_role_page_skip(self):
+        for status, action in (("To apply", "/gc-admin/jobs/7/skip"), ("Skipped", "/gc-admin/jobs/7/unskip")):
+            with patch("blueprints.admin.jobs.jobs.get_application", return_value={**ROW, "status": status}):
+                self.assertIn(f'action="{action}"', self.client.get("/gc-admin/jobs/7").get_data(as_text=True))
 
     def test_filters_reach_the_query(self):
         with patch("blueprints.admin.jobs.jobs.list_applications", return_value=[]) as mock_list:

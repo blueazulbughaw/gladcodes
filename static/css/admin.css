@@ -1059,7 +1059,7 @@ a.overview-card { text-decoration: none; color: inherit; }
 .job-status--interviewing { background: rgba(var(--tint-rgb), 0.16); color: var(--accent); }
 .job-status--offer { background: rgba(59, 165, 93, 0.18); color: var(--success); }
 .job-status--to-apply { background: rgba(231, 169, 60, 0.16); color: #9a6c14; }
-.job-status--rejected, .job-status--withdrawn { background: rgba(var(--navy-rgb), 0.07); color: rgba(var(--navy-rgb), 0.6); }
+.job-status--rejected, .job-status--withdrawn, .job-status--skipped { background: rgba(var(--navy-rgb), 0.07); color: rgba(var(--navy-rgb), 0.6); }
 .jobs-notice { background: rgba(59, 165, 93, 0.12); color: var(--success); padding: 0.6rem 0.9rem; border-radius: 8px; margin-bottom: 1rem; }
 .jobs-import-errors { padding-left: 1.8rem; font-size: 0.85rem; }
 .jobs-import { margin-top: 1.5rem; }
@@ -1135,9 +1135,15 @@ a.overview-card { text-decoration: none; color: inherit; }
 .lead-meta li { display: inline-flex; align-items: center; gap: 0.3rem; }
 .lead-meta svg { width: 14px; height: 14px; }
 .lead-card-foot {
-  display: flex; justify-content: space-between; align-items: center; gap: 0.75rem;
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.6rem 0.75rem;
   padding: 0.75rem 1.25rem; border-top: 1px solid rgba(var(--navy-rgb), 0.07); background: rgba(var(--tint-rgb), 0.03);
 }
+.lead-card-buttons, .jobs-row-buttons { display: flex; gap: 0.5rem; align-items: center; }
+.lead-card-buttons { margin-left: auto; }
+.lead-card-buttons form, .jobs-row-buttons form { margin: 0; }
+.lead-card-buttons .btn-outline, .jobs-row-buttons .btn-outline { white-space: nowrap; }
+.lead-skipped { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.6rem 1rem; background: var(--aqua-soft); color: var(--navy); }
+.jobs-section { margin-top: 2.25rem; scroll-margin-top: 1.5rem; }
 .lead-state { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.8rem; font-weight: 500; color: rgba(var(--navy-rgb), 0.55); }
 .lead-state svg { width: 15px; height: 15px; }
 .lead-state--ready { color: var(--success); font-weight: 600; }

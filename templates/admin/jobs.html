@@ -13,6 +13,52 @@
 </th>
 {% endmacro %}
 
+{% macro jobs_table(items, empty) %}
+  <table class="admin-table admin-table-compact jobs-table">
+    <thead>
+      <tr>{{ sort_th('company', 'Company') }}{{ sort_th('role', 'Role') }}{{ sort_th('status', 'Status') }}{{ sort_th('fit', 'Fit') }}{{ sort_th('posted', 'Posted') }}{{ sort_th('board', 'Job board') }}{{ sort_th('applied', 'Applied') }}<th></th></tr>
+    </thead>
+    <tbody>
+      {% for r in items %}
+      <tr>
+        <td><a href="{{ url_for('admin.jobs_view', job_id=r.id) }}"><strong>{{ r.company }}</strong></a>{% if r.location %}<div class="jobs-sub">{{ r.location }}</div>{% endif %}</td>
+        <td><a href="{{ url_for('admin.jobs_view', job_id=r.id) }}">{{ r.role }}</a>
+          {% if r.pay_min or r.pay_max %}<div class="jobs-sub">${{ '{:,}'.format(r.pay_min) if r.pay_min else '?' }}{% if r.pay_max %} – ${{ '{:,}'.format(r.pay_max) }}{% endif %}</div>{% endif %}
+        </td>
+        <td>
+          <form method="post" action="{{ url_for('admin.jobs_status', job_id=r.id) }}" class="jobs-status-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="filter" value="{{ status or '' }}">
+            {% if sort %}<input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="dir" value="{{ direction }}">{% endif %}
+            <select name="status" class="job-status job-status--{{ status_keys.get(r.status, 'to-apply') }}" aria-label="Status for {{ r.company }}">
+              {% for s in statuses %}<option value="{{ s }}" {{ 'selected' if s == r.status }}>{{ s }}</option>{% endfor %}
+            </select>
+            <noscript><button type="submit" class="btn-link">Save</button></noscript>
+          </form>
+        </td>
+        <td data-label="Fit">{{ r.fit or '' }}</td>
+        <td data-label="Posted">{{ day(r.posted_on) }}</td>
+        <td data-label="Job board">{{ r.source or '' }}</td>
+        <td data-label="Applied">{% if r.applied_at %}{{ r.applied_at|local_time }}{% else %}{{ day(r.applied_on) }}{% endif %}</td>
+        <td>
+          <div class="jobs-row-buttons">
+            {% if r.status == 'Skipped' %}
+            <form method="post" action="{{ url_for('admin.jobs_unskip', job_id=r.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="btn-outline btn-small" aria-label="Move {{ r.company }} back to Job leads"><i data-lucide="undo-2"></i> Back to leads</button>
+            </form>
+            {% endif %}
+            <a class="btn-outline btn-small" href="{{ url_for('admin.jobs_view', job_id=r.id) }}">Open</a>
+          </div>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" class="admin-empty">{{ empty }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endmacro %}
+
 {% block content %}
 <div class="container jobs">
   <div class="admin-page-header">
@@ -61,39 +107,19 @@
     {% if source or posted %}<a class="btn-link" href="{{ url_for('admin.jobs_index', status=status, sort=sort, dir=direction) }}">Clear</a>{% endif %}
   </form>
 
-  <table class="admin-table admin-table-compact jobs-table">
-    <thead>
-      <tr>{{ sort_th('company', 'Company') }}{{ sort_th('role', 'Role') }}{{ sort_th('status', 'Status') }}{{ sort_th('fit', 'Fit') }}{{ sort_th('posted', 'Posted') }}{{ sort_th('board', 'Job board') }}{{ sort_th('applied', 'Applied') }}<th></th></tr>
-    </thead>
-    <tbody>
-      {% for r in rows %}
-      <tr>
-        <td><a href="{{ url_for('admin.jobs_view', job_id=r.id) }}"><strong>{{ r.company }}</strong></a>{% if r.location %}<div class="jobs-sub">{{ r.location }}</div>{% endif %}</td>
-        <td><a href="{{ url_for('admin.jobs_view', job_id=r.id) }}">{{ r.role }}</a>
-          {% if r.pay_min or r.pay_max %}<div class="jobs-sub">${{ '{:,}'.format(r.pay_min) if r.pay_min else '?' }}{% if r.pay_max %} – ${{ '{:,}'.format(r.pay_max) }}{% endif %}</div>{% endif %}
-        </td>
-        <td>
-          <form method="post" action="{{ url_for('admin.jobs_status', job_id=r.id) }}" class="jobs-status-form">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <input type="hidden" name="filter" value="{{ status or '' }}">
-            {% if sort %}<input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="dir" value="{{ direction }}">{% endif %}
-            <select name="status" class="job-status job-status--{{ status_keys.get(r.status, 'to-apply') }}" aria-label="Status for {{ r.company }}">
-              {% for s in statuses %}<option value="{{ s }}" {{ 'selected' if s == r.status }}>{{ s }}</option>{% endfor %}
-            </select>
-            <noscript><button type="submit" class="btn-link">Save</button></noscript>
-          </form>
-        </td>
-        <td data-label="Fit">{{ r.fit or '' }}</td>
-        <td data-label="Posted">{{ day(r.posted_on) }}</td>
-        <td data-label="Job board">{{ r.source or '' }}</td>
-        <td data-label="Applied">{% if r.applied_at %}{{ r.applied_at|local_time }}{% else %}{{ day(r.applied_on) }}{% endif %}</td>
-        <td><a class="btn-outline btn-small" href="{{ url_for('admin.jobs_view', job_id=r.id) }}">Open</a></td>
-      </tr>
-      {% else %}
-      <tr><td colspan="8" class="admin-empty">{% if status or source or posted %}No roles match these filters.{% else %}No applications yet. When you mark a lead applied, it shows up here.{% endif %}</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
+  {% set filtered = source or posted %}
+  {{ jobs_table(rows, 'No roles match these filters.' if status or filtered else 'No applications yet. When you mark a lead applied, it shows up here.') }}
+
+  {% for name, items in sections %}
+  <section class="jobs-section" id="{{ status_keys[name] }}">
+    <h2 class="lead-group-title">{{ name }} <span class="lead-count">{{ items|length }}</span></h2>
+    {% if items %}
+    {{ jobs_table(items, '') }}
+    {% else %}
+    <p class="lead-empty">{% if filtered %}No {{ name|lower }} roles match these filters.{% elif name == 'Skipped' %}Nothing skipped. Leads you skip on Job leads show up here.{% else %}No rejections.{% endif %}</p>
+    {% endif %}
+  </section>
+  {% endfor %}
 
   <details class="jobs-import">
     <summary>Import from the old tracker (.json)</summary>

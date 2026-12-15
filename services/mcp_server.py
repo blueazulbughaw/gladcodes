@@ -234,7 +234,9 @@ _JOB_PROPS = {
     "pay_min": {"type": "integer", "description": "Yearly pay in dollars, low end."},
     "pay_max": {"type": "integer", "description": "Yearly pay in dollars, high end."},
     "fit": {"type": "integer", "minimum": 1, "maximum": 10, "description": "Fit score 1-10."},
-    "status": {"type": "string", "enum": list(jobs.STATUSES)},
+    "status": {"type": "string", "enum": list(jobs.STATUSES),
+               "description": "Skipped = Glad looked at this lead and passed on it: never suggest it again or move "
+                              "it back, unless she asks."},
     "applied_on": {"type": "string", "format": "date", "description": "YYYY-MM-DD."},
     "posted_on": {"type": "string", "format": "date", "description": "When the job was posted, YYYY-MM-DD."},
     "last_update": {"type": "string", "format": "date",

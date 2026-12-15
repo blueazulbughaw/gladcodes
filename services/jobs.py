@@ -15,11 +15,14 @@ from urllib.parse import quote
 
 from database.db import execute, execute_count, query, query_one, utc_now
 
-STATUSES = ("To apply", "Applied", "Interviewing", "Offer", "Rejected", "Withdrawn")
+STATUSES = ("To apply", "Applied", "Interviewing", "Offer", "Rejected", "Withdrawn", "Skipped")
 # CSS modifier per status (admin.css .job-status--<key>)
 STATUS_KEYS = {s: s.lower().replace(" ", "-") for s in STATUSES}
 LEAD_STATUS = "To apply"  # Job leads page; everything after it is on Applications
 APPLIED_STATUSES = tuple(s for s in STATUSES if s != LEAD_STATUS)
+SKIPPED_STATUS = "Skipped"  # a lead Glad passed on (Skip on Job leads)
+# Shown in their own sections below the main Applications list.
+SECTION_STATUSES = (SKIPPED_STATUS, "Rejected")
 
 # column -> (kind, max length / range)
 FIELDS = {
@@ -355,6 +358,10 @@ def update_application(job_id, data, today, extra=None):
         if "applied_on" not in values:
             values["applied_on"] = None
         values["applied_at"] = None
+    # Skipped = nothing left for Claude to prepare: drop any open request.
+    if values.get("status") == SKIPPED_STATUS:
+        values["tailor_requested_at"] = None
+        values["cover_requested_at"] = None
     values.setdefault("last_update", today)
     values.update(extra or {})
     values["updated_at"] = utc_now()
@@ -407,6 +414,25 @@ def undo_applied(job_id, today):
     next_step = row.get("next_step")
     update_application(job_id, {"status": "To apply", "next_step": None if next_step == APPLIED_STEP else next_step},
                        today)
+    return True
+
+
+def skip_lead(job_id, today):
+    """Glad passed on a lead: it moves to Skipped on Applications. Only from
+    To apply (an application she already sent is never skipped). -> bool."""
+    row = get_application(job_id)
+    if not row or row.get("status") != LEAD_STATUS:
+        return False
+    update_application(job_id, {"status": SKIPPED_STATUS}, today)
+    return True
+
+
+def undo_skip(job_id, today):
+    """Put a skipped role back on Job leads. -> bool."""
+    row = get_application(job_id)
+    if not row or row.get("status") != SKIPPED_STATUS:
+        return False
+    update_application(job_id, {"status": LEAD_STATUS}, today)
     return True
 
 
