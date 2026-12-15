@@ -465,7 +465,8 @@ SEARCH_PROMPT = (
     "Manual job search: run my job search now, the same way as my daily job run. Search every job alert email "
     "and job board for roles posted in the last 24 hours that fit me 7/10 or better, follow all my job search "
     "rules, skip roles already in my glad.codes tracker (check list_applications first), and add each new one "
-    "with add_application (fit_notes as one 'Label: details' per line). When done, call finish_manual_search "
+    "with add_application. Every role you add MUST include job_description: the posting's full text, word "
+    "for word, copied from the employer's own page (fit_notes as one 'Label: details' per line). When done, call finish_manual_search "
     "with how many you added, and tell me what you found."
 )
 SEARCH_URL = "https://claude.ai/new?q=" + quote(SEARCH_PROMPT, safe="")
