@@ -9,6 +9,7 @@ this table. The connector can list, add and update, never delete (only the
 admin page can delete a row).
 """
 import json
+import re
 from datetime import date, timedelta
 from urllib.parse import quote
 
@@ -494,3 +495,47 @@ def request_manual_search(now=None):
 
 def finish_manual_search(now=None):
     execute("UPDATE checkin_app_state SET job_search_done_at = %s WHERE id = 1", (now or utc_now(),))
+# Fit notes shown as bold labels with their details on the next line (by
+# request, Dec 15 2026). Claude writes one "Label: details" per line; older
+# notes start with "Fit 7/10. Pay $X. Posted ~Dec 7." sentences, which are
+# split the same way. Anything without a label stays with the item above it.
+_FIT_LABEL = re.compile(r"^\s*[-*•]?\s*([A-Za-z][A-Za-z0-9 /&'()-]{0,40}?)\s*:\s*(.*)$")
+_LEAD_WORDS = re.compile(r"^(Fit|Pay|Salary|Posted|Location|Level|Score)\s+(\S.*)$", re.IGNORECASE)
+
+
+def _label(text):
+    text = text.strip()
+    if text.isupper() and len(text) > 3:
+        text = text.capitalize()
+    return text[:1].upper() + text[1:]
+
+
+def fit_sections(notes):
+    """[{"label": str or None, "text": str}] for the role page."""
+    items = []
+
+    def add(label, text):
+        text = text.strip()
+        text = text[:1].upper() + text[1:]
+        if label is None and items:
+            before = items[-1]["text"]
+            joiner = " " if not before or before[-1] in ".!?;:" else ". "
+            items[-1]["text"] = (before + joiner + text).strip()
+        elif label is not None or text:
+            items.append({"label": label, "text": text})
+
+    for line in (notes or "").splitlines():
+        if not line.strip():
+            continue
+        m = _FIT_LABEL.match(line)
+        if m and not re.search(r"https?$", m.group(1), re.IGNORECASE):
+            add(_label(m.group(1)), m.group(2))
+            continue
+        pieces = re.split(r"(?<=\.)\s+(?=[A-Z])", line.strip())
+        for piece in pieces:
+            lead = _LEAD_WORDS.match(piece)
+            if lead:
+                add(_label(lead.group(1)), lead.group(2).rstrip("."))
+            else:
+                add(None, piece)
+    return items

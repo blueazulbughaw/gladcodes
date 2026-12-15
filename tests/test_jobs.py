@@ -113,6 +113,18 @@ class ServiceTests(unittest.TestCase):
         with patch("services.jobs.execute_count", return_value=0) as ex:
             self.assertFalse(jobs.request_manual_search(now))
         self.assertEqual(ex.call_args[0][1], (now, now - timedelta(hours=8)))
+    def test_fit_sections(self):
+        notes = ("Fit 7/10. Pay $163K. Posted ~Dec 7. In LA, no relocation.\n"
+                 "Asks for: 5 yrs program management.\nGOOGLE LIMIT: you have 3 apps a month.\n\n"
+                 "- Red flags: new domain.\nSee https://example.com/a too")
+        self.assertEqual(jobs.fit_sections(notes), [
+            {"label": "Fit", "text": "7/10"}, {"label": "Pay", "text": "$163K"},
+            {"label": "Posted", "text": "~Dec 7. In LA, no relocation."},
+            {"label": "Asks for", "text": "5 yrs program management."},
+            {"label": "Google limit", "text": "You have 3 apps a month."},
+            {"label": "Red flags", "text": "New domain. See https://example.com/a too"}])
+        self.assertEqual(jobs.fit_sections("Just a note"), [{"label": None, "text": "Just a note"}])
+        self.assertEqual(jobs.fit_sections(None), [])
 
     def test_job_description_stored_but_not_listed(self):
         self.assertEqual(jobs.clean({"job_description": " We build X. "}, partial=True), {"job_description": "We build X."})
@@ -359,6 +371,20 @@ class PageTests(unittest.TestCase):
                                                                      "filter": "", "sort": "company", "dir": "asc"})
         self.assertIn("sort=company", resp.headers["Location"])
         self.assertIn("dir=asc", resp.headers["Location"])
+
+    def test_role_page_fit_labels_and_open_description(self):
+        row = {**ROW, "status": "To apply", "job_description": "We build rockets.",
+               "fit_notes": "Fit 7/10. Pay $1.\nRed flags: new domain."}
+        with patch("blueprints.admin.jobs.jobs.get_application", return_value=row):
+            body = self.client.get("/gc-admin/jobs/7").get_data(as_text=True)
+        self.assertIn("<dt>Fit:</dt>", body)
+        self.assertIn("<dt>Red flags:</dt>", body)
+        self.assertIn("<dd>New domain.</dd>", body)
+        self.assertIn("We build rockets.", body)
+        self.assertNotIn("<summary><h2>Job description", body)  # shown open on the page, not folded
+        with patch("blueprints.admin.jobs.jobs.get_application", return_value={**row, "job_description": None}):
+            empty = self.client.get("/gc-admin/jobs/7").get_data(as_text=True)
+        self.assertIn("Not saved yet.", empty)
 
     def test_list_shows_the_exact_applied_time(self):
         row = {**ROW, "applied_at": datetime(2026, 12, 1, 23, 42)}  # UTC = 3:42 PM in Los Angeles

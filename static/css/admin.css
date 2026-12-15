@@ -1158,6 +1158,10 @@ a.overview-card { text-decoration: none; color: inherit; }
 .lead-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .manual-search-form { margin: 0; }
 .manual-search-note { margin: -0.5rem 0 1rem; }
+.fit-notes { margin: 0; font-size: 0.92rem; line-height: 1.6; color: rgba(var(--navy-rgb), 0.85); }
+.fit-notes dt { font-weight: 700; color: var(--navy); margin-top: 0.75rem; }
+.fit-notes dt:first-child { margin-top: 0; }
+.fit-notes dd { margin: 0.1rem 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .role-text { white-space: pre-wrap; font-size: 0.92rem; line-height: 1.6; color: rgba(var(--navy-rgb), 0.85); overflow-wrap: anywhere; }
 .role-collapse summary { display: flex; justify-content: space-between; align-items: center; cursor: pointer; list-style: none; }
 .role-collapse summary::-webkit-details-marker { display: none; }
