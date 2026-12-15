@@ -284,9 +284,11 @@ def get_application(job_id):
 
 
 def find_duplicate(company, role):
-    """Same company + role (the table's collation ignores case)."""
-    return query_one("SELECT * FROM job_applications WHERE company = %s AND role = %s LIMIT 1",
-                     (company.strip(), role.strip()))
+    """Same company + role (the table's collation ignores case). A live row
+    comes before a skipped one, which only rules out that exact opening."""
+    return query_one("SELECT * FROM job_applications WHERE company = %s AND role = %s "
+                     "ORDER BY status = %s, id DESC LIMIT 1",
+                     (company.strip(), role.strip(), SKIPPED_STATUS))
 
 
 def sources():
@@ -489,7 +491,9 @@ def import_json(raw_bytes):
 SEARCH_COOLDOWN = timedelta(hours=8)
 _ADD_RULES = (
     "Follow all my job search rules (no contract roles, 7/10 or better, follow Apply to the employer's real "
-    "page and use that link). Skip roles already in my glad.codes tracker (check list_applications first). "
+    "page and use that link). Leave out openings already in my glad.codes tracker (check list_applications first). "
+    "A Skipped one rules out only that exact opening: similar roles, the same title elsewhere and other openings "
+    "at that company are fine. "
     "Add each new role with add_application. Every role MUST include job_description: the posting's full "
     "text, word for word, from the employer's own page (fit_notes as one 'Label: details' per line). "
 )

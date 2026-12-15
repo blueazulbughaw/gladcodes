@@ -203,6 +203,18 @@ class ConnectorToolTests(unittest.TestCase):
         self.assertTrue(out["duplicate"])
         self.assertEqual(out["existing"]["id"], 7)
 
+    def test_skipped_rules_out_only_that_exact_opening(self):
+        skipped = {"saved": False, "duplicate": True, "existing": {**ROW, "status": "Skipped"}}
+        with patch("services.mcp_server.jobs.add_application", return_value=skipped):
+            out = mcp_server.call_tool("add_application", {"company": "Acme", "role": "Senior TPM"}, TODAY)
+        self.assertFalse(out["saved"])
+        self.assertIn("If it is a different opening, call add_application again with allow_duplicate true", out["message"])
+        self.assertIn("only that exact opening", jobs.SEARCH_PROMPT)
+        self.assertIn("only that exact opening", jobs.EMAIL_SEARCH_PROMPT)
+        with patch("services.jobs.query_one", return_value=None) as mock_one:
+            jobs.find_duplicate("Acme", "Senior TPM")
+        self.assertEqual(mock_one.call_args[0][1], ("Acme", "Senior TPM", "Skipped"))
+
     @patch("services.mcp_server.jobs.add_application", return_value={"id": 12})
     def test_add_without_description_asks_for_it(self, mock_add):
         out = mcp_server.call_tool("add_application", {"company": "Acme", "role": "TPM"}, TODAY)

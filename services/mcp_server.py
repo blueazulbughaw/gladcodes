@@ -62,7 +62,7 @@ INSTRUCTIONS = (
     "one. Nothing is "
     "ever sent: Glad applies on the company's page herself and taps Applied. If list_applications shows "
     "manual_search_requested, Glad pressed Manual Search: run the job search now (roles from the last 24 hours, "
-    "7/10 or better, skip ones already tracked), add them, then call finish_manual_search. "
+    "7/10 or better, skip openings already tracked), add them, then call finish_manual_search. "
     "Resume sources (what every tailored resume is built from) live on the site: get_resume_sources reads them "
     "(career history, bullet bank, About me rules, master resume text). Read them before tailoring. Whenever you "
     "change Glad's career history file, bullet bank or resume rules in the project, push the whole new version "
@@ -235,8 +235,9 @@ _JOB_PROPS = {
     "pay_max": {"type": "integer", "description": "Yearly pay in dollars, high end."},
     "fit": {"type": "integer", "minimum": 1, "maximum": 10, "description": "Fit score 1-10."},
     "status": {"type": "string", "enum": list(jobs.STATUSES),
-               "description": "Skipped = Glad looked at this lead and passed on it: never suggest it again or move "
-                              "it back, unless she asks."},
+               "description": "Skipped = Glad passed on that exact job opening only: don't add that same opening "
+                              "again or move it back unless she asks. Similar roles, the same title elsewhere, "
+                              "and other openings at that company are all fine to add."},
     "applied_on": {"type": "string", "format": "date", "description": "YYYY-MM-DD."},
     "posted_on": {"type": "string", "format": "date", "description": "When the job was posted, YYYY-MM-DD."},
     "last_update": {"type": "string", "format": "date",
@@ -637,6 +638,13 @@ def call_tool(name, args, today: date) -> dict:
     if name == "add_application":
         data = {k: v for k, v in args.items() if k != "allow_duplicate"}
         result = jobs.add_application(data, today, bool(args.get("allow_duplicate")))
+        if result.get("duplicate") and result["existing"].get("status") == jobs.SKIPPED_STATUS:
+            return {"saved": False, "duplicate": True, "existing": jobs.serialize(result["existing"]),
+                    "message": "Glad skipped an opening with this company and title. Nothing was added yet. "
+                               "Compare the two (job link or job ID, location, posted date; read the skipped one "
+                               "in full with list_applications id). If it is the exact same opening, even on "
+                               "another job board, leave it skipped. If it is a different opening, call "
+                               "add_application again with allow_duplicate true."}
         if result.get("duplicate"):
             return {"saved": False, "duplicate": True, "existing": jobs.serialize(result["existing"]),
                     "message": "This company and role is already in the tracker. Nothing was added. "
