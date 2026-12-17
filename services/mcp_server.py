@@ -59,7 +59,9 @@ INSTRUCTIONS = (
     "(list_applications gives its link as resume_folder) and put the file's Drive link in resume. When Glad taps "
     "Tailor, list_applications shows tailor_requested: fill that role in (read it in full with id). Cover letters "
     "are on demand to save credits: write cover_letter ONLY when cover_requested is true or the posting asks for "
-    "one. Nothing is "
+    "one. For each new 7+ role, also fill hiring_contacts: the likely hiring manager on LinkedIn (name, title, "
+    "profile link), an email only if it is published somewhere (say where; never guess one), and a short "
+    "outreach draft. Nothing is "
     "ever sent: Glad applies on the company's page herself and taps Applied. If list_applications shows "
     "manual_search_requested, Glad pressed Manual Search: run the job search now (roles from the last 24 hours, "
     "7/10 or better, skip openings already tracked), add them, then call finish_manual_search. "
@@ -265,6 +267,26 @@ _JOB_PROPS = {
                        "box; you can't change it.",
         "items": {"type": "object", "properties": {"question": {"type": "string"}, "answer": {"type": "string"}},
                   "required": ["question", "answer"], "additionalProperties": False},
+    },    "hiring_contacts": {
+        "type": "array", "maxItems": jobs.MAX_CONTACTS,
+        "description": "Who Glad could reach out to about this role, shown in the Hiring manager box with copy "
+                       "buttons. Sending replaces the whole list. Best first: the person the posting names, else "
+                       "the likely hiring manager found on LinkedIn (the team lead whose title matches), else the "
+                       "recruiter. email ONLY if it is published (the posting, the company's site, their own "
+                       "public profile) and email_source says where; NEVER guess a name@company pattern. No "
+                       "email = leave it out (the page tells Glad to send a LinkedIn message). draft = a short "
+                       "outreach message (about 120 words, 'Subject: ...' first line when there's an email) from "
+                       "her verified history only. Nothing is ever sent: Glad sends it herself.",
+        "items": {"type": "object", "properties": {
+            "name": {"type": "string"},
+            "title": {"type": "string", "description": "Their job title."},
+            "linkedin_url": {"type": "string", "description": "Their LinkedIn profile, https://."},
+            "email": {"type": "string", "description": "Published email only, never guessed."},
+            "email_source": {"type": "string", "description": "Where the email is published (required with email)."},
+            "basis": {"type": "string", "description": "How sure: 'Named in the posting', 'Best guess from title', "
+                                                       "'Recruiter'."},
+            "draft": {"type": "string", "description": "The outreach draft. Max 5,000 characters."},
+        }, "required": ["name"], "additionalProperties": False},
     },
 }
 

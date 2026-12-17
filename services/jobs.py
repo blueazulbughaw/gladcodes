@@ -50,11 +50,22 @@ FIELDS = {
     "fit_notes": ("text", 5000),
     "cover_letter": ("text", 20000),
     "answers": ("answers", None),
+    # Who to reach out to (by request, Dec 17 2026): the likely hiring manager
+    # Claude found on LinkedIn, with an outreach draft. A list of
+    # {name, title, linkedin_url, email, email_source, basis, draft}. Email
+    # only when it's published somewhere (email_source says where): never a
+    # guessed name@company pattern. Nothing is ever sent; Glad sends it.
+    "hiring_contacts": ("contacts", None),
 }
 # Long text: lists only say it's there (has_<name>); serialize(full=True) has it.
-LONG_FIELDS = ("job_description", "fit_notes", "cover_letter", "answers")
+LONG_FIELDS = ("job_description", "fit_notes", "cover_letter", "answers", "hiring_contacts")
 MAX_ANSWERS = 20
 MAX_ANSWER = 5000
+MAX_CONTACTS = 5
+# contact key -> max length; name is required, the rest optional.
+CONTACT_FIELDS = {"name": 200, "title": 300, "linkedin_url": 1000, "email": 254, "email_source": 500,
+                  "basis": 200, "draft": 5000}
+_EMAIL = re.compile(r"^[^@\s<>\"']+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$")
 APPLIED_STEP = "Applied. Waiting to hear back."
 # Claude sending any of these = it tailored the role (clears the Tailor request).
 TAILOR_FIELDS = {"answers", "resume"}
@@ -75,6 +86,8 @@ def _clean_value(name, value):
     kind, limit = FIELDS[name]
     if kind == "answers":
         return _clean_answers(value)
+    if kind == "contacts":
+        return _clean_contacts(value)
     if value is None or (isinstance(value, str) and not value.strip()):
         if kind == "status":
             raise JobError(f"status must be one of: {', '.join(STATUSES)}")
@@ -146,6 +159,54 @@ def _clean_answers(value):
     return json.dumps(out, ensure_ascii=False) if out else None
 
 
+def _clean_contacts(value):
+    """A list of hiring contacts -> JSON text (None when empty)."""
+    if value in (None, "", []):
+        return None
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            raise JobError("hiring_contacts must be a list of {name, title, linkedin_url, ...}")
+    if not isinstance(value, list):
+        raise JobError("hiring_contacts must be a list of {name, title, linkedin_url, ...}")
+    if len(value) > MAX_CONTACTS:
+        raise JobError(f"too many hiring contacts (max {MAX_CONTACTS})")
+    out = []
+    for number, item in enumerate(value, start=1):
+        if not isinstance(item, dict) or set(item) - set(CONTACT_FIELDS):
+            raise JobError(f"hiring contact {number} may only have: {', '.join(CONTACT_FIELDS)}")
+        texts = {k: item.get(k) or "" for k in CONTACT_FIELDS}
+        if not all(isinstance(v, str) for v in texts.values()):
+            raise JobError(f"hiring contact {number} must be text")
+        texts = {k: v.strip() for k, v in texts.items()}
+        if not texts["name"]:
+            raise JobError(f"hiring contact {number} needs a name")
+        for key, limit in CONTACT_FIELDS.items():
+            if len(texts[key]) > limit:
+                raise JobError(f"hiring contact {number}: {key} is too long (max {limit} characters)")
+        # Shown as a link: only real web addresses, never javascript: etc.
+        if texts["linkedin_url"] and not texts["linkedin_url"].lower().startswith("https://"):
+            raise JobError(f"hiring contact {number}: linkedin_url must start with https://")
+        if texts["email"]:
+            if not _EMAIL.match(texts["email"]):
+                raise JobError(f"hiring contact {number}: email doesn't look like an email address")
+            # Published emails only (Glad, Dec 17 2026): say where it was found.
+            if not texts["email_source"]:
+                raise JobError(f"hiring contact {number}: say where the email is published (email_source); "
+                               "never guess one from a name pattern")
+        out.append({k: v for k, v in texts.items() if v})
+    return json.dumps(out, ensure_ascii=False) if out else None
+
+
+def contacts_of(row):
+    try:
+        value = json.loads((row or {}).get("hiring_contacts") or "[]")
+    except ValueError:
+        return []
+    return [c for c in value if isinstance(c, dict)] if isinstance(value, list) else []
+
+
 def answers_of(row):
     try:
         value = json.loads((row or {}).get("answers") or "[]")
@@ -198,7 +259,12 @@ def serialize(row, full=False):
             out[f"has_{name}"] = bool(row.get(name))
             if not full:
                 continue
-        value = answers_of(row) if name == "answers" else row.get(name)
+        if name == "answers":
+            value = answers_of(row)
+        elif name == "hiring_contacts":
+            value = contacts_of(row)
+        else:
+            value = row.get(name)
         out[name] = value.isoformat() if isinstance(value, date) else value
     out["tailor_requested"] = bool(row.get("tailor_requested_at"))
     out["cover_requested"] = bool(row.get("cover_requested_at"))

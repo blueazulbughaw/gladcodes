@@ -1194,6 +1194,10 @@ a.overview-card { text-decoration: none; color: inherit; }
 .role-question { font-weight: 600 !important; }
 .role-answer-label { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; font-size: 0.82rem; font-weight: 600; color: rgba(var(--navy-rgb), 0.65); }
 .role-answer--new { border-top: 1.5px dashed rgba(var(--navy-rgb), 0.15); }
+.role-contact-name { margin: 0; }
+.role-contact-basis { margin: 0; }
+.role-contact-links { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.role-contact-source { font-weight: 400; }
 .role-resume h2 { margin-bottom: 0.9rem; }
 .role-resume-frame { display: block; width: 100%; height: 540px; border: 1px solid rgba(var(--navy-rgb), 0.1); border-radius: 10px; background: var(--cream); }
 .role-resume-empty {

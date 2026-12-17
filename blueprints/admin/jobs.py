@@ -180,6 +180,7 @@ def _render_view(row, notice=None, error=None, confirm_applied=False):
     resume_link = link_or_none(row.get("resume"))
     preview, download = drive_links(resume_link)
     return render_template("jobs_view.html", row=row, answers=jobs.answers_of(row), resume_link=resume_link,
+                           contacts=jobs.contacts_of(row),
                            fit_sections=jobs.fit_sections(row.get("fit_notes")),
                            resume_preview=preview, resume_download=download or resume_link,
                            status_keys=jobs.STATUS_KEYS, notice=notice, error=error, confirm_applied=confirm_applied,
@@ -190,8 +191,9 @@ def _render_view(row, notice=None, error=None, confirm_applied=False):
 
 @admin_bp.route("/jobs/<int:job_id>", methods=["GET", "POST"])
 def jobs_view(job_id):
-    """The role's page. POST saves the cover letter and the answers (each
-    question, Claude's suggestion and what Glad actually sent)."""
+    """The role's page. POST saves the cover letter, the answers (each
+    question, Claude's suggestion and what Glad actually sent) and any edits
+    to the hiring-contact drafts."""
     row = _row_or_404(job_id)
     if request.method == "GET":
         return _render_view(row)
@@ -203,6 +205,15 @@ def jobs_view(job_id):
     data = {"cover_letter": request.form.get("cover_letter", ""),
             "answers": [{"question": q, "answer": a, "sent": s}
                         for q, a, s in zip(questions, suggested, sent) if q.strip()]}
+    # Glad can tweak an outreach draft before copying it; the rest of each
+    # hiring contact is Claude's and stays as it is.
+    contacts = jobs.contacts_of(row)
+    if contacts:
+        for number, contact in enumerate(contacts, start=1):
+            key = f"contact_draft_{number}"
+            if key in request.form:
+                contact["draft"] = request.form[key]
+        data["hiring_contacts"] = contacts
     try:
         jobs.update_application(job_id, data, local_today())
     except jobs.JobError as err:

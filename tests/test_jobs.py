@@ -270,6 +270,27 @@ class PrepTests(unittest.TestCase):
         self.assertTrue(short["tailor_requested"])
         self.assertEqual(jobs.serialize(row, full=True)["answers"][0]["question"], "Why Acme?")
 
+    def test_hiring_contacts_published_email_only(self):
+        contact = {"name": " Pat Lee ", "title": "Director, Marketing Ops",
+                   "linkedin_url": "https://www.linkedin.com/in/patlee", "basis": "Best guess from title",
+                   "draft": "Hi Pat, ..."}
+        stored = jobs.clean({"hiring_contacts": [contact]}, partial=True)
+        self.assertEqual(json.loads(stored["hiring_contacts"])[0]["name"], "Pat Lee")
+        with_email = {**contact, "email": "pat@acme.example", "email_source": "the job posting"}
+        self.assertIn("pat@acme.example", jobs.clean({"hiring_contacts": [with_email]}, partial=True)["hiring_contacts"])
+        self.assertEqual(jobs.clean({"hiring_contacts": []}, partial=True), {"hiring_contacts": None})
+        for bad in ([{**contact, "email": "pat@acme.example"}],  # no source = a guess
+                    [{**contact, "email": "not an email", "email_source": "posting"}],
+                    [{**contact, "linkedin_url": "javascript:alert(1)"}],
+                    [{**contact, "name": ""}], [{**contact, "phone": "555"}], [contact] * 6, "nope", [{**contact, "draft": 5}]):
+            with self.assertRaises(jobs.JobError, msg=bad):
+                jobs.clean({"hiring_contacts": bad}, partial=True)
+        row = {**ROW, "hiring_contacts": stored["hiring_contacts"]}
+        self.assertTrue(jobs.serialize(row)["has_hiring_contacts"])
+        self.assertNotIn("hiring_contacts", jobs.serialize(row))
+        self.assertEqual(jobs.serialize(row, full=True)["hiring_contacts"][0]["title"], "Director, Marketing Ops")
+        self.assertEqual(jobs.contacts_of({"hiring_contacts": "{bad"}), [])
+
     def test_claude_never_changes_what_glad_sent(self):
         old = [{"question": "Why Acme?", "answer": "Old", "sent": "What I sent"}, {"question": "Q2", "answer": "", "sent": "Mine"}]
         new = [{"question": "Why Acme?", "answer": "Better", "sent": "Claude can't set this"}]
@@ -518,6 +539,27 @@ class PageTests(unittest.TestCase):
         data = mock_update.call_args[0][1]
         self.assertEqual(data["cover_letter"], "Dear team")
         self.assertEqual(data["answers"], [{"question": "Why Acme?", "answer": "Because.", "sent": "Mine."}])
+
+    def test_hiring_manager_box(self):
+        contacts = [{"name": "Pat Lee", "title": "Director", "linkedin_url": "https://www.linkedin.com/in/patlee",
+                     "email": "pat@acme.example", "email_source": "the job posting", "draft": "Hi Pat"},
+                    {"name": "Sam Roe", "basis": "Recruiter", "draft": "Hi Sam"}]
+        row = {**ROW, "hiring_contacts": json.dumps(contacts)}
+        with patch("blueprints.admin.jobs.jobs.get_application", return_value=row):
+            body = self.client.get("/gc-admin/jobs/7").get_data(as_text=True)
+            for text in ("Hiring manager", "Pat Lee", "https://www.linkedin.com/in/patlee", "pat@acme.example",
+                         "found on the job posting", "Hi Pat", "Sam Roe", "Recruiter",
+                         "No public email. Send as a LinkedIn message instead.", 'data-copy-from="contact_draft_2"'):
+                self.assertIn(text, body)
+            with patch("blueprints.admin.jobs.jobs.update_application", return_value=row) as mock_update:
+                self.client.post("/gc-admin/jobs/7", data={"csrf_token": "test-csrf", "cover_letter": "",
+                                                           "contact_draft_2": "Hi Sam, edited"})
+        saved = mock_update.call_args[0][1]["hiring_contacts"]
+        self.assertEqual(saved[0]["draft"], "Hi Pat")
+        self.assertEqual(saved[1]["draft"], "Hi Sam, edited")
+        self.assertEqual(saved[0]["email"], "pat@acme.example")
+        body = self.client.get("/gc-admin/jobs/7").get_data(as_text=True)
+        self.assertIn("Not found yet", body)
 
     def test_edit_form(self):
         with patch("blueprints.admin.jobs.jobs.get_application", return_value={**ROW, "job_description": "We build X."}):
