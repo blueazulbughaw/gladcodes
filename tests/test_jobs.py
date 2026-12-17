@@ -502,7 +502,7 @@ class PageTests(unittest.TestCase):
                "answers": json.dumps([{"question": "Why Acme?", "answer": "Because.", "sent": "Mine."}])}
         with patch("blueprints.admin.jobs.jobs.get_application", return_value=row):
             body = self.client.get("/gc-admin/jobs/7").get_data(as_text=True)
-        for text in ("Tailor again", "Apply to this job", "https://acme.example/jobs/1", "Download resume",
+        for text in ("Tailor again", "Apply for this job", "https://acme.example/jobs/1", "Download resume",
                      "https://drive.google.com/file/d/abcdefghij12/view", "We build rockets.", "Strong match.", "Dear team",
                      "Why Acme?", "Because.", "What I sent", "Mine.", "Posted Nov 28", "on Greenhouse",
                      "Mark as applied", "Open in Drive", 'src="https://drive.google.com/file/d/abcdefghij12/preview"',
@@ -510,6 +510,17 @@ class PageTests(unittest.TestCase):
             self.assertIn(text, body)
         for text in ("Approve", "✨"):
             self.assertNotIn(text, body)
+
+    def test_mark_applied_is_one_tap_in_the_top_row(self):
+        row = {**ROW, "status": "To apply"}
+        with patch("blueprints.admin.jobs.jobs.get_application", return_value=row):
+            body = self.client.get("/gc-admin/jobs/7").get_data(as_text=True)
+        actions = body[body.index('class="role-actions"'):body.index('class="role-grid"')]
+        for text in ("Apply for this job", "Mark as applied", 'name="confirm" value="yes"', "Tailor resume",
+                     "Edit details", "Skip"):
+            self.assertIn(text, actions)
+        self.assertNotIn("Applied on their site?", body)
+        self.assertNotIn("role-step", body)
 
     def test_applied_asks_first_then_records(self):
         with patch("blueprints.admin.jobs.jobs.mark_applied") as mock_applied:
