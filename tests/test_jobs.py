@@ -549,7 +549,8 @@ class PageTests(unittest.TestCase):
             body = self.client.get("/gc-admin/jobs/7").get_data(as_text=True)
             for text in ("Hiring manager", "Pat Lee", "https://www.linkedin.com/in/patlee", "pat@acme.example",
                          "found on the job posting", "Hi Pat", "Sam Roe", "Recruiter",
-                         "No public email. Send as a LinkedIn message instead.", 'data-copy-from="contact_draft_2"'):
+                         "No public email. Send as a LinkedIn message instead.", 'data-copy-from="contact_draft_2"',
+                         'name="contact_draft_2" form="roleForm"', 'name="cover_letter" form="roleForm"'):
                 self.assertIn(text, body)
             with patch("blueprints.admin.jobs.jobs.update_application", return_value=row) as mock_update:
                 self.client.post("/gc-admin/jobs/7", data={"csrf_token": "test-csrf", "cover_letter": "",
@@ -558,6 +559,9 @@ class PageTests(unittest.TestCase):
         self.assertEqual(saved[0]["draft"], "Hi Pat")
         self.assertEqual(saved[1]["draft"], "Hi Sam, edited")
         self.assertEqual(saved[0]["email"], "pat@acme.example")
+        # Cover letter and hiring manager sit under the resume, outside the form tag.
+        self.assertLess(body.index('id="roleForm"'), body.index('class="role-side"'))
+        self.assertLess(body.index('class="role-side"'), body.index('id="hiring-manager"'))
         body = self.client.get("/gc-admin/jobs/7").get_data(as_text=True)
         self.assertIn("Not found yet", body)
 

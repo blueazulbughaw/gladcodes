@@ -93,21 +93,8 @@
         {% endif %}
       </section>
 
-      <form method="post" class="admin-form role-form">
+      <form method="post" class="admin-form role-form" id="roleForm">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-
-        <section class="role-card">
-          <div class="role-card-head">
-            <h2>Cover letter</h2>
-            {% if row.cover_letter %}
-            <button type="button" class="btn-outline btn-small copy-btn" data-copy-from="cover_letter"><i data-lucide="copy"></i> <span>Copy</span></button>
-            {% else %}
-            <button type="submit" class="btn-outline btn-small opens-chat-btn" formaction="{{ url_for('admin.jobs_cover', job_id=row.id) }}" formtarget="_blank" formnovalidate><i data-lucide="mail-plus"></i> Write cover letter</button>
-            {% endif %}
-          </div>
-          {% if row.cover_requested_at and not row.cover_letter %}<p class="role-hint">Claude is writing it in the chat that opened. It shows up here once it's saved (refresh this page). Closed the chat? Tap Write cover letter again.</p>{% elif not row.cover_letter %}<p class="role-hint">Only written when you ask, so no credits are spent on letters you don't need.</p>{% endif %}
-          <textarea id="cover_letter" name="cover_letter" rows="12" maxlength="20000" placeholder="No cover letter yet.">{{ row.cover_letter or '' }}</textarea>
-        </section>
 
         <section class="role-card">
           <h2>Open questions</h2>
@@ -132,39 +119,6 @@
           <p class="role-hint">To remove a question, clear its question box and save.</p>
         </section>
 
-        <section class="role-card" id="hiring-manager">
-          <h2>Hiring manager</h2>
-          {% if contacts %}
-          <p class="role-hint">Found by Claude. Nothing is sent for you: copy the draft and send it yourself.</p>
-          {% for c in contacts %}
-          <div class="role-answer role-contact">
-            <p class="role-contact-name"><strong>{{ c.name }}</strong>{% if c.title %} · {{ c.title }}{% endif %}</p>
-            {% if c.basis %}<p class="role-hint role-contact-basis">{{ c.basis }}</p>{% endif %}
-            {% if c.linkedin_url %}
-            <div class="role-contact-links">
-              <a class="btn-outline btn-small" href="{{ c.linkedin_url }}" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i> LinkedIn profile</a>
-            </div>
-            {% endif %}
-            {% if c.email %}
-            <div class="role-answer-label">
-              <label for="contact_email_{{ loop.index }}">Email{% if c.email_source %} <span class="role-contact-source">(found on {{ c.email_source }})</span>{% endif %}</label>
-              <button type="button" class="btn-outline btn-small copy-btn" data-copy-from="contact_email_{{ loop.index }}"><i data-lucide="copy"></i> <span>Copy</span></button>
-            </div>
-            <input type="text" id="contact_email_{{ loop.index }}" value="{{ c.email }}" readonly>
-            {% else %}
-            <p class="role-hint">No public email. Send as a LinkedIn message instead.</p>
-            {% endif %}
-            <div class="role-answer-label">
-              <label for="contact_draft_{{ loop.index }}">Draft message</label>
-              <button type="button" class="btn-outline btn-small copy-btn" data-copy-from="contact_draft_{{ loop.index }}"><i data-lucide="copy"></i> <span>Copy</span></button>
-            </div>
-            <textarea id="contact_draft_{{ loop.index }}" name="contact_draft_{{ loop.index }}" rows="8" maxlength="5000" placeholder="No draft yet.">{{ c.draft or '' }}</textarea>
-          </div>
-          {% endfor %}
-          {% else %}
-          <p class="role-hint">Not found yet. The morning job run looks up the hiring manager for new roles rated 7 or higher.</p>
-          {% endif %}
-        </section>
 
         <button type="submit" class="btn btn-primary">Save changes</button>
       </form>
@@ -210,6 +164,53 @@
         <p class="role-hint">Resume: {{ row.resume }}</p>
         {% endif %}
       </section>
+      <section class="role-card">
+        <div class="role-card-head">
+          <h2>Cover letter</h2>
+          {% if row.cover_letter %}
+          <button type="button" class="btn-outline btn-small copy-btn" data-copy-from="cover_letter"><i data-lucide="copy"></i> <span>Copy</span></button>
+          {% else %}
+          <button type="submit" form="roleForm" class="btn-outline btn-small opens-chat-btn" formaction="{{ url_for('admin.jobs_cover', job_id=row.id) }}" formtarget="_blank" formnovalidate><i data-lucide="mail-plus"></i> Write cover letter</button>
+          {% endif %}
+        </div>
+        {% if row.cover_requested_at and not row.cover_letter %}<p class="role-hint">Claude is writing it in the chat that opened. It shows up here once it's saved (refresh this page). Closed the chat? Tap Write cover letter again.</p>{% elif not row.cover_letter %}<p class="role-hint">Only written when you ask, so no credits are spent on letters you don't need.</p>{% endif %}
+        <textarea id="cover_letter" name="cover_letter" form="roleForm" rows="12" maxlength="20000" placeholder="No cover letter yet.">{{ row.cover_letter or '' }}</textarea>
+      </section>
+
+      <section class="role-card" id="hiring-manager">
+        <h2>Hiring manager</h2>
+        {% if contacts %}
+        <p class="role-hint">Found by Claude. Nothing is sent for you: copy the draft and send it yourself.</p>
+        {% for c in contacts %}
+        <div class="role-answer role-contact">
+          <p class="role-contact-name"><strong>{{ c.name }}</strong>{% if c.title %} · {{ c.title }}{% endif %}</p>
+          {% if c.basis %}<p class="role-hint role-contact-basis">{{ c.basis }}</p>{% endif %}
+          {% if c.linkedin_url %}
+          <div class="role-contact-links">
+            <a class="btn-outline btn-small" href="{{ c.linkedin_url }}" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i> LinkedIn profile</a>
+          </div>
+          {% endif %}
+          {% if c.email %}
+          <div class="role-answer-label">
+            <label for="contact_email_{{ loop.index }}">Email{% if c.email_source %} <span class="role-contact-source">(found on {{ c.email_source }})</span>{% endif %}</label>
+            <button type="button" class="btn-outline btn-small copy-btn" data-copy-from="contact_email_{{ loop.index }}"><i data-lucide="copy"></i> <span>Copy</span></button>
+          </div>
+          <input type="text" id="contact_email_{{ loop.index }}" value="{{ c.email }}" readonly>
+          {% else %}
+          <p class="role-hint">No public email. Send as a LinkedIn message instead.</p>
+          {% endif %}
+          <div class="role-answer-label">
+            <label for="contact_draft_{{ loop.index }}">Draft message</label>
+            <button type="button" class="btn-outline btn-small copy-btn" data-copy-from="contact_draft_{{ loop.index }}"><i data-lucide="copy"></i> <span>Copy</span></button>
+          </div>
+          <textarea id="contact_draft_{{ loop.index }}" name="contact_draft_{{ loop.index }}" form="roleForm" rows="8" maxlength="5000" placeholder="No draft yet.">{{ c.draft or '' }}</textarea>
+        </div>
+        {% endfor %}
+        {% else %}
+        <p class="role-hint">Not found yet. The morning job run looks up the hiring manager for new roles rated 7 or higher.</p>
+        {% endif %}
+      </section>
+      <button type="submit" form="roleForm" class="btn btn-primary role-side-save">Save changes</button>
     </aside>
   </div>
 </div>

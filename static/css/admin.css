@@ -1156,7 +1156,8 @@ a.overview-card { text-decoration: none; color: inherit; }
 .role-actions form { margin: 0; }
 .role-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 420px); gap: 1.5rem; align-items: start; }
 .role-main { display: grid; gap: 1.25rem; min-width: 0; }
-.role-side { position: sticky; top: 1.25rem; }
+.role-side { display: grid; gap: 1.25rem; }
+.role-side-save { justify-self: start; }
 .role-card { background: var(--card); border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: 1.25rem 1.4rem; min-width: 0; }
 .role-card h2 { margin: 0 0 0.75rem; font-family: var(--font-heading); font-size: 1.05rem; }
 .role-card-head { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem; }
