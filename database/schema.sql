@@ -1089,3 +1089,8 @@ ALTER TABLE checkin_app_state ADD COLUMN IF NOT EXISTS google_email VARCHAR(255)
 -- chat, which calls finish_manual_search through the connector when done.
 ALTER TABLE checkin_app_state ADD COLUMN IF NOT EXISTS job_search_requested_at DATETIME NULL;
 ALTER TABLE checkin_app_state ADD COLUMN IF NOT EXISTS job_search_done_at DATETIME NULL;
+
+-- Hiring manager box on each role (by request, Dec 17 2026): JSON list of
+-- {name, title, linkedin_url, email, email_source, basis, draft}. Published
+-- emails only; Glad sends any outreach herself.
+ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS hiring_contacts MEDIUMTEXT NULL;
