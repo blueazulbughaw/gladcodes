@@ -25,17 +25,32 @@
   {% if notice %}<p class="jobs-notice">{{ notice }}</p>{% endif %}
 
   <div class="role-actions">
-    {% if row.job_url %}<a class="btn btn-primary" href="{{ row.job_url }}" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i> Apply to this job</a>{% endif %}
+    {% if row.job_url %}<a class="btn btn-primary" href="{{ row.job_url }}" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i> Apply for this job</a>{% endif %}
+    {% if row.status == 'To apply' %}
+    {# One tap (Glad, Dec 17 2026): no question first; the Applied card offers Undo. #}
+    <form method="post" action="{{ url_for('admin.jobs_applied', job_id=row.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="confirm" value="yes">
+      <button type="submit" class="btn-outline"><i data-lucide="check"></i> Mark as applied</button>
+    </form>
+    {% endif %}
     <form method="post" action="{{ url_for('admin.jobs_tailor', job_id=row.id) }}"{% if not tailor_on_site %} target="_blank" class="opens-chat"{% endif %}>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <button type="submit" class="btn-outline" {{ 'disabled' if tailor_state in ('running', 'waiting') }}><i data-lucide="wand-2"></i> {{ 'Tailor again' if row.resume else 'Tailor resume' }}</button>
     </form>
     <a class="btn-outline" href="{{ url_for('admin.jobs_edit', job_id=row.id) }}"><i data-lucide="pencil"></i> Edit details</a>
+    {% if row.status == 'To apply' %}
+    <form method="post" action="{{ url_for('admin.jobs_skip', job_id=row.id) }}" class="role-actions-end">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn-outline"><i data-lucide="x"></i> Skip</button>
+    </form>
+    {% endif %}
   </div>
 
   <div class="role-grid">
     <div class="role-main">
-      {# One step: apply on their page, then mark it applied. #}
+      {# Where the role stands (Applied + Undo, Skipped, ...). To apply needs no card: its buttons are in the top row. #}
+      {% if confirm_applied or row.status != 'To apply' %}
       <section class="role-card role-step">
         {% if confirm_applied %}
         <p><strong>Did you press Submit on {{ row.company }}'s own page?</strong> Only say yes once it's really sent.</p>
@@ -44,16 +59,6 @@
           <input type="hidden" name="confirm" value="yes">
           <button type="submit" class="btn btn-primary"><i data-lucide="send"></i> Yes, I applied</button>
           <a href="{{ url_for('admin.jobs_view', job_id=row.id) }}" class="btn-outline">Not yet</a>
-        </form>
-        {% elif row.status == 'To apply' %}
-        <div>
-          <p><strong>Applied on their site?</strong></p>
-          <small>This records the date and time and moves the role to Applications.</small>
-        </div>
-        <form method="post" action="{{ url_for('admin.jobs_applied', job_id=row.id) }}" class="role-step-buttons">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button type="submit" class="btn btn-primary"><i data-lucide="check"></i> Mark as applied</button>
-          <button type="submit" class="btn-outline" formaction="{{ url_for('admin.jobs_skip', job_id=row.id) }}"><i data-lucide="x"></i> Skip</button>
         </form>
         {% elif row.status == 'Skipped' %}
         <p>You skipped this one.</p>
@@ -71,6 +76,7 @@
         <p>{{ row.status }}{% if row.next_step %}: {{ row.next_step }}{% endif %}</p>
         {% endif %}
       </section>
+      {% endif %}
 
       {% if row.fit_notes %}
       <section class="role-card">
