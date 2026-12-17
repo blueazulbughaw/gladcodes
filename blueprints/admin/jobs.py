@@ -140,7 +140,8 @@ def jobs_leads():
     return render_template("jobs_leads.html", skipped=skipped, found_today=found_today, earlier=earlier, total=len(rows),
                            sources=jobs.sources(), source=source, posted=posted, today=today,
                            search=jobs.manual_search_state(), search_wait=request.args.get("search") == "wait",
-                           email_search_url=jobs.EMAIL_SEARCH_URL)
+                           email_search_url=jobs.EMAIL_SEARCH_URL,
+                           backup_search_url=jobs.BACKUP_SEARCH_URL)
 
 
 def _leads_url(**extra):

@@ -589,6 +589,28 @@ EMAIL_SEARCH_PROMPT = (
 )
 EMAIL_SEARCH_URL = "https://claude.ai/new?q=" + quote(EMAIL_SEARCH_PROMPT, safe="")
 
+# Backup Search (by request, Dec 17 2026: "just for desperate thing"): its own
+# button. Lower-paid but real tech roles at small LA-area businesses, fit 5+,
+# kept apart from the main list by "Backup role" on the first line of
+# fit_notes. No cooldown and no flag, like Email Search.
+BACKUP_SEARCH_PROMPT = (
+    "Backup job search: find lower-paid but real tech (STEM) roles I could get hired for now, kept separate "
+    "from my main search. Roles: CRM administrator or specialist (Zoho, HubSpot), IT or systems administrator "
+    "or coordinator, web developer or WordPress, marketing technology or ops coordinator, automation or "
+    "integration specialist, database or data coordinator, implementation or technical project coordinator. "
+    "The duties must be real IT/tech work so they qualify for my OPT (not admin or sales). Focus on small and "
+    "mid-size businesses in the Los Angeles area (on-site or hybrid is fine) or remote, for example "
+    "construction and home-services companies, legal funding companies, law firms, clinics, real estate, "
+    "insurance agencies, nonprofits and schools, but not only those. Any full-time pay is fine. Search every "
+    "board, posted in the last 7 days. Still no contract or staffing-contract roles; flag 'no sponsorship' "
+    "wording. Score honestly; 5/10 or better counts here. Follow Apply to the employer's real page and use "
+    "that link. Leave out openings already in my glad.codes tracker (check list_applications first). Add each "
+    "with add_application, fit_notes starting with the line 'Backup role' (then one 'Label: details' per "
+    "line), and job_description = the posting's full text, word for word. No resumes unless I tap Tailor. "
+    "When done, tell me what you found, with a coverage line (boards searched, any that couldn't be opened)."
+)
+BACKUP_SEARCH_URL = "https://claude.ai/new?q=" + quote(BACKUP_SEARCH_PROMPT, safe="")
+
 
 def manual_search_state(now=None):
     """{requested_at, done_at, pending, can_run, next_at} (UTC, naive)."""
