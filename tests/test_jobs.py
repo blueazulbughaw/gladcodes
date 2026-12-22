@@ -226,6 +226,9 @@ class ConnectorToolTests(unittest.TestCase):
         self.assertIn("job_description", jobs.EMAIL_SEARCH_PROMPT)
         self.assertNotIn("Gmail", jobs.SEARCH_PROMPT)  # boards only; email is its own button
         self.assertIn("Gmail", jobs.EMAIL_SEARCH_PROMPT)
+        for board in ("Dice", "ZipRecruiter", "Remote OK", "Himalayas", "Jobicy", "Working Nomads", "Jobspresso",
+                      "SkipTheDrive", "Dynamite Jobs", "Remotive", "We Work Remotely"):
+            self.assertIn(board, jobs.SEARCH_PROMPT)
         for text in ("Backup role", "job_description", "no contract", "5/10", "OPT", "list_applications"):
             self.assertIn(text, jobs.BACKUP_SEARCH_PROMPT)
 
