@@ -7,7 +7,9 @@ found today in their own section) and Applications (/jobs, Applied and
 after). Each role has its own page (/jobs/<id>) with Claude's prep: the
 posting, fit notes, cover letter, the tailored resume (previewed from
 Drive) and answers to open questions. Glad applies on the company's own
-page, then taps Mark as applied, which moves the role to Applications."""
+page, then taps Mark as applied, which moves the role to Applications. Skip
+on a lead moves it there too, into its own Skipped section; rejected roles
+have their own section as well."""
 import re
 from zoneinfo import ZoneInfo
 
@@ -92,7 +94,9 @@ def found_on(created_at):
 
 
 def _render_list(import_result=None, error=None):
-    """Applications: roles Glad has applied to (Applied and after)."""
+    """Applications: roles Glad has applied to (Applied and after), with
+    skipped and rejected ones in their own sections below. Picking a status
+    shows just that one."""
     status = request.args.get("status")
     if status not in jobs.APPLIED_STATUSES:
         status = None
@@ -101,7 +105,11 @@ def _render_list(import_result=None, error=None):
     counts = jobs.status_counts()
     rows = jobs.list_applications(status=status, source=source, posted_days=jobs.POSTED_WITHIN.get(posted),
                                   today=local_today(), applied_only=True, sort=sort, direction=direction)
-    return render_template("jobs.html", rows=rows, counts=counts, status=status, statuses=jobs.APPLIED_STATUSES,
+    sections = []
+    if not status:
+        sections = [(s, [r for r in rows if r["status"] == s]) for s in jobs.SECTION_STATUSES]
+        rows = [r for r in rows if r["status"] not in jobs.SECTION_STATUSES]
+    return render_template("jobs.html", rows=rows, sections=sections, counts=counts, status=status, statuses=jobs.APPLIED_STATUSES,
                            total=sum(counts[s] for s in jobs.APPLIED_STATUSES), status_keys=jobs.STATUS_KEYS,
                            sources=jobs.sources(), source=source, posted=posted, sort=sort, direction=direction,
                            sort_defaults={k: v[1] for k, v in jobs.SORTS.items()},
@@ -125,10 +133,38 @@ def jobs_leads():
                                   today=today, newest_found=True)
     found_today = [r for r in rows if found_on(r.get("created_at")) == today]
     earlier = [r for r in rows if found_on(r.get("created_at")) != today]
-    return render_template("jobs_leads.html", found_today=found_today, earlier=earlier, total=len(rows),
+    skipped_id = request.args.get("skipped", type=int)
+    skipped = jobs.get_application(skipped_id) if skipped_id else None
+    if skipped and skipped["status"] != jobs.SKIPPED_STATUS:
+        skipped = None
+    return render_template("jobs_leads.html", skipped=skipped, found_today=found_today, earlier=earlier, total=len(rows),
                            sources=jobs.sources(), source=source, posted=posted, today=today,
                            search=jobs.manual_search_state(), search_wait=request.args.get("search") == "wait",
-                           email_search_url=jobs.EMAIL_SEARCH_URL)
+                           email_search_url=jobs.EMAIL_SEARCH_URL,
+                           backup_search_url=jobs.BACKUP_SEARCH_URL)
+
+
+def _leads_url(**extra):
+    """Job leads, keeping the filters the form was sent with."""
+    posted = request.form.get("posted")
+    return url_for("admin.jobs_leads", source=request.form.get("source") or None,
+                   posted=posted if posted in jobs.POSTED_WITHIN else None, **extra)
+
+
+@admin_bp.route("/jobs/<int:job_id>/skip", methods=["POST"])
+def jobs_skip(job_id):
+    """Skip a lead: moves it to Skipped on Applications. Job leads then
+    offers Undo, in case it was a mistaken tap."""
+    _row_or_404(job_id)
+    done = jobs.skip_lead(job_id, local_today())
+    return redirect(_leads_url(skipped=job_id if done else None))
+
+
+@admin_bp.route("/jobs/<int:job_id>/unskip", methods=["POST"])
+def jobs_unskip(job_id):
+    _row_or_404(job_id)
+    jobs.undo_skip(job_id, local_today())
+    return redirect(_leads_url())
 
 
 @admin_bp.route("/jobs/leads/search", methods=["POST"])
@@ -145,6 +181,7 @@ def _render_view(row, notice=None, error=None, confirm_applied=False):
     resume_link = link_or_none(row.get("resume"))
     preview, download = drive_links(resume_link)
     return render_template("jobs_view.html", row=row, answers=jobs.answers_of(row), resume_link=resume_link,
+                           contacts=jobs.contacts_of(row),
                            fit_sections=jobs.fit_sections(row.get("fit_notes")),
                            resume_preview=preview, resume_download=download or resume_link,
                            status_keys=jobs.STATUS_KEYS, notice=notice, error=error, confirm_applied=confirm_applied,
@@ -155,8 +192,9 @@ def _render_view(row, notice=None, error=None, confirm_applied=False):
 
 @admin_bp.route("/jobs/<int:job_id>", methods=["GET", "POST"])
 def jobs_view(job_id):
-    """The role's page. POST saves the cover letter and the answers (each
-    question, Claude's suggestion and what Glad actually sent)."""
+    """The role's page. POST saves the cover letter, the answers (each
+    question, Claude's suggestion and what Glad actually sent) and any edits
+    to the hiring-contact drafts."""
     row = _row_or_404(job_id)
     if request.method == "GET":
         return _render_view(row)
@@ -168,6 +206,15 @@ def jobs_view(job_id):
     data = {"cover_letter": request.form.get("cover_letter", ""),
             "answers": [{"question": q, "answer": a, "sent": s}
                         for q, a, s in zip(questions, suggested, sent) if q.strip()]}
+    # Glad can tweak an outreach draft before copying it; the rest of each
+    # hiring contact is Claude's and stays as it is.
+    contacts = jobs.contacts_of(row)
+    if contacts:
+        for number, contact in enumerate(contacts, start=1):
+            key = f"contact_draft_{number}"
+            if key in request.form:
+                contact["draft"] = request.form[key]
+        data["hiring_contacts"] = contacts
     try:
         jobs.update_application(job_id, data, local_today())
     except jobs.JobError as err:

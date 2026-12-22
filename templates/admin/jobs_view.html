@@ -25,17 +25,32 @@
   {% if notice %}<p class="jobs-notice">{{ notice }}</p>{% endif %}
 
   <div class="role-actions">
-    {% if row.job_url %}<a class="btn btn-primary" href="{{ row.job_url }}" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i> Apply to this job</a>{% endif %}
+    {% if row.job_url %}<a class="btn btn-primary" href="{{ row.job_url }}" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i> Apply for this job</a>{% endif %}
+    {% if row.status == 'To apply' %}
+    {# One tap (Glad, Dec 17 2026): no question first; the Applied card offers Undo. #}
+    <form method="post" action="{{ url_for('admin.jobs_applied', job_id=row.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="confirm" value="yes">
+      <button type="submit" class="btn-outline"><i data-lucide="check"></i> Mark as applied</button>
+    </form>
+    {% endif %}
     <form method="post" action="{{ url_for('admin.jobs_tailor', job_id=row.id) }}"{% if not tailor_on_site %} target="_blank" class="opens-chat"{% endif %}>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <button type="submit" class="btn-outline" {{ 'disabled' if tailor_state in ('running', 'waiting') }}><i data-lucide="wand-2"></i> {{ 'Tailor again' if row.resume else 'Tailor resume' }}</button>
     </form>
     <a class="btn-outline" href="{{ url_for('admin.jobs_edit', job_id=row.id) }}"><i data-lucide="pencil"></i> Edit details</a>
+    {% if row.status == 'To apply' %}
+    <form method="post" action="{{ url_for('admin.jobs_skip', job_id=row.id) }}" class="role-actions-end">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn-outline"><i data-lucide="x"></i> Skip</button>
+    </form>
+    {% endif %}
   </div>
 
   <div class="role-grid">
     <div class="role-main">
-      {# One step: apply on their page, then mark it applied. #}
+      {# Where the role stands (Applied + Undo, Skipped, ...). To apply needs no card: its buttons are in the top row. #}
+      {% if confirm_applied or row.status != 'To apply' %}
       <section class="role-card role-step">
         {% if confirm_applied %}
         <p><strong>Did you press Submit on {{ row.company }}'s own page?</strong> Only say yes once it's really sent.</p>
@@ -45,14 +60,11 @@
           <button type="submit" class="btn btn-primary"><i data-lucide="send"></i> Yes, I applied</button>
           <a href="{{ url_for('admin.jobs_view', job_id=row.id) }}" class="btn-outline">Not yet</a>
         </form>
-        {% elif row.status == 'To apply' %}
-        <div>
-          <p><strong>Applied on their site?</strong></p>
-          <small>This records the date and time and moves the role to Applications.</small>
-        </div>
-        <form method="post" action="{{ url_for('admin.jobs_applied', job_id=row.id) }}">
+        {% elif row.status == 'Skipped' %}
+        <p>You skipped this one.</p>
+        <form method="post" action="{{ url_for('admin.jobs_unskip', job_id=row.id) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button type="submit" class="btn btn-primary"><i data-lucide="check"></i> Mark as applied</button>
+          <button type="submit" class="btn-outline"><i data-lucide="undo-2"></i> Back to Job leads</button>
         </form>
         {% elif row.status == 'Applied' %}
         <p>Applied{% if row.applied_at %} {{ row.applied_at|local_time }}{% elif row.applied_on %} {{ day(row.applied_on) }}{% endif %}.</p>
@@ -64,6 +76,7 @@
         <p>{{ row.status }}{% if row.next_step %}: {{ row.next_step }}{% endif %}</p>
         {% endif %}
       </section>
+      {% endif %}
 
       {% if row.fit_notes %}
       <section class="role-card">
@@ -86,21 +99,8 @@
         {% endif %}
       </section>
 
-      <form method="post" class="admin-form role-form">
+      <form method="post" class="admin-form role-form" id="roleForm">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-
-        <section class="role-card">
-          <div class="role-card-head">
-            <h2>Cover letter</h2>
-            {% if row.cover_letter %}
-            <button type="button" class="btn-outline btn-small copy-btn" data-copy-from="cover_letter"><i data-lucide="copy"></i> <span>Copy</span></button>
-            {% else %}
-            <button type="submit" class="btn-outline btn-small opens-chat-btn" formaction="{{ url_for('admin.jobs_cover', job_id=row.id) }}" formtarget="_blank" formnovalidate><i data-lucide="mail-plus"></i> Write cover letter</button>
-            {% endif %}
-          </div>
-          {% if row.cover_requested_at and not row.cover_letter %}<p class="role-hint">Claude is writing it in the chat that opened. It shows up here once it's saved (refresh this page). Closed the chat? Tap Write cover letter again.</p>{% elif not row.cover_letter %}<p class="role-hint">Only written when you ask, so no credits are spent on letters you don't need.</p>{% endif %}
-          <textarea id="cover_letter" name="cover_letter" rows="12" maxlength="20000" placeholder="No cover letter yet.">{{ row.cover_letter or '' }}</textarea>
-        </section>
 
         <section class="role-card">
           <h2>Open questions</h2>
@@ -124,6 +124,7 @@
           </div>
           <p class="role-hint">To remove a question, clear its question box and save.</p>
         </section>
+
 
         <button type="submit" class="btn btn-primary">Save changes</button>
       </form>
@@ -169,6 +170,53 @@
         <p class="role-hint">Resume: {{ row.resume }}</p>
         {% endif %}
       </section>
+      <section class="role-card">
+        <div class="role-card-head">
+          <h2>Cover letter</h2>
+          {% if row.cover_letter %}
+          <button type="button" class="btn-outline btn-small copy-btn" data-copy-from="cover_letter"><i data-lucide="copy"></i> <span>Copy</span></button>
+          {% else %}
+          <button type="submit" form="roleForm" class="btn-outline btn-small opens-chat-btn" formaction="{{ url_for('admin.jobs_cover', job_id=row.id) }}" formtarget="_blank" formnovalidate><i data-lucide="mail-plus"></i> Write cover letter</button>
+          {% endif %}
+        </div>
+        {% if row.cover_requested_at and not row.cover_letter %}<p class="role-hint">Claude is writing it in the chat that opened. It shows up here once it's saved (refresh this page). Closed the chat? Tap Write cover letter again.</p>{% elif not row.cover_letter %}<p class="role-hint">Only written when you ask, so no credits are spent on letters you don't need.</p>{% endif %}
+        <textarea id="cover_letter" name="cover_letter" form="roleForm" rows="12" maxlength="20000" placeholder="No cover letter yet.">{{ row.cover_letter or '' }}</textarea>
+      </section>
+
+      <section class="role-card" id="hiring-manager">
+        <h2>Hiring manager</h2>
+        {% if contacts %}
+        <p class="role-hint">Found by Claude. Nothing is sent for you: copy the draft and send it yourself.</p>
+        {% for c in contacts %}
+        <div class="role-answer role-contact">
+          <p class="role-contact-name"><strong>{{ c.name }}</strong>{% if c.title %} · {{ c.title }}{% endif %}</p>
+          {% if c.basis %}<p class="role-hint role-contact-basis">{{ c.basis }}</p>{% endif %}
+          {% if c.linkedin_url %}
+          <div class="role-contact-links">
+            <a class="btn-outline btn-small" href="{{ c.linkedin_url }}" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i> LinkedIn profile</a>
+          </div>
+          {% endif %}
+          {% if c.email %}
+          <div class="role-answer-label">
+            <label for="contact_email_{{ loop.index }}">Email{% if c.email_source %} <span class="role-contact-source">(found on {{ c.email_source }})</span>{% endif %}</label>
+            <button type="button" class="btn-outline btn-small copy-btn" data-copy-from="contact_email_{{ loop.index }}"><i data-lucide="copy"></i> <span>Copy</span></button>
+          </div>
+          <input type="text" id="contact_email_{{ loop.index }}" value="{{ c.email }}" readonly>
+          {% else %}
+          <p class="role-hint">No public email. Send as a LinkedIn message instead.</p>
+          {% endif %}
+          <div class="role-answer-label">
+            <label for="contact_draft_{{ loop.index }}">Draft message</label>
+            <button type="button" class="btn-outline btn-small copy-btn" data-copy-from="contact_draft_{{ loop.index }}"><i data-lucide="copy"></i> <span>Copy</span></button>
+          </div>
+          <textarea id="contact_draft_{{ loop.index }}" name="contact_draft_{{ loop.index }}" form="roleForm" rows="8" maxlength="5000" placeholder="No draft yet.">{{ c.draft or '' }}</textarea>
+        </div>
+        {% endfor %}
+        {% else %}
+        <p class="role-hint">Not found yet. The morning job run looks up the hiring manager for new roles rated 7 or higher.</p>
+        {% endif %}
+      </section>
+      <button type="submit" form="roleForm" class="btn btn-primary role-side-save">Save changes</button>
     </aside>
   </div>
 </div>

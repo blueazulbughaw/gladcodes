@@ -4,6 +4,8 @@
 
 {% macro day(d) %}{% if d %}{{ d.strftime('%b') }} {{ d.day }}{% endif %}{% endmacro %}
 
+{% macro hidden_fields() %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% if source %}<input type="hidden" name="source" value="{{ source }}">{% endif %}{% if posted %}<input type="hidden" name="posted" value="{{ posted }}">{% endif %}{% endmacro %}
+
 {% macro lead_card(r) %}
 <article class="lead-card">
   <a class="lead-card-body" href="{{ url_for('admin.jobs_view', job_id=r.id) }}">
@@ -25,7 +27,13 @@
     {% else %}
     <span class="lead-state"><i data-lucide="file"></i>No tailored resume yet</span>
     {% endif %}
-    <a class="btn-outline" href="{{ url_for('admin.jobs_view', job_id=r.id) }}">View role <i data-lucide="arrow-right"></i></a>
+    <div class="lead-card-buttons">
+      <form method="post" action="{{ url_for('admin.jobs_skip', job_id=r.id) }}">
+        {{ hidden_fields() }}
+        <button type="submit" class="btn-outline btn-small" aria-label="Skip {{ r.role }} at {{ r.company }}"><i data-lucide="x"></i> Skip</button>
+      </form>
+      <a class="btn-outline btn-small" href="{{ url_for('admin.jobs_view', job_id=r.id) }}">View role <i data-lucide="arrow-right"></i></a>
+    </div>
   </div>
 </article>
 {% endmacro %}
@@ -35,7 +43,7 @@
   <div class="admin-page-header">
     <div>
       <h1>Job leads</h1>
-      <span class="admin-meta">Roles found for you that you haven't applied to yet. Once you apply, mark it applied and it moves to Applications.</span>
+      <span class="admin-meta">Roles found for you that you haven't applied to yet. Once you apply, mark it applied and it moves to Applications. Not for you? Skip it.</span>
     </div>
     <div class="lead-actions">
       {% if search.can_run %}
@@ -47,11 +55,20 @@
       <button type="button" class="btn-outline" disabled title="Once every 8 hours"><i data-lucide="search"></i> Manual Search</button>
       {% endif %}
       <a class="btn-outline" href="{{ email_search_url }}" target="_blank" rel="noopener noreferrer"><i data-lucide="mail-search"></i> Email Search</a>
+      <a class="btn-outline" href="{{ backup_search_url }}" target="_blank" rel="noopener noreferrer" title="Lower-paid tech roles at small LA-area businesses"><i data-lucide="life-buoy"></i> Backup Search</a>
       <a class="btn btn-primary" href="{{ url_for('admin.jobs_new') }}"><i data-lucide="plus"></i> Add a lead</a>
     </div>
   </div>
   {% if search_wait or not search.can_run %}
   <p class="role-hint manual-search-note">{% if search.pending %}A manual search is running in Claude (started {{ search.requested_at|local_time }}). {% elif search.done_at and search.requested_at and search.done_at >= search.requested_at %}Last manual search finished {{ search.done_at|local_time }}. {% endif %}Manual Search works once every 8 hours; next one from {{ search.next_at|local_time }}.</p>
+  {% endif %}
+
+  {% if skipped %}
+  <form method="post" action="{{ url_for('admin.jobs_unskip', job_id=skipped.id) }}" class="jobs-notice lead-skipped" role="status">
+    {{ hidden_fields() }}
+    <span>Skipped {{ skipped.company }}, {{ skipped.role }}. It's in <a href="{{ url_for('admin.jobs_index') }}#skipped">Skipped on Applications</a>.</span>
+    <button type="submit" class="btn-outline btn-small"><i data-lucide="undo-2"></i> Undo</button>
+  </form>
   {% endif %}
 
   <form method="get" class="jobs-more-filters" aria-label="Filters">

@@ -15,11 +15,14 @@ from urllib.parse import quote
 
 from database.db import execute, execute_count, query, query_one, utc_now
 
-STATUSES = ("To apply", "Applied", "Interviewing", "Offer", "Rejected", "Withdrawn")
+STATUSES = ("To apply", "Applied", "Interviewing", "Offer", "Rejected", "Withdrawn", "Skipped")
 # CSS modifier per status (admin.css .job-status--<key>)
 STATUS_KEYS = {s: s.lower().replace(" ", "-") for s in STATUSES}
 LEAD_STATUS = "To apply"  # Job leads page; everything after it is on Applications
 APPLIED_STATUSES = tuple(s for s in STATUSES if s != LEAD_STATUS)
+SKIPPED_STATUS = "Skipped"  # a lead Glad passed on (Skip on Job leads)
+# Shown in their own sections below the main Applications list.
+SECTION_STATUSES = (SKIPPED_STATUS, "Rejected")
 
 # column -> (kind, max length / range)
 FIELDS = {
@@ -47,11 +50,22 @@ FIELDS = {
     "fit_notes": ("text", 5000),
     "cover_letter": ("text", 20000),
     "answers": ("answers", None),
+    # Who to reach out to (by request, Dec 17 2026): the likely hiring manager
+    # Claude found on LinkedIn, with an outreach draft. A list of
+    # {name, title, linkedin_url, email, email_source, basis, draft}. Email
+    # only when it's published somewhere (email_source says where): never a
+    # guessed name@company pattern. Nothing is ever sent; Glad sends it.
+    "hiring_contacts": ("contacts", None),
 }
 # Long text: lists only say it's there (has_<name>); serialize(full=True) has it.
-LONG_FIELDS = ("job_description", "fit_notes", "cover_letter", "answers")
+LONG_FIELDS = ("job_description", "fit_notes", "cover_letter", "answers", "hiring_contacts")
 MAX_ANSWERS = 20
 MAX_ANSWER = 5000
+MAX_CONTACTS = 5
+# contact key -> max length; name is required, the rest optional.
+CONTACT_FIELDS = {"name": 200, "title": 300, "linkedin_url": 1000, "email": 254, "email_source": 500,
+                  "basis": 200, "draft": 5000}
+_EMAIL = re.compile(r"^[^@\s<>\"']+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$")
 APPLIED_STEP = "Applied. Waiting to hear back."
 # Claude sending any of these = it tailored the role (clears the Tailor request).
 TAILOR_FIELDS = {"answers", "resume"}
@@ -72,6 +86,8 @@ def _clean_value(name, value):
     kind, limit = FIELDS[name]
     if kind == "answers":
         return _clean_answers(value)
+    if kind == "contacts":
+        return _clean_contacts(value)
     if value is None or (isinstance(value, str) and not value.strip()):
         if kind == "status":
             raise JobError(f"status must be one of: {', '.join(STATUSES)}")
@@ -143,6 +159,54 @@ def _clean_answers(value):
     return json.dumps(out, ensure_ascii=False) if out else None
 
 
+def _clean_contacts(value):
+    """A list of hiring contacts -> JSON text (None when empty)."""
+    if value in (None, "", []):
+        return None
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            raise JobError("hiring_contacts must be a list of {name, title, linkedin_url, ...}")
+    if not isinstance(value, list):
+        raise JobError("hiring_contacts must be a list of {name, title, linkedin_url, ...}")
+    if len(value) > MAX_CONTACTS:
+        raise JobError(f"too many hiring contacts (max {MAX_CONTACTS})")
+    out = []
+    for number, item in enumerate(value, start=1):
+        if not isinstance(item, dict) or set(item) - set(CONTACT_FIELDS):
+            raise JobError(f"hiring contact {number} may only have: {', '.join(CONTACT_FIELDS)}")
+        texts = {k: item.get(k) or "" for k in CONTACT_FIELDS}
+        if not all(isinstance(v, str) for v in texts.values()):
+            raise JobError(f"hiring contact {number} must be text")
+        texts = {k: v.strip() for k, v in texts.items()}
+        if not texts["name"]:
+            raise JobError(f"hiring contact {number} needs a name")
+        for key, limit in CONTACT_FIELDS.items():
+            if len(texts[key]) > limit:
+                raise JobError(f"hiring contact {number}: {key} is too long (max {limit} characters)")
+        # Shown as a link: only real web addresses, never javascript: etc.
+        if texts["linkedin_url"] and not texts["linkedin_url"].lower().startswith("https://"):
+            raise JobError(f"hiring contact {number}: linkedin_url must start with https://")
+        if texts["email"]:
+            if not _EMAIL.match(texts["email"]):
+                raise JobError(f"hiring contact {number}: email doesn't look like an email address")
+            # Published emails only (Glad, Dec 17 2026): say where it was found.
+            if not texts["email_source"]:
+                raise JobError(f"hiring contact {number}: say where the email is published (email_source); "
+                               "never guess one from a name pattern")
+        out.append({k: v for k, v in texts.items() if v})
+    return json.dumps(out, ensure_ascii=False) if out else None
+
+
+def contacts_of(row):
+    try:
+        value = json.loads((row or {}).get("hiring_contacts") or "[]")
+    except ValueError:
+        return []
+    return [c for c in value if isinstance(c, dict)] if isinstance(value, list) else []
+
+
 def answers_of(row):
     try:
         value = json.loads((row or {}).get("answers") or "[]")
@@ -195,7 +259,12 @@ def serialize(row, full=False):
             out[f"has_{name}"] = bool(row.get(name))
             if not full:
                 continue
-        value = answers_of(row) if name == "answers" else row.get(name)
+        if name == "answers":
+            value = answers_of(row)
+        elif name == "hiring_contacts":
+            value = contacts_of(row)
+        else:
+            value = row.get(name)
         out[name] = value.isoformat() if isinstance(value, date) else value
     out["tailor_requested"] = bool(row.get("tailor_requested_at"))
     out["cover_requested"] = bool(row.get("cover_requested_at"))
@@ -281,9 +350,11 @@ def get_application(job_id):
 
 
 def find_duplicate(company, role):
-    """Same company + role (the table's collation ignores case)."""
-    return query_one("SELECT * FROM job_applications WHERE company = %s AND role = %s LIMIT 1",
-                     (company.strip(), role.strip()))
+    """Same company + role (the table's collation ignores case). A live row
+    comes before a skipped one, which only rules out that exact opening."""
+    return query_one("SELECT * FROM job_applications WHERE company = %s AND role = %s "
+                     "ORDER BY status = %s, id DESC LIMIT 1",
+                     (company.strip(), role.strip(), SKIPPED_STATUS))
 
 
 def sources():
@@ -355,6 +426,10 @@ def update_application(job_id, data, today, extra=None):
         if "applied_on" not in values:
             values["applied_on"] = None
         values["applied_at"] = None
+    # Skipped = nothing left for Claude to prepare: drop any open request.
+    if values.get("status") == SKIPPED_STATUS:
+        values["tailor_requested_at"] = None
+        values["cover_requested_at"] = None
     values.setdefault("last_update", today)
     values.update(extra or {})
     values["updated_at"] = utc_now()
@@ -407,6 +482,25 @@ def undo_applied(job_id, today):
     next_step = row.get("next_step")
     update_application(job_id, {"status": "To apply", "next_step": None if next_step == APPLIED_STEP else next_step},
                        today)
+    return True
+
+
+def skip_lead(job_id, today):
+    """Glad passed on a lead: it moves to Skipped on Applications. Only from
+    To apply (an application she already sent is never skipped). -> bool."""
+    row = get_application(job_id)
+    if not row or row.get("status") != LEAD_STATUS:
+        return False
+    update_application(job_id, {"status": SKIPPED_STATUS}, today)
+    return True
+
+
+def undo_skip(job_id, today):
+    """Put a skipped role back on Job leads. -> bool."""
+    row = get_application(job_id)
+    if not row or row.get("status") != SKIPPED_STATUS:
+        return False
+    update_application(job_id, {"status": LEAD_STATUS}, today)
     return True
 
 
@@ -463,7 +557,9 @@ def import_json(raw_bytes):
 SEARCH_COOLDOWN = timedelta(hours=8)
 _ADD_RULES = (
     "Follow all my job search rules (no contract roles, 7/10 or better, follow Apply to the employer's real "
-    "page and use that link). Skip roles already in my glad.codes tracker (check list_applications first). "
+    "page and use that link). Leave out openings already in my glad.codes tracker (check list_applications first). "
+    "A Skipped one rules out only that exact opening: similar roles, the same title elsewhere and other openings "
+    "at that company are fine. "
     "Add each new role with add_application. Every role MUST include job_description: the posting's full "
     "text, word for word, from the employer's own page (fit_notes as one 'Label: details' per line). "
 )
@@ -496,6 +592,28 @@ EMAIL_SEARCH_PROMPT = (
     "be opened)."
 )
 EMAIL_SEARCH_URL = "https://claude.ai/new?q=" + quote(EMAIL_SEARCH_PROMPT, safe="")
+
+# Backup Search (by request, Dec 17 2026: "just for desperate thing"): its own
+# button. Lower-paid but real tech roles at small LA-area businesses, fit 5+,
+# kept apart from the main list by "Backup role" on the first line of
+# fit_notes. No cooldown and no flag, like Email Search.
+BACKUP_SEARCH_PROMPT = (
+    "Backup job search: find lower-paid but real tech (STEM) roles I could get hired for now, kept separate "
+    "from my main search. Roles: CRM administrator or specialist (Zoho, HubSpot), IT or systems administrator "
+    "or coordinator, web developer or WordPress, marketing technology or ops coordinator, automation or "
+    "integration specialist, database or data coordinator, implementation or technical project coordinator. "
+    "The duties must be real IT/tech work so they qualify for my OPT (not admin or sales). Focus on small and "
+    "mid-size businesses in the Los Angeles area (on-site or hybrid is fine) or remote, for example "
+    "construction and home-services companies, legal funding companies, law firms, clinics, real estate, "
+    "insurance agencies, nonprofits and schools, but not only those. Any full-time pay is fine. Search every "
+    "board, posted in the last 7 days. Still no contract or staffing-contract roles; flag 'no sponsorship' "
+    "wording. Score honestly; 5/10 or better counts here. Follow Apply to the employer's real page and use "
+    "that link. Leave out openings already in my glad.codes tracker (check list_applications first). Add each "
+    "with add_application, fit_notes starting with the line 'Backup role' (then one 'Label: details' per "
+    "line), and job_description = the posting's full text, word for word. No resumes unless I tap Tailor. "
+    "When done, tell me what you found, with a coverage line (boards searched, any that couldn't be opened)."
+)
+BACKUP_SEARCH_URL = "https://claude.ai/new?q=" + quote(BACKUP_SEARCH_PROMPT, safe="")
 
 
 def manual_search_state(now=None):

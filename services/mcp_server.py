@@ -59,10 +59,12 @@ INSTRUCTIONS = (
     "(list_applications gives its link as resume_folder) and put the file's Drive link in resume. When Glad taps "
     "Tailor, list_applications shows tailor_requested: fill that role in (read it in full with id). Cover letters "
     "are on demand to save credits: write cover_letter ONLY when cover_requested is true or the posting asks for "
-    "one. Nothing is "
+    "one. For each new 7+ role, also fill hiring_contacts: the likely hiring manager on LinkedIn (name, title, "
+    "profile link), an email only if it is published somewhere (say where; never guess one), and a short "
+    "outreach draft. Nothing is "
     "ever sent: Glad applies on the company's page herself and taps Applied. If list_applications shows "
     "manual_search_requested, Glad pressed Manual Search: run the job search now (roles from the last 24 hours, "
-    "7/10 or better, skip ones already tracked), add them, then call finish_manual_search. "
+    "7/10 or better, skip openings already tracked), add them, then call finish_manual_search. "
     "Resume sources (what every tailored resume is built from) live on the site: get_resume_sources reads them "
     "(career history, bullet bank, About me rules, master resume text). Read them before tailoring. Whenever you "
     "change Glad's career history file, bullet bank or resume rules in the project, push the whole new version "
@@ -234,7 +236,10 @@ _JOB_PROPS = {
     "pay_min": {"type": "integer", "description": "Yearly pay in dollars, low end."},
     "pay_max": {"type": "integer", "description": "Yearly pay in dollars, high end."},
     "fit": {"type": "integer", "minimum": 1, "maximum": 10, "description": "Fit score 1-10."},
-    "status": {"type": "string", "enum": list(jobs.STATUSES)},
+    "status": {"type": "string", "enum": list(jobs.STATUSES),
+               "description": "Skipped = Glad passed on that exact job opening only: don't add that same opening "
+                              "again or move it back unless she asks. Similar roles, the same title elsewhere, "
+                              "and other openings at that company are all fine to add."},
     "applied_on": {"type": "string", "format": "date", "description": "YYYY-MM-DD."},
     "posted_on": {"type": "string", "format": "date", "description": "When the job was posted, YYYY-MM-DD."},
     "last_update": {"type": "string", "format": "date",
@@ -262,6 +267,26 @@ _JOB_PROPS = {
                        "box; you can't change it.",
         "items": {"type": "object", "properties": {"question": {"type": "string"}, "answer": {"type": "string"}},
                   "required": ["question", "answer"], "additionalProperties": False},
+    },    "hiring_contacts": {
+        "type": "array", "maxItems": jobs.MAX_CONTACTS,
+        "description": "Who Glad could reach out to about this role, shown in the Hiring manager box with copy "
+                       "buttons. Sending replaces the whole list. Best first: the person the posting names, else "
+                       "the likely hiring manager found on LinkedIn (the team lead whose title matches), else the "
+                       "recruiter. email ONLY if it is published (the posting, the company's site, their own "
+                       "public profile) and email_source says where; NEVER guess a name@company pattern. No "
+                       "email = leave it out (the page tells Glad to send a LinkedIn message). draft = a short "
+                       "outreach message (about 120 words, 'Subject: ...' first line when there's an email) from "
+                       "her verified history only. Nothing is ever sent: Glad sends it herself.",
+        "items": {"type": "object", "properties": {
+            "name": {"type": "string"},
+            "title": {"type": "string", "description": "Their job title."},
+            "linkedin_url": {"type": "string", "description": "Their LinkedIn profile, https://."},
+            "email": {"type": "string", "description": "Published email only, never guessed."},
+            "email_source": {"type": "string", "description": "Where the email is published (required with email)."},
+            "basis": {"type": "string", "description": "How sure: 'Named in the posting', 'Best guess from title', "
+                                                       "'Recruiter'."},
+            "draft": {"type": "string", "description": "The outreach draft. Max 5,000 characters."},
+        }, "required": ["name"], "additionalProperties": False},
     },
 }
 
@@ -635,6 +660,13 @@ def call_tool(name, args, today: date) -> dict:
     if name == "add_application":
         data = {k: v for k, v in args.items() if k != "allow_duplicate"}
         result = jobs.add_application(data, today, bool(args.get("allow_duplicate")))
+        if result.get("duplicate") and result["existing"].get("status") == jobs.SKIPPED_STATUS:
+            return {"saved": False, "duplicate": True, "existing": jobs.serialize(result["existing"]),
+                    "message": "Glad skipped an opening with this company and title. Nothing was added yet. "
+                               "Compare the two (job link or job ID, location, posted date; read the skipped one "
+                               "in full with list_applications id). If it is the exact same opening, even on "
+                               "another job board, leave it skipped. If it is a different opening, call "
+                               "add_application again with allow_duplicate true."}
         if result.get("duplicate"):
             return {"saved": False, "duplicate": True, "existing": jobs.serialize(result["existing"]),
                     "message": "This company and role is already in the tracker. Nothing was added. "

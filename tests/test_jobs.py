@@ -203,6 +203,18 @@ class ConnectorToolTests(unittest.TestCase):
         self.assertTrue(out["duplicate"])
         self.assertEqual(out["existing"]["id"], 7)
 
+    def test_skipped_rules_out_only_that_exact_opening(self):
+        skipped = {"saved": False, "duplicate": True, "existing": {**ROW, "status": "Skipped"}}
+        with patch("services.mcp_server.jobs.add_application", return_value=skipped):
+            out = mcp_server.call_tool("add_application", {"company": "Acme", "role": "Senior TPM"}, TODAY)
+        self.assertFalse(out["saved"])
+        self.assertIn("If it is a different opening, call add_application again with allow_duplicate true", out["message"])
+        self.assertIn("only that exact opening", jobs.SEARCH_PROMPT)
+        self.assertIn("only that exact opening", jobs.EMAIL_SEARCH_PROMPT)
+        with patch("services.jobs.query_one", return_value=None) as mock_one:
+            jobs.find_duplicate("Acme", "Senior TPM")
+        self.assertEqual(mock_one.call_args[0][1], ("Acme", "Senior TPM", "Skipped"))
+
     @patch("services.mcp_server.jobs.add_application", return_value={"id": 12})
     def test_add_without_description_asks_for_it(self, mock_add):
         out = mcp_server.call_tool("add_application", {"company": "Acme", "role": "TPM"}, TODAY)
@@ -217,6 +229,8 @@ class ConnectorToolTests(unittest.TestCase):
         for board in ("Dice", "ZipRecruiter", "Remote OK", "Himalayas", "Jobicy", "Working Nomads", "Jobspresso",
                       "SkipTheDrive", "Dynamite Jobs", "Remotive", "We Work Remotely"):
             self.assertIn(board, jobs.SEARCH_PROMPT)
+        for text in ("Backup role", "job_description", "no contract", "5/10", "OPT", "list_applications"):
+            self.assertIn(text, jobs.BACKUP_SEARCH_PROMPT)
 
     def test_bad_input_is_a_tool_error(self):
         reply = mcp_server.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
@@ -260,6 +274,27 @@ class PrepTests(unittest.TestCase):
         self.assertTrue(short["has_cover_letter"])
         self.assertTrue(short["tailor_requested"])
         self.assertEqual(jobs.serialize(row, full=True)["answers"][0]["question"], "Why Acme?")
+
+    def test_hiring_contacts_published_email_only(self):
+        contact = {"name": " Pat Lee ", "title": "Director, Marketing Ops",
+                   "linkedin_url": "https://www.linkedin.com/in/patlee", "basis": "Best guess from title",
+                   "draft": "Hi Pat, ..."}
+        stored = jobs.clean({"hiring_contacts": [contact]}, partial=True)
+        self.assertEqual(json.loads(stored["hiring_contacts"])[0]["name"], "Pat Lee")
+        with_email = {**contact, "email": "pat@acme.example", "email_source": "the job posting"}
+        self.assertIn("pat@acme.example", jobs.clean({"hiring_contacts": [with_email]}, partial=True)["hiring_contacts"])
+        self.assertEqual(jobs.clean({"hiring_contacts": []}, partial=True), {"hiring_contacts": None})
+        for bad in ([{**contact, "email": "pat@acme.example"}],  # no source = a guess
+                    [{**contact, "email": "not an email", "email_source": "posting"}],
+                    [{**contact, "linkedin_url": "javascript:alert(1)"}],
+                    [{**contact, "name": ""}], [{**contact, "phone": "555"}], [contact] * 6, "nope", [{**contact, "draft": 5}]):
+            with self.assertRaises(jobs.JobError, msg=bad):
+                jobs.clean({"hiring_contacts": bad}, partial=True)
+        row = {**ROW, "hiring_contacts": stored["hiring_contacts"]}
+        self.assertTrue(jobs.serialize(row)["has_hiring_contacts"])
+        self.assertNotIn("hiring_contacts", jobs.serialize(row))
+        self.assertEqual(jobs.serialize(row, full=True)["hiring_contacts"][0]["title"], "Director, Marketing Ops")
+        self.assertEqual(jobs.contacts_of({"hiring_contacts": "{bad"}), [])
 
     def test_claude_never_changes_what_glad_sent(self):
         old = [{"question": "Why Acme?", "answer": "Old", "sent": "What I sent"}, {"question": "Q2", "answer": "", "sent": "Mine"}]
@@ -308,6 +343,21 @@ class PrepTests(unittest.TestCase):
         with patch("services.jobs.get_application", return_value={**ROW, "status": "Interviewing"}):
             self.assertFalse(jobs.undo_applied(7, TODAY))
 
+    @patch("services.jobs.execute")
+    def test_skip_only_leads_and_undo(self, mock_exec):
+        with patch("services.jobs.get_application", return_value={**ROW, "status": "Applied"}):
+            self.assertFalse(jobs.skip_lead(7, TODAY))
+            self.assertFalse(jobs.undo_skip(7, TODAY))
+        mock_exec.assert_not_called()
+        with patch("services.jobs.get_application", return_value={**ROW, "status": "To apply"}):
+            self.assertTrue(jobs.skip_lead(7, TODAY))
+        sql, params = mock_exec.call_args[0]
+        self.assertEqual(params[0], "Skipped")
+        self.assertIn("tailor_requested_at = %s, cover_requested_at = %s", sql)
+        with patch("services.jobs.get_application", return_value={**ROW, "status": "Skipped"}):
+            self.assertTrue(jobs.undo_skip(7, TODAY))
+        self.assertEqual(mock_exec.call_args[0][1][0], "To apply")
+
     @patch("services.jobs.query", return_value=[])
     def test_filters(self, mock_query):
         jobs.list_applications(status="Applied", source="LinkedIn", posted_days=7, today=TODAY)
@@ -355,6 +405,49 @@ class PageTests(unittest.TestCase):
         self.assertNotIn("Apply queue", body)
         self.assertNotIn("✨", body)
         self.assertNotIn("To apply <b>", body)  # leads have their own page
+
+    def test_skipped_and_rejected_have_their_own_sections(self):
+        rows = [{**ROW, "id": 1, "company": "Liveco"}, {**ROW, "id": 2, "company": "Nopeco", "status": "Rejected"},
+                {**ROW, "id": 3, "company": "Passco", "status": "Skipped"}]
+        with patch("blueprints.admin.jobs.jobs.list_applications", return_value=rows):
+            body = self.client.get("/gc-admin/jobs").get_data(as_text=True)
+        main, rest = body.split('id="skipped"')
+        skipped, rejected = rest.split('id="rejected"')
+        self.assertIn("Liveco", main)
+        self.assertNotIn("Passco", main)
+        self.assertNotIn("Nopeco", main)
+        self.assertIn("Passco", skipped)
+        self.assertIn('action="/gc-admin/jobs/3/unskip"', skipped)
+        self.assertIn("Nopeco", rejected)
+        self.assertNotIn("Liveco", rest)
+        with patch("blueprints.admin.jobs.jobs.list_applications", return_value=rows[1:2]):
+            body = self.client.get("/gc-admin/jobs?status=Rejected").get_data(as_text=True)
+        self.assertIn("Nopeco", body)  # a status filter shows one plain list
+        self.assertNotIn('class="jobs-section"', body)
+
+    def test_skip_button_and_undo(self):
+        lead = {**ROW, "status": "To apply", "created_at": datetime(2026, 12, 3, 18, 0)}
+        skipped = {**lead, "status": "Skipped"}
+        with patch("blueprints.admin.jobs.jobs.list_applications", return_value=[lead]):
+            body = self.client.get("/gc-admin/jobs/leads").get_data(as_text=True)
+            self.assertIn('action="/gc-admin/jobs/7/skip"', body)
+            self.assertNotIn("/unskip", body)
+            with patch("blueprints.admin.jobs.jobs.get_application", return_value=skipped):
+                self.assertIn('action="/gc-admin/jobs/7/unskip"',
+                              self.client.get("/gc-admin/jobs/leads?skipped=7").get_data(as_text=True))
+        with patch("blueprints.admin.jobs.jobs.skip_lead", return_value=True) as mock_skip:
+            resp = self.client.post("/gc-admin/jobs/7/skip", data={"csrf_token": "test-csrf", "source": "LinkedIn"})
+        mock_skip.assert_called_once_with(7, TODAY)
+        self.assertIn("/gc-admin/jobs/leads?source=LinkedIn&skipped=7", resp.headers["Location"])
+        with patch("blueprints.admin.jobs.jobs.undo_skip", return_value=True) as mock_undo:
+            self.client.post("/gc-admin/jobs/7/unskip", data={"csrf_token": "test-csrf"})
+        mock_undo.assert_called_once_with(7, TODAY)
+        self.assertEqual(self.client.post("/gc-admin/jobs/7/skip").status_code, 400)  # CSRF
+
+    def test_role_page_skip(self):
+        for status, action in (("To apply", "/gc-admin/jobs/7/skip"), ("Skipped", "/gc-admin/jobs/7/unskip")):
+            with patch("blueprints.admin.jobs.jobs.get_application", return_value={**ROW, "status": status}):
+                self.assertIn(f'action="{action}"', self.client.get("/gc-admin/jobs/7").get_data(as_text=True))
 
     def test_filters_reach_the_query(self):
         with patch("blueprints.admin.jobs.jobs.list_applications", return_value=[]) as mock_list:
@@ -414,7 +507,7 @@ class PageTests(unittest.TestCase):
                "answers": json.dumps([{"question": "Why Acme?", "answer": "Because.", "sent": "Mine."}])}
         with patch("blueprints.admin.jobs.jobs.get_application", return_value=row):
             body = self.client.get("/gc-admin/jobs/7").get_data(as_text=True)
-        for text in ("Tailor again", "Apply to this job", "https://acme.example/jobs/1", "Download resume",
+        for text in ("Tailor again", "Apply for this job", "https://acme.example/jobs/1", "Download resume",
                      "https://drive.google.com/file/d/abcdefghij12/view", "We build rockets.", "Strong match.", "Dear team",
                      "Why Acme?", "Because.", "What I sent", "Mine.", "Posted Nov 28", "on Greenhouse",
                      "Mark as applied", "Open in Drive", 'src="https://drive.google.com/file/d/abcdefghij12/preview"',
@@ -422,6 +515,17 @@ class PageTests(unittest.TestCase):
             self.assertIn(text, body)
         for text in ("Approve", "✨"):
             self.assertNotIn(text, body)
+
+    def test_mark_applied_is_one_tap_in_the_top_row(self):
+        row = {**ROW, "status": "To apply"}
+        with patch("blueprints.admin.jobs.jobs.get_application", return_value=row):
+            body = self.client.get("/gc-admin/jobs/7").get_data(as_text=True)
+        actions = body[body.index('class="role-actions"'):body.index('class="role-grid"')]
+        for text in ("Apply for this job", "Mark as applied", 'name="confirm" value="yes"', "Tailor resume",
+                     "Edit details", "Skip"):
+            self.assertIn(text, actions)
+        self.assertNotIn("Applied on their site?", body)
+        self.assertNotIn("role-step", body)
 
     def test_applied_asks_first_then_records(self):
         with patch("blueprints.admin.jobs.jobs.mark_applied") as mock_applied:
@@ -451,6 +555,31 @@ class PageTests(unittest.TestCase):
         data = mock_update.call_args[0][1]
         self.assertEqual(data["cover_letter"], "Dear team")
         self.assertEqual(data["answers"], [{"question": "Why Acme?", "answer": "Because.", "sent": "Mine."}])
+
+    def test_hiring_manager_box(self):
+        contacts = [{"name": "Pat Lee", "title": "Director", "linkedin_url": "https://www.linkedin.com/in/patlee",
+                     "email": "pat@acme.example", "email_source": "the job posting", "draft": "Hi Pat"},
+                    {"name": "Sam Roe", "basis": "Recruiter", "draft": "Hi Sam"}]
+        row = {**ROW, "hiring_contacts": json.dumps(contacts)}
+        with patch("blueprints.admin.jobs.jobs.get_application", return_value=row):
+            body = self.client.get("/gc-admin/jobs/7").get_data(as_text=True)
+            for text in ("Hiring manager", "Pat Lee", "https://www.linkedin.com/in/patlee", "pat@acme.example",
+                         "found on the job posting", "Hi Pat", "Sam Roe", "Recruiter",
+                         "No public email. Send as a LinkedIn message instead.", 'data-copy-from="contact_draft_2"',
+                         'name="contact_draft_2" form="roleForm"', 'name="cover_letter" form="roleForm"'):
+                self.assertIn(text, body)
+            with patch("blueprints.admin.jobs.jobs.update_application", return_value=row) as mock_update:
+                self.client.post("/gc-admin/jobs/7", data={"csrf_token": "test-csrf", "cover_letter": "",
+                                                           "contact_draft_2": "Hi Sam, edited"})
+        saved = mock_update.call_args[0][1]["hiring_contacts"]
+        self.assertEqual(saved[0]["draft"], "Hi Pat")
+        self.assertEqual(saved[1]["draft"], "Hi Sam, edited")
+        self.assertEqual(saved[0]["email"], "pat@acme.example")
+        # Cover letter and hiring manager sit under the resume, outside the form tag.
+        self.assertLess(body.index('id="roleForm"'), body.index('class="role-side"'))
+        self.assertLess(body.index('class="role-side"'), body.index('id="hiring-manager"'))
+        body = self.client.get("/gc-admin/jobs/7").get_data(as_text=True)
+        self.assertIn("Not found yet", body)
 
     def test_edit_form(self):
         with patch("blueprints.admin.jobs.jobs.get_application", return_value={**ROW, "job_description": "We build X."}):
@@ -484,6 +613,8 @@ class PageTests(unittest.TestCase):
         self.assertIn("Manual Search", body)
         self.assertIn("Email Search", body)
         self.assertIn("https://claude.ai/new?q=Email%20job%20search", body)
+        self.assertIn("Backup Search", body)
+        self.assertIn("https://claude.ai/new?q=Backup%20job%20search", body)
         self.assertIn('action="/gc-admin/jobs/leads/search" target="_blank"', body)
         with patch("blueprints.admin.jobs.jobs.request_manual_search", return_value=True):
             go = self.client.post("/gc-admin/jobs/leads/search", data={"csrf_token": "test-csrf"})

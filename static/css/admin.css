@@ -1059,7 +1059,7 @@ a.overview-card { text-decoration: none; color: inherit; }
 .job-status--interviewing { background: rgba(var(--tint-rgb), 0.16); color: var(--accent); }
 .job-status--offer { background: rgba(59, 165, 93, 0.18); color: var(--success); }
 .job-status--to-apply { background: rgba(231, 169, 60, 0.16); color: #9a6c14; }
-.job-status--rejected, .job-status--withdrawn { background: rgba(var(--navy-rgb), 0.07); color: rgba(var(--navy-rgb), 0.6); }
+.job-status--rejected, .job-status--withdrawn, .job-status--skipped { background: rgba(var(--navy-rgb), 0.07); color: rgba(var(--navy-rgb), 0.6); }
 .jobs-notice { background: rgba(59, 165, 93, 0.12); color: var(--success); padding: 0.6rem 0.9rem; border-radius: 8px; margin-bottom: 1rem; }
 .jobs-import-errors { padding-left: 1.8rem; font-size: 0.85rem; }
 .jobs-import { margin-top: 1.5rem; }
@@ -1135,9 +1135,15 @@ a.overview-card { text-decoration: none; color: inherit; }
 .lead-meta li { display: inline-flex; align-items: center; gap: 0.3rem; }
 .lead-meta svg { width: 14px; height: 14px; }
 .lead-card-foot {
-  display: flex; justify-content: space-between; align-items: center; gap: 0.75rem;
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.6rem 0.75rem;
   padding: 0.75rem 1.25rem; border-top: 1px solid rgba(var(--navy-rgb), 0.07); background: rgba(var(--tint-rgb), 0.03);
 }
+.lead-card-buttons, .jobs-row-buttons { display: flex; gap: 0.5rem; align-items: center; }
+.lead-card-buttons { margin-left: auto; }
+.lead-card-buttons form, .jobs-row-buttons form { margin: 0; }
+.lead-card-buttons .btn-outline, .jobs-row-buttons .btn-outline { white-space: nowrap; }
+.lead-skipped { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.6rem 1rem; background: var(--aqua-soft); color: var(--navy); }
+.jobs-section { margin-top: 2.25rem; scroll-margin-top: 1.5rem; }
 .lead-state { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.8rem; font-weight: 500; color: rgba(var(--navy-rgb), 0.55); }
 .lead-state svg { width: 15px; height: 15px; }
 .lead-state--ready { color: var(--success); font-weight: 600; }
@@ -1148,9 +1154,10 @@ a.overview-card { text-decoration: none; color: inherit; }
 .role-head .job-status { cursor: default; padding: 0.3rem 0.8rem; font-size: 0.82rem; flex-shrink: 0; }
 .role-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 1.5rem; }
 .role-actions form { margin: 0; }
+.role-actions-end { margin-left: auto !important; }
 .role-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 420px); gap: 1.5rem; align-items: start; }
 .role-main { display: grid; gap: 1.25rem; min-width: 0; }
-.role-side { position: sticky; top: 1.25rem; }
+.role-side { display: grid; gap: 1.25rem; }
 .role-card { background: var(--card); border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: 1.25rem 1.4rem; min-width: 0; }
 .role-card h2 { margin: 0 0 0.75rem; font-family: var(--font-heading); font-size: 1.05rem; }
 .role-card-head { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem; }
@@ -1175,11 +1182,15 @@ a.overview-card { text-decoration: none; color: inherit; }
 .role-step form { margin: 0; }
 .role-step-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .role-form { display: grid; gap: 1.25rem; }
-.role-form textarea, .role-form input[type="text"] {
+/* Every box on the role page looks the same, in either column (the right
+   column's boxes belong to the form through form="roleForm"). */
+.role textarea, .role input[type="text"] {
   width: 100%; font: inherit; font-size: 0.92rem; color: var(--navy); background: var(--cream);
   border: 1px solid rgba(var(--navy-rgb), 0.14); border-radius: 10px; padding: 0.65rem 0.8rem; line-height: 1.55;
+  box-sizing: border-box; resize: vertical;
 }
-.role-form textarea:focus, .role-form input[type="text"]:focus { outline: none; border-color: var(--ocean); box-shadow: 0 0 0 3px rgba(var(--tint-rgb), 0.15); background: var(--card); }
+.role input[readonly] { background: var(--card); }
+.role textarea:focus, .role input[type="text"]:focus { outline: none; border-color: var(--ocean); box-shadow: 0 0 0 3px rgba(var(--tint-rgb), 0.15); background: var(--card); }
 .role-form > .btn { justify-self: start; }
 .role-hint { margin: 0 0 1rem; font-size: 0.85rem; color: rgba(var(--navy-rgb), 0.6); }
 .role-hint:last-child { margin: 0; }
@@ -1188,6 +1199,12 @@ a.overview-card { text-decoration: none; color: inherit; }
 .role-question { font-weight: 600 !important; }
 .role-answer-label { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; font-size: 0.82rem; font-weight: 600; color: rgba(var(--navy-rgb), 0.65); }
 .role-answer--new { border-top: 1.5px dashed rgba(var(--navy-rgb), 0.15); }
+.role-contact-name { margin: 0; font-size: 0.95rem; }
+.role-contact-basis { margin: 0; }
+.role-contact-links { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.role-contact-source { font-weight: 400; }
+.role-side .role-card-head { flex-wrap: wrap; }
+.role-side-save { justify-self: stretch; justify-content: center; }
 .role-resume h2 { margin-bottom: 0.9rem; }
 .role-resume-frame { display: block; width: 100%; height: 540px; border: 1px solid rgba(var(--navy-rgb), 0.1); border-radius: 10px; background: var(--cream); }
 .role-resume-empty {
