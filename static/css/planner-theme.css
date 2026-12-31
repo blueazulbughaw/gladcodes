@@ -1,0 +1,60 @@
+/* 2027 Planner in the site's colours (by request: "the same colours as
+   glad.codes", not the planner's burgundy and cream). Loaded inside the
+   planner's shadow root after the planner's own styles, so these win. The
+   site tokens (--navy, --aqua, ...) reach in from the page; the planner's own
+   variable names are mapped onto them here. Beach look, never dark: aqua is
+   a background with navy text, buttons and accents are dark blue. */
+:host {
+  --bg: var(--sand);
+  --card: #FFFFFF;
+  --ink: var(--navy);
+  --soft: #4A5D70;
+  --line: #CFE3E4;
+  --b: var(--accent);
+  --d: var(--navy);
+  --blush: var(--aqua-soft);
+  --gold: var(--ocean);
+  display: block;
+}
+
+.pl-body, input, select, textarea, pre { font-family: var(--font-body), system-ui, sans-serif; }
+h1, h2, h3, .big { font-family: var(--font-heading), system-ui, sans-serif; }
+
+/* Header: aqua water with navy text instead of the burgundy band. */
+header { background: var(--aqua); color: var(--navy); }
+header p { color: var(--navy); }
+#dots i { background: rgba(26, 46, 68, .16); }
+#dots i.p { background: rgba(43, 116, 166, .45); }
+#dots i.f { background: var(--navy); }
+#dots i.m { box-shadow: 0 0 0 1.5px var(--navy); }
+#dots i.t { background: #FFFFFF; box-shadow: 0 0 0 1.5px var(--navy); }
+.mo, #save { color: var(--navy); opacity: .8; }
+
+/* Tabs: shallow water, the current tab underlined in dark blue. */
+nav { background: var(--aqua-soft); box-shadow: 0 1px 0 var(--line); }
+nav a { color: #3A5068; }
+nav a[aria-current] { color: var(--navy); border-color: var(--navy); }
+header :focus-visible, nav :focus-visible { outline-color: var(--navy); }
+:focus-visible { outline-color: var(--ocean); }
+
+button, .btn { border-color: #B9D3D6; }
+input, select, textarea { border-color: #B9D3D6; }
+.card, .day { box-shadow: 0 4px 20px rgba(26, 46, 68, .06); }
+.bar { background: var(--aqua-soft); }
+.tag.W, .tag.R { background: #E6ECEF; }
+.tag.C { background: #E3E6F2; }
+.mg a.p { background: var(--aqua-soft); }
+.mg a.f { background: var(--aqua); }
+
+/* Big notes were a dark band: keep them light (aqua with navy text). */
+.bignote { background: var(--aqua); color: var(--navy); }
+.bignote small { color: var(--navy); opacity: .85; }
+.bignote button { background: #FFFFFF; color: var(--navy); border-color: #FFFFFF; }
+
+/* The daily devotion box ticks itself from the Devotions page (done = your
+   own thoughts written, like My dashboard), so it isn't tapped here. */
+.t input[data-tick^="c0"], .t input[data-tick^="c1"] { pointer-events: none; cursor: default; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}

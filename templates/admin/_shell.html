@@ -66,6 +66,7 @@
     {# View site first: the most-used link, never scrolled to (by request). #}
     <a class="admin-nav-site" href="{{ url_for('public.home') }}" target="_blank" rel="noopener"><i data-lucide="external-link"></i><span>View site</span></a>
     <a href="{{ url_for('admin.personal_dashboard') }}" class="{{ 'active' if request.endpoint == 'admin.personal_dashboard' }}"><i data-lucide="layout-dashboard"></i><span>My dashboard</span></a>
+    <a href="{{ url_for('admin.planner_page') }}" class="{{ 'active' if request.endpoint == 'admin.planner_page' }}"><i data-lucide="calendar-check"></i><span>2027 Planner</span></a>
     {# Each group is a header that opens and closes, like WordPress. All open
        without JS; the script below opens the current page's group and
        restores the rest per device. #}

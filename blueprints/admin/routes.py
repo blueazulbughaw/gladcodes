@@ -99,7 +99,7 @@ def back_url():
     if (resource in PERSONAL_RESOURCES or endpoint in SECTION_ENDPOINTS
             or endpoint in ("admin.connectors", "admin.dashboard_settings", "admin.security", "admin.notifications",
                             "admin.money_index", "admin.money_dashboard", "admin.jobs_index", "admin.trivia_page",
-                            "admin.praise_page", "admin.faithfulness_page")):
+                            "admin.praise_page", "admin.faithfulness_page", "admin.planner_page")):
         return url_for("admin.personal_dashboard")
     if endpoint == "admin.jobs_edit":
         return url_for("admin.jobs_view", job_id=request.view_args["job_id"])
