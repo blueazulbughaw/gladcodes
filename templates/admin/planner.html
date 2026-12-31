@@ -1,0 +1,44 @@
+{% extends "admin/_shell.html" %}
+
+{% block title %}2027 Planner{% endblock %}
+
+{% block content %}
+<div class="planner-page">
+  {% if error %}<p class="admin-error planner-error">{{ error }}</p>{% endif %}
+
+  {% if has_file %}
+  {# The planner draws itself inside a shadow root, so its own styles and the
+     admin's never touch. Everything it saves goes to this site's database. #}
+  <div id="planner-root"
+       data-file-url="{{ url_for('admin.planner_file') }}"
+       data-state-url="{{ url_for('admin.planner_state') }}"
+       data-save-url="{{ url_for('admin.planner_save', key='KEY') }}"
+       data-theme-url="{{ url_for('static', filename='css/planner-theme.css') }}"
+       data-csrf="{{ csrf_token }}">
+    <p class="planner-loading">Opening your planner...</p>
+  </div>
+  <noscript><p class="card">The planner needs JavaScript.</p></noscript>
+  {% else %}
+  <div class="container">
+    <div class="admin-page-header"><div><h1><i data-lucide="calendar-check" class="checkin-title-icon"></i> 2027 Planner</h1></div></div>
+    <p class="card">Your planner isn't here yet. Upload its .html file below. It's kept only in this site's database, never in the code on GitHub.</p>
+  </div>
+  {% endif %}
+
+  <div class="container">
+    <details class="jobs-import planner-upload" {{ 'open' if not has_file }}>
+      <summary>{{ 'Replace the planner file' if has_file else 'Upload the planner file' }}</summary>
+      <form method="post" action="{{ url_for('admin.planner_upload') }}" enctype="multipart/form-data" class="admin-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label class="admin-field"><span>Planner (.html)</span><input type="file" name="file" accept=".html,.htm,text/html" required>
+          <small>Your ticks, edits and Private answers are kept separately, so replacing the file never loses them.{% if updated_at %} Last uploaded {{ updated_at|human_date }}.{% endif %}</small></label>
+        <button type="submit" class="btn btn-primary">Upload</button>
+      </form>
+    </details>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+{% if has_file %}<script src="{{ url_for('static', filename='js/planner-host.js') }}" defer></script>{% endif %}
+{% endblock %}

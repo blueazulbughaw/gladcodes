@@ -1535,3 +1535,9 @@ body.faith-panel-open { overflow: hidden; }
 .role-tailored-at { margin: 0.6rem 0 0; }
 .btn-outline:disabled { opacity: 0.55; cursor: progress; }
 .jobs.role > .role-form { max-width: none; }
+
+/* 2027 Planner (/gc-admin/planner): the planner draws itself full width in a
+   shadow root (static/js/planner-host.js); only the upload box is ours. */
+.planner-loading { max-width: 1000px; margin: 2rem auto; padding: 0 1.5rem; color: #4A5D70; }
+.planner-error { max-width: 1000px; margin: 1rem auto 0; }
+.planner-upload { margin-top: 0; }

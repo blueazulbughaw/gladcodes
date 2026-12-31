@@ -362,7 +362,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   to every public template as `settings`. Env `VAPID_*` vars override.
 - **Personal area is separate from the website CMS.** Menu order (by
   request, Dec 2026): View site, My dashboard (`/gc-admin/me`, top level),
-  then groups Faith (Prayers, Devotions, Praise report, His Promises), Wellbeing (Mental, Nutrition, Body,
+  2027 Planner (`/gc-admin/planner`, top level), then groups Faith (Prayers, Devotions, Praise report, His Promises), Wellbeing (Mental, Nutrition, Body,
   Medications), Growth (Trivia, Learnings, App ideas), Jobs (Applications;
   its own group by request, Dec 14 2026), Financials
   (Financial dashboard, Ledgers), Settings (Dashboard settings, Sign-in &
@@ -724,3 +724,25 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   `redirect`), and a "Closed doors" filter. The big heart is red (by
   request). The admin never loads Caveat, so faith pages use Space Grotesk /
   Inter, never `--font-script` (it fell back to Comic Sans on Windows).
+- **2027 Planner** (`/gc-admin/planner`, top-level menu item under My
+  dashboard, by request Dec 2026). The planner is one HTML file first built as
+  a Claude artifact; it holds private details, so **it is never in this public
+  repo**: Glad uploads it on the page ("Replace the planner file", .html, 3 MB
+  max, read in memory) and it lives in `planner_files` (name `planner`). To
+  change the planner's content, edit that file and upload it again; nothing
+  in the repo changes. `static/js/planner-host.js` draws it inside a shadow
+  root (its CSS and the admin's never touch; `:root`/`html`/`body` rules are
+  rescoped to `:host`/`.pl-body`) and stands in for what the artifact got from
+  `window.claude`: `db` = `planner_state` (one JSON object per key, e.g.
+  `ticks`, `edits`, `set`, same keys as in the artifact; GET
+  `/planner/state`, POST `/planner/state/<key>` with `csrf_token`), `user` =
+  a fixed id, `mcp` `list_applications` = per-day counts of
+  `job_applications.applied_on`. `static/css/planner-theme.css` maps its
+  colours onto the site tokens (aqua header with navy text, never dark).
+  **Nothing is kept in two places** (by request): the daily devotion task
+  (tick ids `c` + MMDD) is ticked from `daily_checkins`, done = My dashboard's
+  green (`personal.devotion_state`, Glad's own thoughts written), is never
+  stored (`planner.clean_doc` strips those ticks) and can't be tapped; the
+  jobs-applied count per day comes from the job tracker. Data access is
+  `services/planner.py`; never log planner text, and never commit the planner
+  file, its contents or screenshots of it.

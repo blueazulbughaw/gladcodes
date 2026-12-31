@@ -1094,3 +1094,21 @@ ALTER TABLE checkin_app_state ADD COLUMN IF NOT EXISTS job_search_done_at DATETI
 -- {name, title, linkedin_url, email, email_source, basis, draft}. Published
 -- emails only; Glad sends any outreach herself.
 ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS hiring_contacts MEDIUMTEXT NULL;
+
+-- 2027 Planner (/gc-admin/planner, by request Dec 2026). The repo is public
+-- and the planner holds private details, so its file is NOT in the repo:
+-- Glad uploads it on the page and it lives here (name 'planner'). Ticks,
+-- edits and the Private tab are one JSON object per key, the same keys the
+-- planner used when it was a Claude artifact. Devotion ticks and the jobs
+-- applied each day are never stored here: they come from daily_checkins and
+-- job_applications (services/planner.py).
+CREATE TABLE IF NOT EXISTS planner_files (
+    name VARCHAR(40) PRIMARY KEY,
+    body MEDIUMTEXT NOT NULL,
+    updated_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS planner_state (
+    doc_key VARCHAR(64) PRIMARY KEY,
+    data MEDIUMTEXT NOT NULL,
+    updated_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
