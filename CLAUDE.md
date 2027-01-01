@@ -118,7 +118,8 @@ flask run
   "ready" ones when Claude Duet saves today's devotion or trivia
   (`mcp_server.call_tool` → `reminders.notify_ready`, never raises; held
   during quiet hours, 22:00-06:00 by default, and sent by the first tick
-  after), and timed ones with editable times: morning/evening prayer,
+  after), and timed ones with editable times: morning/evening prayer (morning can open Prayer Cards' Pray mode instead,
+  `"open": "cards"`, `reminders.OPEN_OPTIONS`),
   water (several times; skipped when on track for 8 glasses), medicines
   (skipped when every due dose is taken; as-needed never counts), breakfast,
   lunch, dinner, emotions, growth & learnings, praise report (21:15, skipped once today has one or the
@@ -362,7 +363,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   to every public template as `settings`. Env `VAPID_*` vars override.
 - **Personal area is separate from the website CMS.** Menu order (by
   request, Dec 2026): View site, My dashboard (`/gc-admin/me`, top level),
-  2027 Planner (`/gc-admin/planner`, top level), then groups Faith (Prayers, Devotions, Praise report, His Promises), Wellbeing (Mental, Nutrition, Body,
+  2027 Planner (`/gc-admin/planner`, top level), then groups Faith (Prayers, Prayer Cards, Devotions, Praise report, His Promises), Wellbeing (Mental, Nutrition, Body,
   Medications), Growth (Trivia, Learnings), Jobs (Applications;
   its own group by request, Dec 14 2026), Financials
   (Financial dashboard, Ledgers), My Apps (Deployments, App ideas; by
@@ -502,7 +503,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   to that section's page for the day.
 - **My dashboard is emojis and checks only, no sentences** (by request):
   a Today strip of plain shortcut tiles, no checks or counts (by request,
-  `personal.TODAY_TILES`: Prayers, Devotions, Praise, Trivia, Emotions, Nutrition,
+  `personal.TODAY_TILES`: Prayers, Prayer Cards, Devotions, Praise, Trivia, Emotions, Nutrition,
   Body, Medications, Learnings; Ledger removed by request), then Weekly (Sunday–Saturday) / Monthly tabs with
   prev/next (`?view=week|month&d=YYYY-MM-DD`, no future periods) and
   collapsible `<details>` sections (open/closed remembered per device in
@@ -763,3 +764,23 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   without the offending text and the message never repeats it. Real values
   belong in Glad's password manager and each app's git-ignored `.env`.
   Never log what's saved there.
+- **Prayer Cards** (Faith nav under Prayers, `/gc-admin/prayer-cards`, by
+  request Jan 2027): Paul E. Miller's *A Praying Life* cards. One card per
+  person or concern: title, a line or two (`ask`), a verse (ref + words),
+  kind (person / concern / repentance / thanks), the month it was made
+  (shown M/YY), optional His Promises desire. `day_key` is `daily` (every
+  day) or `mon`..`sun`. Tabs: Today (every-day cards, then this weekday's),
+  Every day, Mon..Sun, Retired. Weekdays show Miller's themes
+  (`prayer_cards.MILLER_THEMES`) until renamed (`prayer_card_days`). Cards
+  are **retired, not deleted** (the Retired shelf keeps the story; delete
+  only from there). Kept calm and short on purpose (by request): length caps,
+  a gentle note past 4 every-day / 3 weekday cards (nothing refused), no
+  streaks. **Pray mode** `/prayer-cards/pray` has no menu and shows one card
+  at a time; Amen saves (`prayer_card_prays`, one row per card per day,
+  `last_prayed`) and goes on; the optional quiet 1-minute ring is CSS only,
+  off by default, per device (`gc-pray-ring`), hidden under reduced motion.
+  Plain forms, works without JS. Connector tools `get_prayer_cards`,
+  `save_prayer_card` (retire only after Glad says so; can't delete),
+  `mark_cards_prayed`: Duet prays through them one card at a time by voice.
+  Data access `services/prayer_cards.py`; never log card text, and never put
+  Glad's cards in this repo.

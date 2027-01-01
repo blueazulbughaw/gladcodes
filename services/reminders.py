@@ -26,6 +26,8 @@ import re
 from datetime import datetime, time, timedelta
 from urllib.parse import quote
 
+from flask import url_for
+
 from database.db import execute, query_one, transaction, utc_now
 
 log = logging.getLogger(__name__)
@@ -53,9 +55,11 @@ MAX_TIMES = 8
 DEFAULT_QUIET = {"from": "22:00", "until": "06:00"}
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
-# The praise report reminder can open a new Claude chat instead of the page
-# (Settings → Notifications, "When I tap it, open"). Stored as "open".
+# Some reminders can open somewhere else (Settings → Notifications, "When I
+# tap it, open"), stored as "open": the praise report a new Claude chat, the
+# morning prayer Prayer Cards' Pray mode (by request, Jan 2027).
 OPEN_CHOICES = ("page", "claude")
+OPEN_OPTIONS = {"praise_report": ("page", "claude"), "morning_prayer": ("page", "cards")}
 CLAUDE_PROMPT = "Evening check-in: I want to share my praise report and what I'm grateful for today."
 CLAUDE_URL = "https://claude.ai/new?q=" + quote(CLAUDE_PROMPT, safe="")
 
@@ -70,7 +74,8 @@ def clean_time(value):
 def defaults():
     out = {"reminders": {key: {"on": True, "times": list(times)} for key, _, _, _, times, _ in REMINDERS},
            "quiet": dict(DEFAULT_QUIET)}
-    out["reminders"]["praise_report"]["open"] = "page"
+    for key in OPEN_OPTIONS:
+        out["reminders"][key]["open"] = "page"
     return out
 
 
@@ -86,7 +91,7 @@ def normalize(raw):
         if BY_KEY[key][3] == "timed" and isinstance(item.get("times"), list):
             times = sorted({t for t in (clean_time(v) for v in item["times"]) if t})[:MAX_TIMES]
             out["reminders"][key]["times"] = times
-        if key == "praise_report" and item.get("open") in OPEN_CHOICES:
+        if key in OPEN_OPTIONS and item.get("open") in OPEN_OPTIONS[key]:
             out["reminders"][key]["open"] = item["open"]
     quiet = raw.get("quiet") or {}
     for edge in ("from", "until"):
@@ -202,6 +207,8 @@ def tap_url(key, settings, page_url):
     report (if chosen) a new Claude chat with the evening check-in typed in."""
     if key == "praise_report" and settings["reminders"]["praise_report"].get("open") == "claude":
         return CLAUDE_URL
+    if key == "morning_prayer" and settings["reminders"]["morning_prayer"].get("open") == "cards":
+        return url_for("admin.prayer_cards_pray")
     return page_url
 
 

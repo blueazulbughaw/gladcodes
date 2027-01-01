@@ -1,0 +1,75 @@
+{% extends "admin/_shell.html" %}
+
+{# New / edit a prayer card (prayer_cards.prayer_cards_new / _edit). Short on
+   purpose: a name, a line or two, a verse (Miller: "what particular
+   Scripture you want to see working in that person's life"). #}
+
+{% block title %}{{ 'Edit card' if card.id else 'New prayer card' }}{% endblock %}
+
+{% block content %}
+<div class="container pc">
+  <div class="admin-page-header"><h1>{{ 'Edit card' if card.id else 'New prayer card' }}</h1></div>
+  {% if error %}<p class="admin-error">{{ error }} Nothing was saved.</p>{% endif %}
+
+  <form method="post" class="admin-form pc-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <fieldset class="card">
+      <legend>Who or what</legend>
+      <label class="admin-field"><span>Name or concern</span>
+        <input type="text" name="title" value="{{ card.title or '' }}" required maxlength="{{ limits.title }}" placeholder="Mom" autofocus></label>
+      <fieldset class="pc-kinds">
+        <legend>Kind of card</legend>
+        {% for k in kinds %}
+        <label class="pc-kind"><input type="radio" name="kind" value="{{ k }}" {{ 'checked' if (card.kind or 'person') == k }}> <span aria-hidden="true">{{ kind_emoji[k] }}</span> {{ kind_names[k] }}</label>
+        {% endfor %}
+      </fieldset>
+      <label class="admin-field"><span>What I'm asking (a line or two)</span>
+        <textarea name="ask" rows="2" maxlength="{{ limits.ask }}" placeholder="Peace in her new job; that she knows she's loved">{{ card.ask or '' }}</textarea>
+        <small>Up to {{ limits.ask }} characters, so the card stays easy to read.</small></label>
+    </fieldset>
+
+    <fieldset class="card">
+      <legend>A verse to pray</legend>
+      <label class="admin-field"><span>Reference</span>
+        <input type="text" name="verse_ref" value="{{ card.verse_ref or '' }}" maxlength="{{ limits.verse_ref }}" placeholder="Philippians 4:7"></label>
+      <label class="admin-field"><span>The words (optional)</span>
+        <textarea name="verse_text" rows="3" maxlength="{{ limits.verse_text }}" placeholder="And the peace of God, which surpasses all understanding, will guard your hearts…">{{ card.verse_text or '' }}</textarea></label>
+    </fieldset>
+
+    <fieldset class="card">
+      <legend>When</legend>
+      <label class="admin-field"><span>Pray it on</span>
+        <select name="day">
+          {% for g in groups %}
+          <option value="{{ g }}" {{ 'selected' if (card.day_key or 'daily') == g }}>{{ names[g] }}{% if themes.get(g) %} ({{ themes[g] }}){% endif %}</option>
+          {% endfor %}
+        </select></label>
+      {% if desires %}
+      <label class="admin-field"><span>Part of a desire in His Promises (optional)</span>
+        <select name="desire_id">
+          <option value="">None</option>
+          {% for d in desires %}
+          <option value="{{ d.id }}" {{ 'selected' if card.desire_id == d.id }}>{{ d.title }}{% if d.status != 'praying' %} ({{ d.status }}){% endif %}</option>
+          {% endfor %}
+        </select></label>
+      {% endif %}
+    </fieldset>
+
+    <div class="deploy-form-actions">
+      <button type="submit" class="btn btn-primary"><i data-lucide="check"></i> {{ 'Save card' if card.id else 'Add card' }}</button>
+      <a class="btn-outline" href="{{ url_for('admin.prayer_cards_index') }}">Cancel</a>
+    </div>
+  </form>
+
+  {% if card.id and not card.retired_at %}
+  <form method="post" class="card pc-retire">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <h2>Retire this card</h2>
+    <p class="admin-meta">For an answered prayer or a season that's over. It moves to the Retired shelf; you can bring it back.</p>
+    <label class="admin-field"><span>What happened (optional)</span>
+      <input type="text" name="retired_note" maxlength="{{ limits.note }}" placeholder="She got the job!"></label>
+    <button type="submit" name="action" value="retire" class="btn-outline"><i data-lucide="archive"></i> Retire</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,92 @@
+{% extends "admin/_shell.html" %}
+
+{# Pray mode (prayer_cards.prayer_cards_pray): one card fills the screen and
+   nothing else (no menu), like Miller's "only one card in front of me".
+   Amen saves and goes to the next card; Skip just goes on. Works with no JS.
+   The optional 1-minute ring is a quiet CSS animation (no sound), off by
+   default, remembered per device (localStorage gc-pray-ring), and never
+   shown under prefers-reduced-motion. #}
+
+{% block title %}Pray · {{ title }}{% endblock %}
+{% block admin_nav %}{% endblock %}
+{% block before_content %}{% endblock %}
+
+{% block content %}
+<div class="pc-pray" id="pcPray">
+  <div class="pc-pray-top">
+    <a class="admin-back" href="{{ url_for('admin.prayer_cards_index') }}"><i data-lucide="x"></i><span>Done</span></a>
+    <span class="pc-pray-where">{{ title }}{% if theme %} · {{ theme }}{% endif %}</span>
+    {% if total %}<span class="pc-pray-step" aria-label="Card {{ [i + 1, total]|min }} of {{ total }}">{{ [i + 1, total]|min }} / {{ total }}</span>{% endif %}
+  </div>
+
+  {% if total %}
+  <div class="pc-dots" aria-hidden="true">{% for n in range(total) %}<span class="{{ 'is-past' if n < i }}{{ ' is-now' if n == i }}"></span>{% endfor %}</div>
+  {% endif %}
+
+  {% if card %}
+  <article class="pc-pray-card{{ ' is-prayed' if card.prayed_today }}" data-ring-card>
+    <svg class="pc-ring" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><rect x="1" y="1" width="98" height="98" rx="6" ry="6" pathLength="100"></rect></svg>
+    <span class="pc-pray-emoji" aria-hidden="true">{{ card.emoji }}</span>
+    <h1 class="pc-pray-title">{{ card.title }}</h1>
+    {% if card.ask %}<p class="pc-pray-ask">{{ card.ask }}</p>{% endif %}
+    {% if card.verse_ref or card.verse_text %}
+    <blockquote class="pc-pray-verse">{% if card.verse_text %}<span>{{ card.verse_text }}</span>{% endif %}{% if card.verse_ref %}<cite>{{ card.verse_ref }}</cite>{% endif %}</blockquote>
+    {% endif %}
+    {% if card.made %}<span class="pc-made">{{ card.made }}</span>{% endif %}
+  </article>
+
+  <div class="pc-pray-actions">
+    <form method="post" action="{{ url_for('admin.prayer_cards_pray') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="day" value="{{ which }}"><input type="hidden" name="i" value="{{ i }}">
+      <input type="hidden" name="card_id" value="{{ card.id }}">
+      <button type="submit" class="btn btn-primary pc-pray-amen"><i data-lucide="hand-heart"></i> Amen{% if i + 1 < total %}, next{% endif %}</button>
+    </form>
+    <div class="pc-pray-nav">
+      {% if i > 0 %}<a class="btn-outline" href="{{ url_for('admin.prayer_cards_pray', day=which, i=i - 1) }}"><i data-lucide="arrow-left"></i> Back</a>{% endif %}
+      <a class="btn-outline" href="{{ url_for('admin.prayer_cards_pray', day=which, i=i + 1) }}">Skip <i data-lucide="arrow-right"></i></a>
+    </div>
+    <label class="pc-ring-toggle"><input type="checkbox" id="pcRingToggle"> Quiet 1-minute ring</label>
+  </div>
+
+  {% elif total %}
+  <div class="pc-pray-card pc-pray-end">
+    <span class="pc-pray-emoji" aria-hidden="true">🙏</span>
+    <h1 class="pc-pray-title">Amen.</h1>
+    <p class="pc-pray-ask">You prayed {{ done }} of {{ total }} card{{ '' if total == 1 else 's' }} today.</p>
+    <p class="admin-meta">"Cast all your anxiety on him because he cares for you." 1 Peter 5:7</p>
+  </div>
+  <div class="pc-pray-actions">
+    <a class="btn btn-primary" href="{{ url_for('admin.prayer_cards_index') }}"><i data-lucide="check"></i> Finish</a>
+    <div class="pc-pray-nav"><a class="btn-outline" href="{{ url_for('admin.prayer_cards_pray', day=which) }}"><i data-lucide="rotate-ccw"></i> Start over</a></div>
+  </div>
+
+  {% else %}
+  <div class="pc-pray-card pc-pray-end">
+    <h1 class="pc-pray-title">No cards here yet.</h1>
+    <p class="pc-pray-ask">Make a card or two, then come back.</p>
+  </div>
+  <div class="pc-pray-actions"><a class="btn btn-primary" href="{{ url_for('admin.prayer_cards_new') }}"><i data-lucide="plus"></i> New card</a></div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  (function () {
+    var toggle = document.getElementById("pcRingToggle");
+    var card = document.querySelector("[data-ring-card]");
+    if (!toggle || !card) return;
+    var KEY = "gc-pray-ring", on = false;
+    try { on = localStorage.getItem(KEY) === "1"; } catch (_) {}
+    function apply() { card.classList.toggle("ring-on", toggle.checked); }
+    toggle.checked = on;
+    apply();
+    toggle.addEventListener("change", function () {
+      try { localStorage.setItem(KEY, toggle.checked ? "1" : "0"); } catch (_) {}
+      // restart the minute from now
+      card.classList.remove("ring-on"); void card.offsetWidth; apply();
+    });
+  })();
+</script>
+{% endblock %}
