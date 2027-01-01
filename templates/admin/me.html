@@ -57,77 +57,63 @@
     {% endfor %}
   </div>
 
-  {# Today: today's 2027 Planner tasks, one card at a time (personal.today_cards).
-     Swipe left or "Done" ticks it (the planner's own tick); swipe right or
-     "Not now" sends it to the back. A flower grows for each one done. The
-     last card holds the shortcuts to each daily page (personal.TODAY_TILES).
-     Works without JS: the buttons are plain forms. #}
+  {# Today: shortcuts to each daily page on top (plain tiles, no checks:
+     personal.TODAY_TILES), then today's 2027 Planner tasks as a plain list
+     (personal.today_cards). Tap any task, in any order, to tick it (the
+     planner's own tick); tap again to untick. A flower grows for each one
+     done. Plain forms, so it works without JS (static/js/today-cards.js). #}
   {% if 'today' not in hidden %}
   <details class="card dash-section dash-today" data-section="today" open>
     {{ section_head('today', '☀️', 'Today') }}
     <div class="dash-body">
-      {% set log_card %}
-        <article class="tc-card tc-card--log{{ ' is-done' if today_cards and today_cards.log_done }}" data-id="{{ today_cards.log_id if today_cards else '' }}" data-kind="log">
-          <h3 class="tc-text">Log your day</h3>
-          <div class="today-strip">
-            {% for item in today_items %}
-            <a class="today-item" href="{{ item.url }}">
-              <span class="today-emoji" aria-hidden="true">{{ item.emoji }}</span>
-              <span class="today-label">{{ item.label }}</span>
-            </a>
-            {% endfor %}
-          </div>
-          {% if today_cards %}
-          <div class="tc-actions">
-            <form method="post" action="{{ url_for('admin.planner_tick') }}" class="tc-form">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <input type="hidden" name="id" value="{{ today_cards.log_id }}"><input type="hidden" name="done" value="1">
-              <button type="submit" class="btn btn-primary tc-done" data-act="done"><i data-lucide="check"></i> Logged</button>
-            </form>
-            <button type="button" class="btn-outline tc-later" data-act="later" hidden>Not now <i data-lucide="arrow-right"></i></button>
-          </div>
-          {% endif %}
-        </article>
-      {% endset %}
+      <div class="today-strip">
+        {% for item in today_items %}
+        <a class="today-item" href="{{ item.url }}">
+          <span class="today-emoji" aria-hidden="true">{{ item.emoji }}</span>
+          <span class="today-label">{{ item.label }}</span>
+        </a>
+        {% endfor %}
+      </div>
 
       {% if today_cards %}
-      <div class="tc" id="todayCards" data-tick-url="{{ url_for('admin.planner_tick') }}" data-csrf="{{ csrf_token }}">
-        <div class="tc-garden" aria-label="{{ today_cards.done }} of {{ today_cards.total }} done today">
-          {% for n in range(today_cards.total) %}<span class="tc-spot{{ ' is-grown' if n < today_cards.done }}" aria-hidden="true"></span>{% endfor %}
-          <span class="tc-count"><strong data-done>{{ today_cards.done }}</strong> / {{ today_cards.total }}</span>
-        </div>
-        <div class="tc-pile" data-pile>
-          {% for c in today_cards.cards if not c.done %}
-          <article class="tc-card" data-id="{{ c.id }}" data-kind="{{ 'devotion' if c.devotion else 'task' }}">
-            {% if c.minutes %}<span class="tc-min">{{ c.minutes }} min</span>{% endif %}
-            <h3 class="tc-text">{{ c.text }}</h3>
-            {% if c.finish %}<p class="tc-finish">Done when: {{ c.finish }}</p>{% endif %}
-            <div class="tc-actions">
-              {% if c.devotion %}
-              <a class="btn btn-primary tc-done" href="{{ url_for('admin.checkin_devotion') }}"><i data-lucide="book-open"></i> Open Devotions</a>
-              {% else %}
-              <form method="post" action="{{ url_for('admin.planner_tick') }}" class="tc-form">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <input type="hidden" name="id" value="{{ c.id }}"><input type="hidden" name="done" value="1">
-                <button type="submit" class="btn btn-primary tc-done" data-act="done"><i data-lucide="check"></i> Done</button>
-              </form>
-              {% endif %}
-              <button type="button" class="btn-outline tc-later" data-act="later" hidden>Not now <i data-lucide="arrow-right"></i></button>
-            </div>
-          </article>
-          {% endfor %}
-          {% if not today_cards.log_done %}{{ log_card }}{% endif %}
-          <div class="tc-end"{% if today_cards.done < today_cards.total %} hidden{% endif %} data-end>
-            <span class="tc-end-emoji" aria-hidden="true">🌸</span>
-            <h3>All done for today.</h3>
-            <p class="admin-meta">Your garden is full. It starts fresh tomorrow.</p>
+      <div class="tl" id="todayTasks">
+        <div class="tl-head">
+          <h3>Today's plan</h3>
+          <div class="tc-garden" aria-label="{{ today_cards.done }} of {{ today_cards.total }} done today">
+            {% for n in range(today_cards.total) %}<span class="tc-spot{{ ' is-grown' if n < today_cards.done }}" aria-hidden="true"></span>{% endfor %}
+            <span class="tc-count"><strong data-done>{{ today_cards.done }}</strong> / {{ today_cards.total }}</span>
           </div>
         </div>
+        {% if not today_cards.cards %}<p class="admin-meta">Nothing planned for today. Enjoy it.</p>{% endif %}
+        <ul class="tl-list">
+          {% for c in today_cards.cards %}
+          <li class="tl-item{{ ' is-done' if c.done }}">
+            {% if c.devotion %}
+            {# The devotion ticks itself from the Devotions page. #}
+            <a class="tl-row" href="{{ url_for('admin.checkin_devotion') }}">
+              <span class="tl-check" aria-hidden="true"></span>
+              <span class="tl-text">{{ c.text }}{% if not c.done %} <small class="tl-hint">Ticks itself when your devotion is done</small>{% endif %}</span>
+              {% if c.minutes %}<span class="tl-min">{{ c.minutes }} min</span>{% endif %}
+            </a>
+            {% else %}
+            <form method="post" action="{{ url_for('admin.planner_tick') }}" class="tl-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="id" value="{{ c.id }}">
+              <input type="hidden" name="done" value="{{ '0' if c.done else '1' }}">
+              <button type="submit" class="tl-row" aria-pressed="{{ 'true' if c.done else 'false' }}">
+                <span class="tl-check" aria-hidden="true"></span>
+                <span class="tl-text">{{ c.text }}</span>
+                {% if c.minutes %}<span class="tl-min">{{ c.minutes }} min</span>{% endif %}
+              </button>
+            </form>
+            {% endif %}
+          </li>
+          {% endfor %}
+        </ul>
         <p class="tc-foot"><a href="{{ url_for('admin.planner_page') }}">Open the 2027 Planner</a></p>
       </div>
       {% else %}
-      <p class="admin-meta">Open your <a href="{{ url_for('admin.planner_page') }}">2027 Planner</a> once, and today's tasks show up here.</p>
-      {{ log_card }}
+      <p class="admin-meta tl-empty">Open your <a href="{{ url_for('admin.planner_page') }}">2027 Planner</a> once, and today's tasks show up here.</p>
       {% endif %}
     </div>
   </details>
