@@ -363,10 +363,11 @@ yet to gate access to (`blueprints/api/` is still just stubs).
 - **Personal area is separate from the website CMS.** Menu order (by
   request, Dec 2026): View site, My dashboard (`/gc-admin/me`, top level),
   2027 Planner (`/gc-admin/planner`, top level), then groups Faith (Prayers, Devotions, Praise report, His Promises), Wellbeing (Mental, Nutrition, Body,
-  Medications), Growth (Trivia, Learnings, App ideas), Jobs (Applications;
+  Medications), Growth (Trivia, Learnings), Jobs (Applications;
   its own group by request, Dec 14 2026), Financials
-  (Financial dashboard, Ledgers), Settings (Dashboard settings, Sign-in &
-  devices, Connectors, Deployments), then Website (Site dashboard `/gc-admin/` + all site
+  (Financial dashboard, Ledgers), My Apps (Deployments, App ideas; by
+  request Jan 2027, right above Settings), Settings (Dashboard settings, Sign-in &
+  devices, Connectors), then Website (Site dashboard `/gc-admin/` + all site
   editors, unchanged). **Connectors** is one page `/gc-admin/connectors`
   (`connectors.html`): every connector is a `<details>` card with a status
   pill; add new connectors there as cards. `/connectors/claude` and
@@ -394,7 +395,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   forgotten day) become periods in `services/tracking.periods_from_days`,
   with average cycle + predicted next start on My dashboard.
 - App ideas are a standalone list (`app_ideas` simple_crud resource,
-  Growth nav), not a daily question; the old `daily_checkins.app_ideas`
+  My Apps nav), not a daily question; the old `daily_checkins.app_ideas`
   column is kept but unused (schema.sql copied its contents over once).
   The daily "What did you learn today?" answer is `daily_checkins.learnings`.
 - `simple_crud` resources can set `"group_by": "<column>"` (skills use
@@ -746,7 +747,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   jobs-applied count per day comes from the job tracker. Data access is
   `services/planner.py`; never log planner text, and never commit the planner
   file, its contents or screenshots of it.
-- **Deployments** (Settings nav under Connectors, `/gc-admin/deploy`, by
+- **Deployments** (My Apps nav group, `/gc-admin/deploy`, by
   request Jan 2027): one card per app Glad ships (`deploy_apps` table, data
   access `services/deploy.py`, routes `blueprints/admin/deploy.py`): folder
   on the PC, site and GitHub URLs, host, SSH command, server folder, setting
