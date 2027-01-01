@@ -2,6 +2,7 @@
 
 {# Pray mode (prayer_cards.prayer_cards_pray): one card fills the screen and
    nothing else (no menu), like Miller's "only one card in front of me".
+   The card is the prayer, plus the verse today's devotion picked for it.
    Amen saves and goes to the next card; Skip just goes on. Works with no JS.
    The optional 1-minute ring is a quiet CSS animation (no sound), off by
    default, remembered per device (localStorage gc-pray-ring), and never
@@ -26,25 +27,24 @@
   {% if card %}
   <article class="pc-pray-card{{ ' is-prayed' if card.prayed_today }}" data-ring-card>
     <svg class="pc-ring" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><rect x="1" y="1" width="98" height="98" rx="6" ry="6" pathLength="100"></rect></svg>
-    <span class="pc-pray-emoji" aria-hidden="true">{{ card.emoji }}</span>
-    <h1 class="pc-pray-title">{{ card.title }}</h1>
-    {% if card.ask %}<p class="pc-pray-ask">{{ card.ask }}</p>{% endif %}
-    {% if card.verse_ref or card.verse_text %}
-    <blockquote class="pc-pray-verse">{% if card.verse_text %}<span>{{ card.verse_text }}</span>{% endif %}{% if card.verse_ref %}<cite>{{ card.verse_ref }}</cite>{% endif %}</blockquote>
+    {% if card.day_key == 'daily' %}<span class="pc-group">Every day</span>{% endif %}
+    {% if card.title %}<p class="pc-pray-ask"><strong>{{ card.title }}</strong></p>{% endif %}
+    {% if card.ask %}<h1 class="pc-pray-prayer">{{ card.ask }}</h1>{% endif %}
+    {% if card.verse %}
+    <blockquote class="pc-pray-verse">{% if card.verse.text %}<span>{{ card.verse.text }}</span>{% endif %}{% if card.verse.ref %}<cite>{{ card.verse.ref }}</cite>{% endif %}</blockquote>
     {% endif %}
-    {% if card.made %}<span class="pc-made">{{ card.made }}</span>{% endif %}
   </article>
 
   <div class="pc-pray-actions">
     <form method="post" action="{{ url_for('admin.prayer_cards_pray') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <input type="hidden" name="day" value="{{ which }}"><input type="hidden" name="i" value="{{ i }}">
+      <input type="hidden" name="day" value="{{ day }}"><input type="hidden" name="i" value="{{ i }}">
       <input type="hidden" name="card_id" value="{{ card.id }}">
       <button type="submit" class="btn btn-primary pc-pray-amen"><i data-lucide="hand-heart"></i> Amen{% if i + 1 < total %}, next{% endif %}</button>
     </form>
     <div class="pc-pray-nav">
-      {% if i > 0 %}<a class="btn-outline" href="{{ url_for('admin.prayer_cards_pray', day=which, i=i - 1) }}"><i data-lucide="arrow-left"></i> Back</a>{% endif %}
-      <a class="btn-outline" href="{{ url_for('admin.prayer_cards_pray', day=which, i=i + 1) }}">Skip <i data-lucide="arrow-right"></i></a>
+      {% if i > 0 %}<a class="btn-outline" href="{{ url_for('admin.prayer_cards_pray', day=day, i=i - 1) }}"><i data-lucide="arrow-left"></i> Back</a>{% endif %}
+      <a class="btn-outline" href="{{ url_for('admin.prayer_cards_pray', day=day, i=i + 1) }}">Skip <i data-lucide="arrow-right"></i></a>
     </div>
     <label class="pc-ring-toggle"><input type="checkbox" id="pcRingToggle"> Quiet 1-minute ring</label>
   </div>
@@ -58,7 +58,7 @@
   </div>
   <div class="pc-pray-actions">
     <a class="btn btn-primary" href="{{ url_for('admin.prayer_cards_index') }}"><i data-lucide="check"></i> Finish</a>
-    <div class="pc-pray-nav"><a class="btn-outline" href="{{ url_for('admin.prayer_cards_pray', day=which) }}"><i data-lucide="rotate-ccw"></i> Start over</a></div>
+    <div class="pc-pray-nav"><a class="btn-outline" href="{{ url_for('admin.prayer_cards_pray', day=day) }}"><i data-lucide="rotate-ccw"></i> Start over</a></div>
   </div>
 
   {% else %}

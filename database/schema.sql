@@ -1169,3 +1169,16 @@ CREATE TABLE IF NOT EXISTS prayer_card_days (
     day_key VARCHAR(10) PRIMARY KEY,
     theme VARCHAR(60) NOT NULL DEFAULT ''
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Prayer Cards made simple (Jan 2027): one box, the prayer; titles optional.
+ALTER TABLE prayer_cards MODIFY title VARCHAR(60) NOT NULL DEFAULT '';
+ALTER TABLE prayer_cards MODIFY ask VARCHAR(400) NOT NULL DEFAULT '';
+
+-- The verse the morning devotion picked for each card, per day (Glad never types one).
+CREATE TABLE IF NOT EXISTS prayer_card_verses (
+    card_id INT NOT NULL,
+    verse_date DATE NOT NULL,
+    verse_ref VARCHAR(60) NOT NULL DEFAULT '',
+    verse_text VARCHAR(500) NOT NULL DEFAULT '',
+    PRIMARY KEY (card_id, verse_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

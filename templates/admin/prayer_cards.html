@@ -1,38 +1,34 @@
 {% extends "admin/_shell.html" %}
 
-{# Prayer Cards (prayer_cards.prayer_cards_index): Paul Miller's A Praying
-   Life cards. Tabs: Today (every-day cards + this weekday's), Every day,
-   Mon..Sun, Retired. Every action is a plain form; no JS needed. Kept calm
-   on purpose (easy to focus): one primary button, short cards, a gentle note when a
-   day gets crowded, no streaks. #}
+{# Prayer Cards (prayer_cards.prayer_cards_index), kept very simple by
+   request: tabs Monday to Sunday (opening on today), each with its category
+   (Miller's theme). Each day shows the every-day cards, then that day's. A
+   card is just the prayer; today's cards show the verse the morning devotion
+   picked (Glad never types one). One primary button (Pray). Plain forms. #}
 
 {% block title %}Prayer Cards{% endblock %}
 
 {% macro card_view(c) %}
 <article class="card pc-card{{ ' is-prayed' if c.prayed_today }}" id="card-{{ c.id }}">
-  <header class="pc-card-head">
-    <span class="pc-emoji" aria-hidden="true">{{ c.emoji }}</span>
-    <h2 class="pc-title">{{ c.title }}</h2>
-    {% if c.made %}<span class="pc-made" title="Made {{ c.made }}">{{ c.made }}</span>{% endif %}
-  </header>
+  {% if c.day_key == 'daily' and not retired %}<span class="pc-group">Every day</span>{% endif %}
+  {% if c.title %}<h2 class="pc-title">{{ c.title }}</h2>{% endif %}
   {% if c.ask %}<p class="pc-ask">{{ c.ask }}</p>{% endif %}
-  {% if c.verse_ref or c.verse_text %}
-  <blockquote class="pc-verse">{% if c.verse_text %}<span>{{ c.verse_text }}</span>{% endif %}{% if c.verse_ref %}<cite>{{ c.verse_ref }}</cite>{% endif %}</blockquote>
+  {% if c.verse %}
+  <blockquote class="pc-verse">{% if c.verse.text %}<span>{{ c.verse.text }}</span>{% endif %}{% if c.verse.ref %}<cite>{{ c.verse.ref }}</cite>{% endif %}</blockquote>
   {% endif %}
-  {% if c.desire_id and desires.get(c.desire_id) %}<p class="pc-desire"><i data-lucide="orbit"></i> {{ desires[c.desire_id] }}</p>{% endif %}
-  {% if tab == 'retired' %}
+  {% if retired %}
     <p class="admin-meta">Retired {{ c.retired_at|human_date }}{% if c.retired_note %}: {{ c.retired_note }}{% endif %}</p>
     <div class="pc-actions">
       <form method="post" action="{{ url_for('admin.prayer_cards_action') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <input type="hidden" name="tab" value="retired"><input type="hidden" name="card_id" value="{{ c.id }}">
+        <input type="hidden" name="back" value="retired"><input type="hidden" name="card_id" value="{{ c.id }}">
         <button type="submit" name="action" value="restore" class="btn-outline"><i data-lucide="undo-2"></i> Bring back</button>
       </form>
       <details class="pc-delete">
         <summary class="btn-outline">Delete…</summary>
         <form method="post" action="{{ url_for('admin.prayer_cards_action') }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <input type="hidden" name="tab" value="retired"><input type="hidden" name="card_id" value="{{ c.id }}">
+          <input type="hidden" name="back" value="retired"><input type="hidden" name="card_id" value="{{ c.id }}">
           <span>Delete this card for good?</span>
           <button type="submit" name="action" value="delete" class="btn-outline">Yes, delete</button>
         </form>
@@ -42,21 +38,15 @@
     <div class="pc-actions">
       <form method="post" action="{{ url_for('admin.prayer_cards_action') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <input type="hidden" name="tab" value="{{ tab }}"><input type="hidden" name="card_id" value="{{ c.id }}">
+        <input type="hidden" name="back" value="{{ day }}"><input type="hidden" name="card_id" value="{{ c.id }}">
         {% if c.prayed_today %}
         <button type="submit" name="action" value="unamen" class="pc-amen is-done" title="Tap to undo"><i data-lucide="check"></i> Prayed today</button>
         {% else %}
         <button type="submit" name="action" value="amen" class="pc-amen"><i data-lucide="hand-heart"></i> Amen</button>
         {% endif %}
-        {% if tab != 'today' %}
-        <button type="submit" name="action" value="up" class="btn-outline btn-small" aria-label="Move up" title="Move up"><i data-lucide="arrow-up"></i></button>
-        <button type="submit" name="action" value="down" class="btn-outline btn-small" aria-label="Move down" title="Move down"><i data-lucide="arrow-down"></i></button>
-        {% endif %}
       </form>
       <a class="btn-outline" href="{{ url_for('admin.prayer_cards_edit', card_id=c.id) }}"><i data-lucide="pencil"></i> Edit</a>
-      {% if tab == 'today' %}<span class="pc-group">{{ short[c.day_key] }}</span>{% endif %}
     </div>
-    {% if c.last_prayed and not c.prayed_today %}<p class="pc-last">Last prayed {{ c.last_prayed|human_date }}</p>{% endif %}
   {% endif %}
 </article>
 {% endmacro %}
@@ -66,61 +56,43 @@
   <div class="admin-page-header">
     <div>
       <h1><i data-lucide="layers" class="checkin-title-icon"></i> Prayer Cards</h1>
-      <p class="praise-subtitle">One card at a time.</p>
-      <span class="admin-meta">{{ today.strftime('%A') }}{% if themes[today_key] %}: {{ themes[today_key] }}{% endif %}</span>
+      {% if retired %}
+      <p class="praise-subtitle">Cards you've set down.</p>
+      {% else %}
+      <p class="praise-subtitle">{{ names[day] }}{% if themes[day] %}: {{ themes[day] }}{% endif %}</p>
+      {% endif %}
     </div>
-    {% if today_total %}
-    <a class="btn btn-primary pc-pray-btn" href="{{ url_for('admin.prayer_cards_pray') }}"><i data-lucide="play"></i>
-      {% if today_done >= today_total %}Pray again{% else %}Pray today's cards{% endif %} <span class="pc-count">{{ today_done }}/{{ today_total }}</span></a>
+    {% if not retired and shown %}
+    <a class="btn btn-primary pc-pray-btn" href="{{ url_for('admin.prayer_cards_pray', day=day) if day != today_key else url_for('admin.prayer_cards_pray') }}"><i data-lucide="play"></i>
+      Pray {{ 'today' if day == today_key else names[day] }} <span class="pc-count">{{ done }}/{{ shown|length }}</span></a>
     {% endif %}
   </div>
 
-  <nav class="pc-tabs" aria-label="Which cards">
-    <a href="{{ url_for('admin.prayer_cards_index') }}" class="pc-tab{{ ' is-on' if tab == 'today' }}" {{ 'aria-current=page' if tab == 'today' }}>Today</a>
-    <a href="{{ url_for('admin.prayer_cards_index', tab='daily') }}" class="pc-tab{{ ' is-on' if tab == 'daily' }}" {{ 'aria-current=page' if tab == 'daily' }}>Every day <span>{{ groups['daily']|length }}</span></a>
+  <nav class="pc-tabs" aria-label="Day">
     {% for d in weekdays %}
-    <a href="{{ url_for('admin.prayer_cards_index', tab=d) }}" class="pc-tab{{ ' is-on' if tab == d }}{{ ' is-today' if d == today_key }}" {{ 'aria-current=page' if tab == d }}>{{ short[d] }} <span>{{ groups[d]|length }}</span></a>
+    {% set on = not retired and d == day %}
+    <a href="{{ url_for('admin.prayer_cards_index') if d == today_key else url_for('admin.prayer_cards_index', day=d) }}"
+       class="pc-tab{{ ' is-on' if on }}{{ ' is-today' if d == today_key }}" {{ 'aria-current=page' if on }}>{{ short[d] }}</a>
     {% endfor %}
-    <a href="{{ url_for('admin.prayer_cards_index', tab='retired') }}" class="pc-tab pc-tab-quiet{{ ' is-on' if tab == 'retired' }}" {{ 'aria-current=page' if tab == 'retired' }}>Retired</a>
   </nav>
-
-  {% if tab in weekdays %}
-  <form method="post" action="{{ url_for('admin.prayer_cards_action') }}" class="pc-theme">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <input type="hidden" name="tab" value="{{ tab }}"><input type="hidden" name="day" value="{{ tab }}">
-    <label for="pcTheme">{{ names[tab] }}'s theme</label>
-    <input id="pcTheme" type="text" name="theme" value="{{ themes[tab] }}" maxlength="60" placeholder="e.g. Family">
-    <button type="submit" name="action" value="theme" class="btn-outline btn-small">Save</button>
-  </form>
-  {% elif tab == 'daily' %}
-  <p class="admin-meta pc-hint">These come up every day. Miller keeps just 3 or 4 here.</p>
-  {% elif tab == 'today' %}
-  <p class="admin-meta pc-hint">Your every-day cards, then {{ names[today_key] }}'s.</p>
-  {% elif tab == 'retired' %}
-  <p class="admin-meta pc-hint">Cards you've set down. Look back at what God did.</p>
-  {% endif %}
-
-  {% if over_limit %}
-  <p class="pc-gentle"><i data-lucide="feather"></i> This day has {{ shown|length }} cards. Miller suggests about {{ limit }}, so it stays light. You could move one to a quieter day.</p>
-  {% endif %}
 
   {% if shown %}
   <div class="pc-grid">
     {% for c in shown %}{{ card_view(c) }}{% endfor %}
   </div>
-  {% elif tab == 'retired' %}
-  <p class="card">No retired cards yet. When a prayer is answered or a season ends, open the card and tap <strong>Retire</strong>.</p>
-  {% elif tab == 'today' %}
-  <div class="card pc-empty">
-    <p><strong>Start small.</strong> Make 3 or 4 cards for the people you pray for every day. Each card is a name, a line of what you're asking, and a verse you want to see working in their life.</p>
-    <a class="btn btn-primary" href="{{ url_for('admin.prayer_cards_new', day='daily') }}"><i data-lucide="plus"></i> Make your first card</a>
-  </div>
+  {% elif retired %}
+  <p class="card">Nothing here yet. When a prayer is answered, open its card and tap <strong>Retire</strong>.</p>
   {% else %}
-  <p class="card">No cards here yet.</p>
+  <p class="card pc-empty">No cards for {{ names[day] }} yet. Tap <strong>New card</strong> and write a prayer.</p>
   {% endif %}
 
-  {% if tab != 'retired' %}
-  <a class="btn-outline pc-add" href="{{ url_for('admin.prayer_cards_new', day=(tab if tab in names else 'daily')) }}"><i data-lucide="plus"></i> New card{% if tab in names %} for {{ names[tab]|lower if tab == 'daily' else names[tab] }}{% endif %}</a>
+  {% if retired %}
+  <a class="btn-outline pc-add" href="{{ url_for('admin.prayer_cards_index') }}"><i data-lucide="arrow-left"></i> Back to my cards</a>
+  {% else %}
+  <div class="pc-bottom">
+    <a class="btn-outline pc-add" href="{{ url_for('admin.prayer_cards_new', day=day) }}"><i data-lucide="plus"></i> New card</a>
+    <a class="pc-shelf" href="{{ url_for('admin.prayer_cards_index', shelf='retired') }}">Retired cards</a>
+  </div>
   {% endif %}
 </div>
 {% endblock %}
