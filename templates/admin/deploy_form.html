@@ -1,0 +1,121 @@
+{% extends "admin/_shell.html" %}
+
+{% block title %}{{ 'Edit ' ~ app.name if app.id else 'New app' }}{% endblock %}
+
+{% macro step_row(n, step) %}
+<div class="deploy-step-row" data-step-row>
+  <div class="deploy-step-head">
+    <span class="deploy-step-num" data-step-num>{{ n }}</span>
+    <input type="text" name="step_title_{{ n }}" value="{{ step.title }}" maxlength="200" placeholder="What to do, e.g. SSH into the server" aria-label="Step title">
+    <button type="button" class="btn-outline btn-small" data-step-up title="Move up" aria-label="Move up"><i data-lucide="arrow-up"></i></button>
+    <button type="button" class="btn-outline btn-small" data-step-down title="Move down" aria-label="Move down"><i data-lucide="arrow-down"></i></button>
+    <button type="button" class="btn-outline btn-small" data-step-remove title="Remove" aria-label="Remove step"><i data-lucide="trash-2"></i></button>
+  </div>
+  <textarea name="step_command_{{ n }}" rows="2" spellcheck="false" class="deploy-code" placeholder="Commands to run (optional), one per line" aria-label="Commands">{{ step.command }}</textarea>
+</div>
+{% endmacro %}
+
+{% block content %}
+<div class="container deploy">
+  <div class="admin-page-header"><h1>{{ 'Edit ' ~ app.name if app.id else 'New app' }}</h1></div>
+  {% if error %}<p class="admin-error">{{ error }}</p>{% endif %}
+
+  <form method="post" class="admin-form deploy-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <fieldset class="card">
+      <legend>The app</legend>
+      <label class="admin-field"><span>App name</span><input type="text" name="name" value="{{ app.name or '' }}" required maxlength="120" placeholder="glad.codes"></label>
+      <label class="admin-field"><span>Website URL</span><input type="url" name="site_url" value="{{ app.site_url or '' }}" maxlength="500" placeholder="https://glad.codes"></label>
+      <label class="admin-field"><span>GitHub URL</span><input type="url" name="github_url" value="{{ app.github_url or '' }}" maxlength="500" placeholder="https://github.com/you/your-repo"></label>
+      <label class="admin-field"><span>Folder on my PC</span><input type="text" name="local_folder" value="{{ app.local_folder or '' }}" maxlength="500" placeholder="C:\Users\you\code\gladcodes"></label>
+    </fieldset>
+
+    <fieldset class="card">
+      <legend>Where it runs</legend>
+      <label class="admin-field"><span>Hosted on</span><input type="text" name="host" value="{{ app.host or '' }}" maxlength="200" placeholder="Namecheap shared hosting (cPanel)"></label>
+      <label class="admin-field"><span>SSH command</span><input type="text" name="ssh_command" value="{{ app.ssh_command or '' }}" maxlength="500" class="deploy-code" spellcheck="false" placeholder="ssh -i ~/.ssh/my_key -p 22 user@example.com">
+        <small>The command only. The key itself stays in the file on your PC.</small></label>
+      <label class="admin-field"><span>Folder on the server</span><input type="text" name="server_folder" value="{{ app.server_folder or '' }}" maxlength="500" class="deploy-code" spellcheck="false" placeholder="~/my_app"></label>
+    </fieldset>
+
+    <fieldset class="card">
+      <legend>Keys and settings</legend>
+      <p class="admin-meta">Never the values. Those go in your password manager and in the app's own <code>.env</code> file, which git ignores.</p>
+      <label class="admin-field"><span>Settings it needs (names only, one per line)</span>
+        <textarea name="env_names" rows="4" class="deploy-code" spellcheck="false" placeholder="DB_PASSWORD&#10;JWT_SECRET&#10;GITHUB_TOKEN">{{ app.env_names or '' }}</textarea></label>
+      <label class="admin-field"><span>Where the secrets live (one per line)</span>
+        <textarea name="secret_places" rows="4" placeholder="Bitwarden: secure note &quot;glad.codes .env&quot;&#10;cPanel → Setup Python App → environment variables&#10;SSH key: ~/.ssh/my_key on my PC">{{ app.secret_places or '' }}</textarea></label>
+    </fieldset>
+
+    <fieldset class="card">
+      <legend>Deploy steps</legend>
+      <p class="admin-meta">In order. In a command, <code>{ssh}</code>, <code>{folder}</code>, <code>{server_folder}</code>, <code>{site}</code> and <code>{github}</code> are swapped for this app's details above.</p>
+      <div data-steps>
+        {% for step in app.steps or [] %}{{ step_row(loop.index, step) }}{% endfor %}
+        {% set start = (app.steps or [])|length %}
+        <noscript>{% for i in range(3) %}{{ step_row(start + loop.index, {'title': '', 'command': ''}) }}{% endfor %}</noscript>
+      </div>
+      <template data-step-template>{{ step_row('N', {'title': '', 'command': ''}) }}</template>
+      <button type="button" class="btn-outline" data-step-add><i data-lucide="plus"></i> Add a step</button>
+    </fieldset>
+
+    <fieldset class="card">
+      <legend>Notes</legend>
+      <label class="admin-field"><span>Gotchas, lessons, ideas for a tutorial (Markdown)</span>
+        <textarea name="notes" rows="6" placeholder="e.g. The server runs Python 3.9, so no 3.10+ syntax.">{{ app.notes or '' }}</textarea></label>
+    </fieldset>
+
+    <div class="deploy-form-actions">
+      <button type="submit" class="btn btn-primary">Save</button>
+      <a class="btn-outline" href="{{ url_for('admin.deploy_view', app_id=app.id) if app.id else url_for('admin.deploy_index') }}">Cancel</a>
+    </div>
+  </form>
+
+  {% if app.id %}
+  <form method="post" action="{{ url_for('admin.deploy_delete', app_id=app.id) }}" class="deploy-delete"
+        data-ask="Delete {{ app.name }} from Deployments? This only removes this page, not the app itself."
+        onsubmit="return confirm(this.dataset.ask);">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn-outline"><i data-lucide="trash-2"></i> Delete this app</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+  var box = document.querySelector("[data-steps]");
+  var tpl = document.querySelector("[data-step-template]");
+  if (!box || !tpl) return;
+
+  function renumber() {
+    box.querySelectorAll("[data-step-row]").forEach(function (row, i) {
+      var n = i + 1;
+      row.querySelector("[data-step-num]").textContent = n;
+      row.querySelector("input").name = "step_title_" + n;
+      row.querySelector("textarea").name = "step_command_" + n;
+    });
+  }
+
+  box.addEventListener("click", function (e) {
+    var btn = e.target.closest("button");
+    if (!btn) return;
+    var row = btn.closest("[data-step-row]");
+    if (btn.hasAttribute("data-step-remove")) row.remove();
+    else if (btn.hasAttribute("data-step-up") && row.previousElementSibling) box.insertBefore(row, row.previousElementSibling);
+    else if (btn.hasAttribute("data-step-down") && row.nextElementSibling) box.insertBefore(row.nextElementSibling, row);
+    else return;
+    renumber();
+  });
+
+  document.querySelector("[data-step-add]").addEventListener("click", function () {
+    box.appendChild(tpl.content.firstElementChild.cloneNode(true));
+    renumber();
+    if (window.lucide) lucide.createIcons();
+    box.lastElementChild.querySelector("input").focus();
+  });
+})();
+</script>
+{% endblock %}

@@ -1541,3 +1541,47 @@ body.faith-panel-open { overflow: hidden; }
 .planner-loading { max-width: 1000px; margin: 2rem auto; padding: 0 1.5rem; color: #4A5D70; }
 .planner-error { max-width: 1000px; margin: 1rem auto 0; }
 .planner-upload { margin-top: 0; }
+
+/* Deployments (Settings → Deployments) */
+.deploy .admin-page-header { gap: 1rem; flex-wrap: wrap; }
+.deploy-actions, .deploy-form-actions { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
+.deploy-safety { display: flex; gap: 0.7rem; align-items: flex-start; background: var(--aqua-soft); color: var(--navy); }
+.deploy-safety svg { flex-shrink: 0; margin-top: 0.15rem; }
+.deploy-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1rem; }
+.deploy-card { display: flex; flex-direction: column; gap: 0.35rem; color: var(--navy); text-decoration: none; transition: box-shadow 0.2s; }
+.deploy-card:hover { text-decoration: none; box-shadow: 0 8px 24px rgba(var(--navy-rgb), 0.12); }
+.deploy-card strong { font-family: var(--font-heading); font-size: 1.1rem; }
+.deploy-card-meta { display: flex; gap: 0.9rem; flex-wrap: wrap; font-size: 0.85rem; color: rgba(var(--navy-rgb), 0.7); }
+.deploy-card-meta span { display: inline-flex; align-items: center; gap: 0.3rem; }
+.deploy-card-meta svg { width: 14px; height: 14px; }
+.deploy-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+.deploy h2 { font-size: 1.1rem; display: flex; align-items: center; gap: 0.45rem; margin: 0 0 0.6rem; }
+.deploy h2 svg { width: 18px; height: 18px; }
+.deploy h3 { font-size: 0.95rem; margin: 0.9rem 0 0.4rem; }
+.deploy-details dl { margin: 0; display: grid; gap: 0.2rem; }
+.deploy-details dt { font-weight: 600; font-size: 0.85rem; margin-top: 0.5rem; }
+.deploy-details dd { margin: 0; overflow-wrap: anywhere; }
+.deploy-copy { display: flex; gap: 0.5rem; align-items: center; }
+.deploy-copy code { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.deploy code, .deploy pre, .deploy-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85rem; }
+.deploy-chips { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.deploy-chips code { background: var(--aqua-soft); padding: 0.15rem 0.5rem; border-radius: 999px; }
+.deploy-steps { margin-bottom: 1rem; }
+.deploy-steps-head { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; }
+.deploy-checklist { margin: 0.8rem 0 0; padding-left: 1.4rem; display: grid; gap: 0.9rem; }
+.deploy-check { display: inline-flex; gap: 0.5rem; align-items: center; font-weight: 600; cursor: pointer; }
+.deploy-check input { width: 18px; height: 18px; accent-color: var(--accent); }
+.deploy-checklist li.is-done .deploy-check span { text-decoration: line-through; opacity: 0.6; }
+.deploy-command { display: flex; gap: 0.5rem; align-items: flex-start; margin-top: 0.4rem; }
+.deploy-command pre { flex: 1; min-width: 0; margin: 0; padding: 0.6rem 0.8rem; background: var(--sand); border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.deploy-form fieldset { border: 0; display: flex; flex-direction: column; gap: 0.8rem; }
+.deploy-form legend { font-family: var(--font-heading); font-weight: 700; font-size: 1.05rem; padding: 0; margin-bottom: 0.3rem; float: left; width: 100%; }
+.deploy-step-row { display: flex; flex-direction: column; gap: 0.4rem; padding: 0.6rem 0; border-top: 1px solid rgba(var(--navy-rgb), 0.08); }
+.deploy-step-head { display: flex; gap: 0.4rem; align-items: center; }
+.deploy-step-head input { flex: 1; min-width: 0; }
+.deploy-step-num { font-weight: 700; min-width: 1.4rem; text-align: center; }
+.deploy-delete { margin-top: 1.5rem; }
+@media (max-width: 860px) {
+  .deploy-columns { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .deploy-card { transition: none; } }

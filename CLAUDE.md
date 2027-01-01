@@ -366,7 +366,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   Medications), Growth (Trivia, Learnings, App ideas), Jobs (Applications;
   its own group by request, Dec 14 2026), Financials
   (Financial dashboard, Ledgers), Settings (Dashboard settings, Sign-in &
-  devices, Connectors), then Website (Site dashboard `/gc-admin/` + all site
+  devices, Connectors, Deployments), then Website (Site dashboard `/gc-admin/` + all site
   editors, unchanged). **Connectors** is one page `/gc-admin/connectors`
   (`connectors.html`): every connector is a `<details>` card with a status
   pill; add new connectors there as cards. `/connectors/claude` and
@@ -746,3 +746,19 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   jobs-applied count per day comes from the job tracker. Data access is
   `services/planner.py`; never log planner text, and never commit the planner
   file, its contents or screenshots of it.
+- **Deployments** (Settings nav under Connectors, `/gc-admin/deploy`, by
+  request Jan 2027): one card per app Glad ships (`deploy_apps` table, data
+  access `services/deploy.py`, routes `blueprints/admin/deploy.py`): folder
+  on the PC, site and GitHub URLs, host, SSH command, server folder, setting
+  *names*, where each secret lives, ordered deploy steps (JSON; commands may
+  use `{ssh}` `{folder}` `{server_folder}` `{site}` `{github}`, filled from
+  the app's details on view/export), Markdown notes (bleach), and a
+  Markdown export (`/deploy/<id>/guide.md`) for tutorials. New apps start
+  from `deploy.DEFAULT_STEPS`. Step ticks live in the browser only
+  (`localStorage` `gc-deploy-<id>`, "Start a new deploy" clears them).
+  **Never any secret values** (by request): `deploy.find_secret` refuses
+  private keys, API tokens, `NAME_PASSWORD=value` lines, passwords in URLs
+  and long random strings in every field; a refused form is shown again
+  without the offending text and the message never repeats it. Real values
+  belong in Glad's password manager and each app's git-ignored `.env`.
+  Never log what's saved there.

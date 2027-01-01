@@ -1112,3 +1112,24 @@ CREATE TABLE IF NOT EXISTS planner_state (
     data MEDIUMTEXT NOT NULL,
     updated_at DATETIME NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Deployments (Settings → Deployments, by request Jan 2027): one row per app
+-- with where its code lives and how to ship it. Never holds secret values,
+-- only where each secret is kept (services/deploy.find_secret refuses keys).
+CREATE TABLE IF NOT EXISTS deploy_apps (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(120) NOT NULL,
+    local_folder VARCHAR(500) NOT NULL DEFAULT '',
+    site_url VARCHAR(500) NOT NULL DEFAULT '',
+    github_url VARCHAR(500) NOT NULL DEFAULT '',
+    host VARCHAR(200) NOT NULL DEFAULT '',
+    ssh_command VARCHAR(500) NOT NULL DEFAULT '',
+    server_folder VARCHAR(500) NOT NULL DEFAULT '',
+    env_names TEXT,
+    secret_places TEXT,
+    steps MEDIUMTEXT,
+    notes MEDIUMTEXT,
+    sort_order INT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
