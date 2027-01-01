@@ -11,6 +11,7 @@ page, then taps Mark as applied, which moves the role to Applications. Skip
 on a lead moves it there too, into its own Skipped section; rejected roles
 have their own section as well."""
 import re
+from datetime import timedelta
 from zoneinfo import ZoneInfo
 
 from flask import abort, redirect, render_template, request, url_for
@@ -126,29 +127,45 @@ def jobs_index():
 @admin_bp.route("/jobs/leads")
 def jobs_leads():
     """Job leads: roles Claude found that Glad hasn't applied to yet, with
-    the ones found today in their own section at the top."""
+    the ones found today in their own section at the top. Filters: job
+    board, posted, fit score and date found."""
     source, posted = _filters()
+    fit, found = _lead_filters(request.args)
     today = local_today()
+    kwargs = {"fit_range": jobs.FIT_FILTERS[fit]} if fit else {}
     rows = jobs.list_applications(status=jobs.LEAD_STATUS, source=source, posted_days=jobs.POSTED_WITHIN.get(posted),
-                                  today=today, newest_found=True)
-    found_today = [r for r in rows if found_on(r.get("created_at")) == today]
-    earlier = [r for r in rows if found_on(r.get("created_at")) != today]
+                                  today=today, newest_found=True, **kwargs)
+    for r in rows:
+        r["found_on"] = found_on(r.get("created_at"))
+    if found:
+        since = today - timedelta(days=jobs.FOUND_WITHIN[found])
+        rows = [r for r in rows if r["found_on"] and r["found_on"] >= since]
+    found_today = [r for r in rows if r["found_on"] == today]
+    earlier = [r for r in rows if r["found_on"] != today]
     skipped_id = request.args.get("skipped", type=int)
     skipped = jobs.get_application(skipped_id) if skipped_id else None
     if skipped and skipped["status"] != jobs.SKIPPED_STATUS:
         skipped = None
     return render_template("jobs_leads.html", skipped=skipped, found_today=found_today, earlier=earlier, total=len(rows),
-                           sources=jobs.sources(), source=source, posted=posted, today=today,
+                           sources=jobs.sources(), source=source, posted=posted, fit=fit, found=found, today=today,
                            search=jobs.manual_search_state(), search_wait=request.args.get("search") == "wait",
                            email_search_url=jobs.EMAIL_SEARCH_URL,
                            backup_search_url=jobs.BACKUP_SEARCH_URL)
 
 
+def _lead_filters(values):
+    """Fit and Found filters (Job leads), only whitelisted keys."""
+    fit = values.get("fit")
+    found = values.get("found")
+    return (fit if fit in jobs.FIT_FILTERS else None), (found if found in jobs.FOUND_WITHIN else None)
+
+
 def _leads_url(**extra):
     """Job leads, keeping the filters the form was sent with."""
     posted = request.form.get("posted")
+    fit, found = _lead_filters(request.form)
     return url_for("admin.jobs_leads", source=request.form.get("source") or None,
-                   posted=posted if posted in jobs.POSTED_WITHIN else None, **extra)
+                   posted=posted if posted in jobs.POSTED_WITHIN else None, fit=fit, found=found, **extra)
 
 
 @admin_bp.route("/jobs/<int:job_id>/skip", methods=["POST"])
