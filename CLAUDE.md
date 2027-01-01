@@ -660,10 +660,15 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   with Duet's trivia for 1-2 weeks so Glad can compare). `scripts/gemini_trivia.py`
   (stdlib only, Python 3.9) runs from cron at 10:45 server time (the server is
   Eastern, so that is 7:45 AM Pacific all year), installed by `.cpanel.yml` like
-  the reminder ping. It makes one `gemini-2.5-flash` call per topic (STEM, Money,
-  Bible, in that order), at most 1 retry each; STEM tries Google Search grounding
-  first (JSON asked for in the prompt, since grounding can't take a JSON schema)
-  and its retry is a history topic without search. Every card is checked against
+  the reminder ping. It makes one Gemini call per topic (STEM, Money, Bible, in
+  that order), at most 1 retry each. The model is `GEMINI_MODEL` in the settings
+  file (default `gemini-3.5-flash-lite`), so a retired model is a one-line fix.
+  STEM comes from what Gemini already knows, never latest news (by request, Jan
+  2027). Google Search is off by default (`GEMINI_SEARCH=false`: free keys can't
+  search on this model, and a refused search would waste STEM's retry); with
+  `true`, STEM's first call may search to check facts (JSON asked for in the
+  prompt, since grounding can't take a JSON schema), its retry never does, and
+  the log says `stem (no search; search failed: ...)`. Every card is checked against
   Glad's format (`check_card`: prefix title with no asterisks, 6-8 flat lines,
   "Did you know?" first, `**Headline:**` lines, no "Try saying"; Bible needs
   verses and no feast days/church traditions/legends); all 3 are saved or none.

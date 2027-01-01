@@ -143,22 +143,34 @@ class PromptTests(unittest.TestCase):
         _, grounded = agent.build_prompt("stem", [], "2027-01-02", grounded=True)
         _, plain = agent.build_prompt("stem", [], "2027-01-02", grounded=False)
         self.assertIn("Google Search", grounded)
-        self.assertIn("history topic", plain)
         self.assertNotIn("Google Search", plain)
+        for text in (grounded, plain):
+            self.assertIn("no latest or recent news", text)
+            self.assertNotIn("news story", text)
 
 
 class MakeCardTests(unittest.TestCase):
     def test_stem_searches_first_then_retries_with_history(self):
         http = FakeHttp([(429, {"error": {"message": "quota"}}), gemini_reply(CARDS["stem"])])
-        card, _, note = agent.make_card(SETTINGS, "stem", [], "2027-01-02", http, NO_PAUSE)
+        card, _, note = agent.make_card(dict(SETTINGS, GEMINI_SEARCH="true"), "stem", [], "2027-01-02", http, NO_PAUSE)
         self.assertEqual(card, CARDS["stem"])
         first, second = http.gemini_calls()
         self.assertEqual(first[3]["tools"], [{"google_search": {}}])
         self.assertNotIn("responseSchema", first[3]["generationConfig"])  # can't mix with search
         self.assertNotIn("tools", second[3])
         self.assertEqual(second[3]["generationConfig"]["responseMimeType"], "application/json")
-        self.assertIn("history topic", prompt_text(second))
-        self.assertEqual(note, "stem (retry)")
+        self.assertNotIn("Google Search", prompt_text(second))
+        self.assertEqual(note, "stem (no search; search failed: Gemini HTTP 429 quota)")  # the log says which path ran
+
+    def test_search_is_off_by_default(self):
+        for settings in (SETTINGS, dict(SETTINGS, GEMINI_SEARCH="false")):
+            http = FakeHttp([gemini_reply(CARDS["stem"])])
+            _, _, note = agent.make_card(settings, "stem", [], "2027-01-02", http, NO_PAUSE)
+            (call,) = http.gemini_calls()  # one call, retry still unused
+            self.assertNotIn("tools", call[3])
+            self.assertEqual(call[3]["generationConfig"]["responseMimeType"], "application/json")
+            self.assertNotIn("Google Search", prompt_text(call))
+            self.assertEqual(note, "stem")
 
     def test_key_goes_in_a_header_never_the_url(self):
         http = FakeHttp([gemini_reply(CARDS["money"])])
@@ -166,7 +178,30 @@ class MakeCardTests(unittest.TestCase):
         _, url, headers, _ = http.gemini_calls()[0]
         self.assertEqual(headers["x-goog-api-key"], "secret-api-key")
         self.assertNotIn("secret-api-key", url)
-        self.assertTrue(url.endswith("/models/gemini-2.5-flash:generateContent"))
+        self.assertTrue(url.endswith("/models/gemini-3.5-flash-lite:generateContent"))
+
+    def test_model_setting_default_and_override(self):
+        self.assertEqual(agent.model_name({}), "gemini-3.5-flash-lite")           # missing
+        self.assertEqual(agent.model_name({"GEMINI_MODEL": "  "}), "gemini-3.5-flash-lite")  # blank
+        self.assertEqual(agent.model_name({"GEMINI_MODEL": "gemini-9-flash"}), "gemini-9-flash")
+        http = FakeHttp([gemini_reply(CARDS["money"]), gemini_reply(CARDS["money"])])
+        agent.make_card(SETTINGS, "money", [], "2027-01-02", http, NO_PAUSE)
+        agent.make_card(dict(SETTINGS, GEMINI_MODEL="gemini-9-flash"), "money", [], "2027-01-02", http, NO_PAUSE)
+        default_url, set_url = [c[1] for c in http.gemini_calls()]
+        self.assertTrue(default_url.endswith("/models/gemini-3.5-flash-lite:generateContent"))
+        self.assertTrue(set_url.endswith("/models/gemini-9-flash:generateContent"))
+
+    def test_model_setting_is_read_from_the_settings_file(self):
+        folder = tempfile.mkdtemp()
+        path = os.path.join(folder, "settings.env")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("GEMINI_TRIVIA_ENABLED=true\nGEMINI_MODEL=gemini-9-flash\n")
+        self.assertEqual(agent.model_name(agent.load_settings(path)), "gemini-9-flash")
+
+    def test_search_that_works_is_logged_as_search(self):
+        http = FakeHttp([gemini_reply(CARDS["stem"])])
+        _, _, note = agent.make_card(dict(SETTINGS, GEMINI_SEARCH="true"), "stem", [], "2027-01-02", http, NO_PAUSE)
+        self.assertEqual(note, "stem+search")
 
     def test_retry_says_what_was_wrong_and_stops_after_two(self):
         bad = dict(CARDS["money"], title="Compound interest")

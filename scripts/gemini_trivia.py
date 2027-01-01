@@ -35,7 +35,9 @@ from datetime import datetime
 DEFAULT_ENV_FILE = "~/.gladcodes-gemini.env"
 DEFAULT_LOG_FILE = "~/logs/gemini_trivia.log"
 DEFAULT_SITE_URL = "https://glad.codes/gc-admin/track/trivia"
-DEFAULT_MODEL = "gemini-2.5-flash"
+# Used only when the settings file has no GEMINI_MODEL line. When Google
+# retires a model, change GEMINI_MODEL in ~/.gladcodes-gemini.env (no deploy).
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 USER_AGENT = "gladcodes-trivia-agent/1.0"
 
@@ -115,11 +117,11 @@ Body: one flat Markdown list of 6 to 8 lines, separated by single newlines.
 TOPICS = {
     "stem": {
         "prefix": "STEM",
-        "rules": "Topic: STEM: science, technology, engineering or math. AI and big tech news are welcome.",
-        "news": ("You may use Google Search to find a real, recent AI or tech news story. Report only what the "
-                 "search results say, and give the month and year. If you find nothing solid, pick a history topic."),
-        "history": ("Do not write about recent news. Pick a history topic: a discovery, an invention or a person "
-                    "from the past."),
+        "rules": ("Topic: STEM: science, technology, engineering or math, including the story of computers, AI "
+                  "and big tech. Use only what you already know: no latest or recent news. Pick a discovery, an "
+                  "invention or a person, and tell where the idea came from."),
+        # Only when GEMINI_SEARCH=true (off by default: free keys can't search).
+        "search": "You may use Google Search, but only to check your facts.",
     },
     "money": {
         "prefix": "Money",
@@ -145,8 +147,8 @@ def build_prompt(topic, titles, today, grounded=False, last_error=None):
     spec = TOPICS[topic]
     system = STYLE_RULES.replace("PREFIX", spec["prefix"])
     rules = spec["rules"]
-    if topic == "stem":
-        rules += " " + (spec["news"] if grounded else spec["history"])
+    if grounded:
+        rules += " " + spec["search"]
     done = "\n".join("- " + t for t in titles) or "- (none yet)"
     user = (f"Today is {today}.\n{rules}\n\n"
             f"Topics already done, never repeat any of them or write about the same subject:\n{done}")
@@ -230,6 +232,11 @@ def http_json(method, url, headers, payload=None, timeout=30):
         return status, {}
 
 
+def model_name(settings):
+    """GEMINI_MODEL from the settings file, or DEFAULT_MODEL when it's missing or blank."""
+    return (settings.get("GEMINI_MODEL") or "").strip() or DEFAULT_MODEL
+
+
 def ask_gemini(settings, system, user, grounded, http=http_json):
     """One generateContent call -> (reply text, total tokens)."""
     body = {
@@ -248,8 +255,7 @@ def ask_gemini(settings, system, user, grounded, http=http_json):
                                "properties": {"title": {"type": "STRING"}, "body": {"type": "STRING"}},
                                "required": ["title", "body"]},
         })
-    model = settings.get("GEMINI_MODEL") or DEFAULT_MODEL
-    status, reply = http("POST", GEMINI_URL.format(model=model),
+    status, reply = http("POST", GEMINI_URL.format(model=model_name(settings)),
                          {"x-goog-api-key": settings["GEMINI_API_KEY"]}, body, GEMINI_TIMEOUT_SECONDS)
     tokens = (reply.get("usageMetadata") or {}).get("totalTokenCount") or 0
     if status != 200:
@@ -266,11 +272,13 @@ def ask_gemini(settings, system, user, grounded, http=http_json):
 
 def make_card(settings, topic, titles, today, http=http_json, pause=time.sleep):
     """One topic's card: at most ATTEMPTS_PER_TOPIC Gemini calls.
-    -> (card, tokens used, note). STEM tries news with Google Search first;
-    its retry is a history topic without search."""
-    tokens, last_error = 0, None
+    -> (card, tokens used, note). Only with GEMINI_SEARCH=true does STEM's
+    first call use Google Search (to check facts); its retry never does. The
+    note names the path that ran, for the log (e.g. "stem (no search; search
+    failed: ...)")."""
+    tokens, last_error, search_error = 0, None, None
     for attempt in range(ATTEMPTS_PER_TOPIC):
-        grounded = topic == "stem" and attempt == 0 and settings.get("GEMINI_SEARCH", "true").lower() == "true"
+        grounded = topic == "stem" and attempt == 0 and settings.get("GEMINI_SEARCH", "false").strip().lower() == "true"
         if attempt:
             pause(RETRY_PAUSE_SECONDS)
         system, user = build_prompt(topic, titles, today, grounded, last_error)
@@ -279,10 +287,17 @@ def make_card(settings, topic, titles, today, http=http_json, pause=time.sleep):
             tokens += used
             card = parse_card(text)
             check_card(card, topic, titles)
-            note = f"{topic}{'+search' if grounded else ''}{' (retry)' if attempt else ''}"
+            if grounded:
+                note = "stem+search"
+            elif search_error:
+                note = f"stem (no search; search failed: {search_error[:80]})"
+            else:
+                note = f"{topic}{' (retry)' if attempt else ''}"
             return card, tokens, note
         except AgentError as exc:
             last_error = str(exc)
+            if grounded:
+                search_error = last_error
     raise AgentError(f"{topic}: {last_error}")
 
 
