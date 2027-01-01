@@ -66,11 +66,14 @@ class AdminHomeTests(unittest.TestCase):
             self.client.set_cookie(COOKIE_NAME, issue_token("glad"))
         for target, value in (("query_one", {"c": 0, "updated_at": None}),
                               ("get_chart_series", {"labels": [], "data": []}),
-                              ("has_checked_in", False), ("checkin_streak", 0),
+                              ("has_checked_in", False),
                               ("render_template", "site dashboard")):
             patcher = patch(f"blueprints.admin.routes.{target}", return_value=value)
             patcher.start()
             self.addCleanup(patcher.stop)
+        patcher = patch("blueprints.admin.routes.streaks.year_streaks", return_value={"total": 0})
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_typed_or_bookmarked_goes_to_my_dashboard(self):
         resp = self.client.get("/gc-admin/")

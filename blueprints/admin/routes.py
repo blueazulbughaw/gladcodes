@@ -1,11 +1,11 @@
 from flask import abort, current_app, g, redirect, render_template, request, url_for
 
 from database.db import query_one
-from services import jobs
+from services import jobs, streaks
 from services.metrics import get_chart_series
 
 from . import admin_bp
-from .checkin import SECTION_ENDPOINTS, checkin_streak, has_checked_in, local_today
+from .checkin import SECTION_ENDPOINTS, has_checked_in, local_today
 from .auth import (
     COOKIE_NAME,
     PENDING_COOKIE,
@@ -190,7 +190,8 @@ def index():
         "index.html",
         token_exp=g.token_exp,
         checked_in_today=has_checked_in(today_date),
-        checkin_streak=checkin_streak(today_date),
+        year_days=streaks.year_streaks(today_date)["total"],
+        today_year=today_date.year,
         post_count=post_count,
         subscriber_count=subscriber_count,
         project_count=project_count,

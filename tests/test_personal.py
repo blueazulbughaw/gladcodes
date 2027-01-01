@@ -131,6 +131,50 @@ class PeriodDaysTests(unittest.TestCase):
         self.assertEqual((prev, nxt), (date(2026, 1, 1), date(2026, 3, 1)))
 
 
+class TodayCardsTests(unittest.TestCase):
+    def test_cards_from_the_planner(self):
+        from blueprints.admin import personal
+        tasks = [{"id": "c0104", "t": "Devotion", "f": "x", "m": 20, "done": True, "faith": 1},
+                 {"id": "t1_5", "t": "Task", "m": 30, "done": False}]
+        with patch("blueprints.admin.personal.planner.tasks_ready", return_value=True), \
+             patch("blueprints.admin.personal.planner.merged_docs", return_value={"ticks": {"log0104": 1}}), \
+             patch("blueprints.admin.personal.planner.day_tasks", return_value=tasks):
+            got = personal.today_cards(date(2027, 1, 4))
+        self.assertEqual([c["id"] for c in got["cards"]], ["c0104", "t1_5"])
+        self.assertTrue(got["cards"][0]["devotion"])
+        self.assertFalse(got["cards"][1]["devotion"])
+        self.assertEqual((got["log_id"], got["log_done"], got["done"], got["total"]), ("log0104", True, 2, 3))
+
+    def test_no_cards_outside_2027_or_before_the_tasks_are_sent(self):
+        from blueprints.admin import personal
+        with patch("blueprints.admin.personal.planner.tasks_ready", return_value=False):
+            self.assertIsNone(personal.today_cards(date(2027, 1, 4)))
+        self.assertIsNone(personal.today_cards(date(2028, 1, 4)))
+
+
+class YearStreakTests(unittest.TestCase):
+    def test_counts_days_this_year_by_category(self):
+        from services import streaks
+        d1, d2, d3 = date(2027, 1, 1), date(2027, 1, 2), date(2027, 1, 3)
+        checkins = [
+            {"checkin_date": d1, "morning_prayer_note": "Lord", "mood": 4, "learnings": "  "},
+            {"checkin_date": d2, "devotion_thoughts": " ", "food_lunch": "Rice", "win": "Shipped"},
+        ]
+
+        def fake_query(sql, params=()):
+            self.assertEqual(params, (date(2027, 1, 1), d3))
+            if "daily_checkins" in sql:
+                return checkins
+            if "prayer_card_prays" in sql:
+                return [{"d": d3}]
+            if "job_applications" in sql:
+                return [{"d": d2}]
+            return []
+        with patch("services.streaks.query", side_effect=fake_query):
+            got = streaks.year_streaks(d3)
+        self.assertEqual(got, {"year": 2027, "total": 3, "faith": 2, "wellbeing": 2, "growth": 1, "jobs": 1})
+
+
 class PersonalDashboardTests(unittest.TestCase):
     def setUp(self):
         self.app = create_app()
@@ -145,6 +189,7 @@ class PersonalDashboardTests(unittest.TestCase):
              "devotion_thoughts": None, "water_glasses": 6, "exercised": 1, "period_day": 0,
              "food_breakfast": "Oatmeal", "food_lunch": None, "food_dinner": "Sinigang", "food_snacks": None,
              "reading": None, "learnings": "Jinja", "win": None, "grateful": None}
+    STREAKS = {"year": 2026, "total": 3, "faith": 2, "wellbeing": 3, "growth": 1, "jobs": 0}
     BIBLE = {"covered": 112, "total": 1189, "percent": 9.4, "books_started": 9, "books_finished": 2, "by_book": {}}
 
     def render(self, path):
@@ -157,7 +202,7 @@ class PersonalDashboardTests(unittest.TestCase):
                 return [{"n": 4}]
             return [self.ENTRY]
 
-        with patch("blueprints.admin.personal.checkin_streak", return_value=3), \
+        with patch("blueprints.admin.personal.streaks.year_streaks", return_value=self.STREAKS), \
              patch("blueprints.admin.personal.local_tz_name", return_value="UTC"), \
              patch("blueprints.admin.personal.local_today", return_value=TODAY), \
              patch("blueprints.admin.personal.query", side_effect=fake_query), \
@@ -203,6 +248,44 @@ class PersonalDashboardTests(unittest.TestCase):
         self.assertNotIn("Ledger", strip)  # removed from the strip, by request
         self.assertNotIn("today-item--", strip)  # no checks or counts, by request
         self.assertNotIn(">1/2<", strip)
+        self.assertNotIn("Prayer Cards", strip)  # left Today, by request (Jan 2027)
+        self.assertIn("Log your day", strip)
+
+    CARDS = {"cards": [
+        {"id": "c0104", "text": "Morning devotion", "finish": "", "minutes": 20, "done": False, "devotion": True},
+        {"id": "t1_5", "text": "Made-up task", "finish": "It is done", "minutes": 30, "done": False, "devotion": False},
+        {"id": "e0104", "text": "Already done", "finish": "", "minutes": 10, "done": True, "devotion": False},
+    ], "log_id": "log0104", "log_done": False, "done": 1, "total": 4}
+
+    def test_today_shows_planner_cards_one_at_a_time(self):
+        with patch("blueprints.admin.personal.today_cards", return_value=self.CARDS):
+            today = self.section(self.render("/gc-admin/me"), "today")
+        self.assertIn('id="todayCards"', today)
+        self.assertIn('data-tick-url="/gc-admin/planner/tick"', today)
+        self.assertIn("Made-up task", today)
+        self.assertIn("Done when: It is done", today)
+        self.assertNotIn("Already done", today)           # done cards leave the pile
+        self.assertIn('href="/gc-admin/devotion"', today)  # the devotion ticks itself there
+        self.assertIn('name="id" value="t1_5"', today)
+        self.assertIn('name="id" value="log0104"', today)
+        self.assertLess(today.index("Made-up task"), today.index("Log your day"))  # the log card comes last
+        self.assertEqual(today.count('class="tc-spot is-grown"'), 1)
+        self.assertEqual(today.count('class="tc-spot"'), 3)
+        self.assertIn("today-cards.js", self.render("/gc-admin/me"))
+
+    def test_today_before_the_planner_sends_its_tasks(self):
+        with patch("blueprints.admin.personal.today_cards", return_value=None):
+            today = self.section(self.render("/gc-admin/me"), "today")
+        self.assertNotIn('id="todayCards"', today)
+        self.assertIn('href="/gc-admin/planner"', today)
+        self.assertIn("Log your day", today)
+
+    def test_yearly_streaks_with_categories(self):
+        body = self.render("/gc-admin/me")
+        self.assertIn("3 days in 2026", body)
+        self.assertNotIn("-day streak", body)
+        for label, n in (("Faith", 2), ("Wellbeing", 3), ("Growth", 1), ("Jobs", 0)):
+            self.assertIn(f"{label} <strong>{n}</strong>", body)
 
     def test_weekly_grids_start_sunday_and_show_only_emojis_and_checks(self):
         body = self.render("/gc-admin/me")  # TODAY is Friday Oct 16

@@ -45,24 +45,90 @@
       <span class="admin-meta">{{ today.strftime('%A') }}, {{ today|human_date }}</span>
     </div>
     <div class="checkin-badges">
-      <span class="checkin-badge"><i data-lucide="flame"></i>{{ streak }}-day streak</span>
+      {# Yearly streaks: days showed up this year, fresh every January 1 (services/streaks.py). #}
+      <span class="checkin-badge" title="Days you showed up in {{ year_streaks.year }}"><i data-lucide="flame"></i>{{ year_streaks.total }} day{{ '' if year_streaks.total == 1 else 's' }} in {{ year_streaks.year }}</span>
       <a class="checkin-badge checkin-badge--teal checkin-badge--link" href="{{ url_for('admin.dashboard_settings') }}"><i data-lucide="sliders-horizontal"></i>Settings</a>
     </div>
   </div>
 
-  {# Shortcuts to each daily page (plain tiles, no checks: personal.TODAY_TILES). #}
+  <div class="streak-row" aria-label="Days this year by category">
+    {% for key, emoji, label in streak_categories %}
+    <span class="streak-chip"><span aria-hidden="true">{{ emoji }}</span> {{ label }} <strong>{{ year_streaks[key] }}</strong></span>
+    {% endfor %}
+  </div>
+
+  {# Today: today's 2027 Planner tasks, one card at a time (personal.today_cards).
+     Swipe left or "Done" ticks it (the planner's own tick); swipe right or
+     "Not now" sends it to the back. A flower grows for each one done. The
+     last card holds the shortcuts to each daily page (personal.TODAY_TILES).
+     Works without JS: the buttons are plain forms. #}
   {% if 'today' not in hidden %}
   <details class="card dash-section dash-today" data-section="today" open>
     {{ section_head('today', '☀️', 'Today') }}
     <div class="dash-body">
-      <div class="today-strip">
-        {% for item in today_items %}
-        <a class="today-item" href="{{ item.url }}">
-          <span class="today-emoji" aria-hidden="true">{{ item.emoji }}</span>
-          <span class="today-label">{{ item.label }}</span>
-        </a>
-        {% endfor %}
+      {% set log_card %}
+        <article class="tc-card tc-card--log{{ ' is-done' if today_cards and today_cards.log_done }}" data-id="{{ today_cards.log_id if today_cards else '' }}" data-kind="log">
+          <h3 class="tc-text">Log your day</h3>
+          <div class="today-strip">
+            {% for item in today_items %}
+            <a class="today-item" href="{{ item.url }}">
+              <span class="today-emoji" aria-hidden="true">{{ item.emoji }}</span>
+              <span class="today-label">{{ item.label }}</span>
+            </a>
+            {% endfor %}
+          </div>
+          {% if today_cards %}
+          <div class="tc-actions">
+            <form method="post" action="{{ url_for('admin.planner_tick') }}" class="tc-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="id" value="{{ today_cards.log_id }}"><input type="hidden" name="done" value="1">
+              <button type="submit" class="btn btn-primary tc-done" data-act="done"><i data-lucide="check"></i> Logged</button>
+            </form>
+            <button type="button" class="btn-outline tc-later" data-act="later" hidden>Not now <i data-lucide="arrow-right"></i></button>
+          </div>
+          {% endif %}
+        </article>
+      {% endset %}
+
+      {% if today_cards %}
+      <div class="tc" id="todayCards" data-tick-url="{{ url_for('admin.planner_tick') }}" data-csrf="{{ csrf_token }}">
+        <div class="tc-garden" aria-label="{{ today_cards.done }} of {{ today_cards.total }} done today">
+          {% for n in range(today_cards.total) %}<span class="tc-spot{{ ' is-grown' if n < today_cards.done }}" aria-hidden="true"></span>{% endfor %}
+          <span class="tc-count"><strong data-done>{{ today_cards.done }}</strong> / {{ today_cards.total }}</span>
+        </div>
+        <div class="tc-pile" data-pile>
+          {% for c in today_cards.cards if not c.done %}
+          <article class="tc-card" data-id="{{ c.id }}" data-kind="{{ 'devotion' if c.devotion else 'task' }}">
+            {% if c.minutes %}<span class="tc-min">{{ c.minutes }} min</span>{% endif %}
+            <h3 class="tc-text">{{ c.text }}</h3>
+            {% if c.finish %}<p class="tc-finish">Done when: {{ c.finish }}</p>{% endif %}
+            <div class="tc-actions">
+              {% if c.devotion %}
+              <a class="btn btn-primary tc-done" href="{{ url_for('admin.checkin_devotion') }}"><i data-lucide="book-open"></i> Open Devotions</a>
+              {% else %}
+              <form method="post" action="{{ url_for('admin.planner_tick') }}" class="tc-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="id" value="{{ c.id }}"><input type="hidden" name="done" value="1">
+                <button type="submit" class="btn btn-primary tc-done" data-act="done"><i data-lucide="check"></i> Done</button>
+              </form>
+              {% endif %}
+              <button type="button" class="btn-outline tc-later" data-act="later" hidden>Not now <i data-lucide="arrow-right"></i></button>
+            </div>
+          </article>
+          {% endfor %}
+          {% if not today_cards.log_done %}{{ log_card }}{% endif %}
+          <div class="tc-end"{% if today_cards.done < today_cards.total %} hidden{% endif %} data-end>
+            <span class="tc-end-emoji" aria-hidden="true">🌸</span>
+            <h3>All done for today.</h3>
+            <p class="admin-meta">Your garden is full. It starts fresh tomorrow.</p>
+          </div>
+        </div>
+        <p class="tc-foot"><a href="{{ url_for('admin.planner_page') }}">Open the 2027 Planner</a></p>
       </div>
+      {% else %}
+      <p class="admin-meta">Open your <a href="{{ url_for('admin.planner_page') }}">2027 Planner</a> once, and today's tasks show up here.</p>
+      {{ log_card }}
+      {% endif %}
     </div>
   </details>
   {% endif %}
@@ -174,6 +240,7 @@
 {% endblock %}
 
 {% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/today-cards.js') }}" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" defer></script>
 <script src="{{ url_for('static', filename='js/charts.js') }}" defer></script>
 <script>

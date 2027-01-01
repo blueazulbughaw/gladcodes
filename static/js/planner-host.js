@@ -9,6 +9,13 @@
  *   - mcp:  list_applications -> the "applied" counts from the job tracker
  * and draws the planner inside a shadow root, so its styles and the admin's
  * never touch, with static/css/planner-theme.css on top for the site colours.
+ *
+ * Tasks (Jan 2027): the planner used to work out every day's tasks itself.
+ * patchPlanner() changes only that step, so the tasks come from this site's
+ * database (tasksUrl) and everything else in the planner works as before.
+ * The first time (nothing stored yet) the planner's own year is sent there
+ * once, for both sides of its job switch. If the file ever changes so the
+ * patch doesn't fit, the planner simply runs as it always did.
  * No admin URL is written here: they come from data-* on #planner-root.
  */
 (function () {
@@ -110,12 +117,58 @@
       .replace(/(^|[{}\s,])body(?=\s*[{,:[.#>\s])/g, "$1.pl-body");
   }
 
+  // ----- tasks from the database -----
+  // Each piece must be found exactly once in the file, or nothing is changed.
+  var PATCHES = [
+    ["const E=doc('edits').e||{},A=doc('edits').a||{};",
+     "const E=GC.raw?{}:doc('edits').e||{},A=GC.raw?{}:doc('edits').a||{};"],
+    ["const working=s=>{const j=doc('set').job||'plan';",
+     "const working=s=>{const j=GC.job||doc('set').job||'plan';"],
+    ["let si=0,pi=0;",
+     "if(GC.tasks){GC.tasks.forEach(b=>{if(!b.v||b.v===(working(b.d)?'W':'S'))push(b.id,b.d,b.t)})}else{let si=0,pi=0;"],
+    ["push(id,s,x)})}", "push(id,s,x)})}}"]
+  ];
+  var BASE = "\n;GC.base=function(job){GC.raw=1;GC.job=job;memo=null;try{return plan()}finally{GC.raw=0;GC.job=null;memo=null}};";
+
+  function count(text, piece) { return text.split(piece).length - 1; }
+
+  function patchPlanner(src) {
+    if (count(src, "function plan(){if(memo)return memo;") !== 1) return null;
+    for (var i = 0; i < PATCHES.length; i++) if (count(src, PATCHES[i][0]) !== 1) return null;
+    PATCHES.forEach(function (p) { src = src.split(p[0]).join(p[1]); });
+    return src + BASE;
+  }
+
+  function loadTasks() {
+    return fetch(cfg.tasksUrl, { credentials: "same-origin", cache: "no-store" })
+      .then(function (r) { return r.ok ? r.json() : { tasks: [] }; })
+      .then(function (j) { return (j && j.tasks) || []; })
+      .catch(function () { return null; });
+  }
+
+  function sendTasks(GC) {
+    var year = {};
+    try {
+      ["working", "search"].forEach(function (job) { year[job] = GC.base(job); });
+    } catch (e) {
+      console.error("Planner tasks could not be read", e);
+      return;
+    }
+    var form = new FormData();
+    form.append("csrf_token", cfg.csrf);
+    form.append("data", new Blob([JSON.stringify(year)], { type: "application/json" }), "tasks.json");
+    fetch(cfg.tasksUrl, {
+      method: "POST", credentials: "same-origin", body: form,
+      headers: { "X-Requested-With": "fetch" }
+    }).catch(function () {});
+  }
+
   function isCode(script) {
     var type = (script.getAttribute("type") || "").trim().toLowerCase();
     return !type || type === "text/javascript" || type === "application/javascript";
   }
 
-  function mount(text) {
+  function mount(text, tasks) {
     var parsed = new DOMParser().parseFromString(text, "text/html");
     var shadow = host.attachShadow({ mode: "open" });  // hides the "Opening..." line
 
@@ -153,25 +206,39 @@
       }
     });
 
+    var GC = {};
+    if (tasks && tasks.length) GC.tasks = tasks;
+    var patched = false;
+    code = code.map(function (src) {
+      if (patched || src.indexOf("function plan(){") < 0) return src;
+      var out = patchPlanner(src);
+      if (out) { patched = true; return out; }
+      return src;
+    });
+
     function run() {
       code.forEach(function (src) {
         try {
-          new Function("document", src).call(window, doc);  // eslint-disable-line no-new-func
+          new Function("document", "GC", src).call(window, doc, GC);  // eslint-disable-line no-new-func
         } catch (e) {
           console.error("Planner script error", e);
         }
       });
+      // Nothing stored yet (tasks is [], not null = couldn't ask): send the year once.
+      if (patched && tasks && !tasks.length && typeof GC.base === "function") sendTasks(GC);
     }
     // Wait for the colours so the planner never flashes burgundy.
     theme.addEventListener("load", run, { once: true });
     theme.addEventListener("error", run, { once: true });
   }
 
-  fetch(cfg.fileUrl, { credentials: "same-origin", cache: "no-store" })
-    .then(function (r) {
+  Promise.all([
+    fetch(cfg.fileUrl, { credentials: "same-origin", cache: "no-store" }).then(function (r) {
       if (!r.ok) throw new Error("file " + r.status);
       return r.text();
-    })
-    .then(mount)
+    }),
+    loadTasks()
+  ])
+    .then(function (both) { mount(both[0], both[1]); })
     .catch(function () { say("The planner couldn't open. Refresh the page to try again."); });
 })();

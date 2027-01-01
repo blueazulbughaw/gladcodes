@@ -11,7 +11,7 @@
   <a href="{{ url_for('admin.personal_dashboard') }}" class="checkin-banner{{ ' checkin-banner--done' if checked_in_today }}">
     <i data-lucide="{{ 'check-circle-2' if checked_in_today else 'sun' }}"></i>
     <span>{% if checked_in_today %}Today's check-in is done{% else %}You haven't checked in today: mood, reading, gratitude{% endif %}</span>
-    <strong>{{ checkin_streak }}-day streak</strong>
+    <strong>{{ year_days }} day{{ '' if year_days == 1 else 's' }} in {{ today_year }}</strong>
   </a>
 
   <div class="overview-cards">

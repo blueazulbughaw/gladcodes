@@ -11,6 +11,9 @@ resume link, answers to open questions; never submit an application anywhere: Gl
 save_praise_report, save_grateful, link_answer, update_desire, close_door.
 Prayer Cards tools (services/prayer_cards.py): get_prayer_cards,
 save_card_verses, save_prayer_card, mark_cards_prayed (no tool deletes a card).
+2027 Planner tools (services/planner.py): get_planner_tasks, save_planner_task
+(changes go in the planner's own "edits" document, like its edit box, so a
+removed planned task can always be put back with restore).
 
 None of them can delete a day, a praise report or a desire (merging two
 desires with update_desire's merge_into_id is the one exception; replacing
@@ -29,10 +32,10 @@ from datetime import date
 from flask import current_app
 
 from config import Config
-from services import devotion, faithfulness, jobs, prayer_cards, reminders, resume_sources, trivia
+from services import devotion, faithfulness, jobs, planner, prayer_cards, reminders, resume_sources, trivia
 
 SERVER_NAME = "glad-codes-devotions"
-SERVER_VERSION = "1.5.0"
+SERVER_VERSION = "1.6.0"
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 
 PRAISE_VS_THANKS = (
@@ -95,7 +98,11 @@ INSTRUCTIONS = (
     "card, and save them with save_card_verses (she never looks verses up). When she asks to pray through her "
     "cards, go one card at a time (the prayer and its verse), give her room to pray, and after each amen call "
     "mark_cards_prayed with that id. Keep each turn short and calm, never list them all. Add or change cards "
-    "with save_prayer_card: just her prayer in her words, a line or two; retire one only after she says so."
+    "with save_prayer_card: just her prayer in her words, a line or two; retire one only after she says so. "
+    "It also holds Glad's 2027 Planner, her one task list (My dashboard's Today shows the same tasks). "
+    "get_planner_tasks reads a day or a range; save_planner_task adds one of her own, or changes a task's words, "
+    "minutes or day, or removes it. Change only what she asks, keep her wording, and for many changes at once "
+    "(like every Saturday) say what you'll change and wait for her yes."
 )
 
 _DATE = {"type": "string", "format": "date",
@@ -648,6 +655,44 @@ TOOLS += [
 ]
 CARD_TOOLS = ("get_prayer_cards", "save_card_verses", "save_prayer_card", "mark_cards_prayed")
 
+_PLAN_DATE = {"type": "string", "format": "date", "description": "A day in 2027, YYYY-MM-DD (future days are fine)."}
+TOOLS += [
+    {
+        "name": "get_planner_tasks",
+        "title": "Get planner tasks",
+        "description": "Glad's 2027 Planner tasks for one day (date, default today) or a range up to 31 days "
+                       "(date to end_date), in the planner's order, as the Planner page and Today show them. Each "
+                       "task: id, text, finish (what done looks like), minutes, area (one letter), key (a must-do), "
+                       "mine (one she added), edited, done.",
+        "inputSchema": {"type": "object", "properties": {
+            "date": _PLAN_DATE, "end_date": _PLAN_DATE,
+        }, "additionalProperties": False},
+        "annotations": {"title": "Get planner tasks", "readOnlyHint": True, "destructiveHint": False,
+                        "idempotentHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "save_planner_task",
+        "title": "Save a planner task",
+        "description": "Add a task of Glad's own (no id: date and text needed; minutes default 15; area = copy the "
+                       "letter from a task of the same kind) or change one (id from get_planner_tasks): new text, "
+                       "minutes, or date to move it. remove true takes it off the planner; restore true puts a planned "
+                       "task back the way the planner had it (undoes a change or a remove). Only what Glad asked for.",
+        "inputSchema": {"type": "object", "properties": {
+            "id": {"type": "string"},
+            "date": _PLAN_DATE,
+            "text": {"type": "string", "maxLength": planner.MAX_TEXT},
+            "minutes": {"type": "integer", "minimum": 1, "maximum": 600},
+            "finish": {"type": "string", "maxLength": planner.MAX_TEXT, "description": "New tasks only: what done looks like."},
+            "area": {"type": "string", "pattern": "^[A-Z]$", "description": "New tasks only."},
+            "remove": {"type": "boolean"},
+            "restore": {"type": "boolean"},
+        }, "additionalProperties": False},
+        "annotations": {"title": "Save a planner task", "readOnlyHint": False, "destructiveHint": False,
+                        "idempotentHint": False, "openWorldHint": False},
+    },
+]
+PLANNER_TOOLS = ("get_planner_tasks", "save_planner_task")
+
 
 class RpcError(Exception):
     def __init__(self, code, message):
@@ -788,6 +833,8 @@ def call_tool(name, args, today: date) -> dict:
         return _faith_tool(name, args, today)
     if name in CARD_TOOLS:
         return _card_tool(name, args, today)
+    if name in PLANNER_TOOLS:
+        return _planner_tool(name, args, today)
     raise RpcError(-32602, f"Unknown tool: {name}")
 
 
@@ -929,6 +976,46 @@ def _card_tool(name, args, today):
     return {"saved": True, "retired": bool(card.get("retired_at")), "card": prayer_cards.serialize(card)}
 
 
+def _plan_day(value, default, name="date"):
+    if value is None:
+        return default
+    day = planner._year_day(value)
+    if day is None:
+        raise planner.PlannerError(f"{name} must be a day in {planner.YEAR}, YYYY-MM-DD")
+    return day
+
+
+def _planner_tool(name, args, today):
+    """2027 Planner tools; all data access is services/planner.py."""
+    if name == "get_planner_tasks":
+        start = _plan_day(args.get("date"), today if today.year == planner.YEAR else date(planner.YEAR, 1, 1))
+        end = _plan_day(args.get("end_date"), start, "end_date")
+        if end < start or (end - start).days > 30:
+            raise planner.PlannerError("end_date must be on or after date, at most 31 days")
+        if not planner.tasks_ready():
+            return {"days": [], "message": "The planner's tasks aren't on the site yet. Ask Glad to open the "
+                                          "2027 Planner page once, then try again."}
+        docs = planner.merged_docs(planner.YEAR)
+        days = []
+        for day in planner.days_between(start, end):
+            tasks = [{"id": t["id"], "text": t.get("t"), "finish": t.get("f"), "minutes": t.get("m"),
+                      "area": t.get("a"), "key": bool(t.get("key")), "mine": bool(t.get("mine")),
+                      "edited": bool(t.get("ed")), "done": t["done"]} for t in planner.day_tasks(day, docs)]
+            days.append({"date": day.isoformat(), "tasks": tasks})
+        return {"days": days}
+    # save_planner_task
+    task_id = args.get("id")
+    if task_id is None:
+        if args.get("remove") or args.get("restore"):
+            raise planner.PlannerError("remove and restore need the id of a task")
+        new_id = planner.add_task(args.get("date"), args.get("text"), args.get("minutes"),
+                                  args.get("finish"), args.get("area"))
+        return {"saved": True, "created": True, "id": new_id}
+    result = planner.change_task(task_id, args.get("date"), args.get("text"), args.get("minutes"),
+                                 bool(args.get("remove")), bool(args.get("restore")))
+    return {"saved": True, "id": task_id, **result}
+
+
 def _tool_result(data, is_error=False):
     text = data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)
     result = {"content": [{"type": "text", "text": text}], "isError": is_error}
@@ -955,7 +1042,8 @@ def _dispatch(method, params, today_fn):
         try:
             return _tool_result(call_tool(name, params.get("arguments") or {}, today_fn()))
         except (devotion.DevotionError, trivia.TriviaError, jobs.JobError,
-                faithfulness.FaithError, resume_sources.SourceError, prayer_cards.CardError) as err:
+                faithfulness.FaithError, resume_sources.SourceError, prayer_cards.CardError,
+                planner.PlannerError) as err:
             return _tool_result(str(err), is_error=True)
     raise RpcError(-32601, f"Method not found: {method}")
 

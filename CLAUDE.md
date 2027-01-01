@@ -500,10 +500,22 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   "You're editing <day>" banner. Autosave, medicine doses and tracked
   sleep/Instagram all follow the selected day. Dates on My dashboard link
   to that section's page for the day.
-- **My dashboard is emojis and checks only, no sentences** (by request):
-  a Today strip of plain shortcut tiles, no checks or counts (by request,
-  `personal.TODAY_TILES`: Prayers, Prayer Cards, Devotions, Praise, Trivia, Emotions, Nutrition,
-  Body, Medications, Learnings; Ledger removed by request), then Weekly (Sunday–Saturday) / Monthly tabs with
+- **My dashboard is emojis and checks only, no sentences** (by request).
+  Header: **yearly streaks** (by request Jan 2027, `services/streaks.py`):
+  "N days in <year>" (days anything was logged this calendar year, fresh every
+  Jan 1, a missed day never resets it) plus Faith / Wellbeing / Growth / Jobs
+  chips, each its own count of days. **Today** (by request Jan 2027: the 2027
+  Planner is the one list, Today is where its tasks get done) shows today's
+  Planner tasks one card at a time (`personal.today_cards` →
+  `planner.day_tasks`; `static/js/today-cards.js`): swipe left / Done ticks
+  it (POST `/planner/tick`, the planner's own `ticks` document, so one tick
+  counts in both), swipe right / Not now sends it to the back, a flower grows
+  per task done (garden starts fresh daily, no streaks), the devotion card
+  only links to Devotions (it ticks itself). The last card, "Log your day",
+  holds plain shortcut tiles, no checks or counts (`personal.TODAY_TILES`:
+  Prayers, Devotions, Praise, Trivia, Emotions, Nutrition, Body,
+  Medications, Learnings; Ledger and Prayer Cards removed by request), with
+  its own tick `log` + MMDD. Plain forms, works without JS. Then Weekly (Sunday–Saturday) / Monthly tabs with
   prev/next (`?view=week|month&d=YYYY-MM-DD`, no future periods) and
   collapsible `<details>` sections (open/closed remembered per device in
   localStorage; charts drawn when their section first opens): Prayer &
@@ -730,8 +742,9 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   a Claude artifact; it holds private details, so **it is never in this public
   repo**: Glad uploads it on the page ("Replace the planner file", .html, 3 MB
   max, read in memory) and it lives in `planner_files` (name `planner`). To
-  change the planner's content, edit that file and upload it again; nothing
-  in the repo changes. `static/js/planner-host.js` draws it inside a shadow
+  change a task, use the planner's edit box or the connector (see Tasks
+  below); upload again only for the design or rules; nothing in the repo
+  changes. `static/js/planner-host.js` draws it inside a shadow
   root (its CSS and the admin's never touch; `:root`/`html`/`body` rules are
   rescoped to `:host`/`.pl-body`) and stands in for what the artifact got from
   `window.claude`: `db` = `planner_state` (one JSON object per key, e.g.
@@ -740,6 +753,21 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   a fixed id, `mcp` `list_applications` = per-day counts of
   `job_applications.applied_on`. `static/css/planner-theme.css` maps its
   colours onto the site tokens (aqua header with navy text, never dark).
+  **Tasks live in the DB** (by request Jan 2027, so Glad changes tasks with
+  no upload and Today/Claude see them): `planner_tasks`, one row per task
+  (`variant` '' / `W` "I have the job" / `S` "still looking", the planner's
+  job switch). The first open after an empty table, `planner-host.js` sends
+  the file's own year (`GC.base`) to POST `/planner/tasks` (file part, not a
+  form field); after that `patchPlanner()` swaps only the file's task
+  generation for the stored rows (four exact anchors in `plan()`; if any is
+  missing the file runs untouched). Changes never edit those rows: the page's
+  edit box and the connector both write the `edits` document (`e` changed /
+  hidden, `a` added) and `ticks`, keyed by task id. `planner.day_tasks`
+  mirrors the planner's rules (edits, moves, job switch, light weeks, faith
+  first then id rank); tests use made-up tasks only. Uploading a new file
+  clears `planner_tasks` so the next open sends the new file's tasks.
+  Connector (1.6.0): `get_planner_tasks` (a day or up to 31), `save_planner_task`
+  (add / change words, minutes, day / remove / restore).
   **Nothing is kept in two places** (by request): the daily devotion task
   (tick ids `c` + MMDD) is ticked from `daily_checkins`, done = My dashboard's
   green (`personal.devotion_state`, Glad's own thoughts written), is never
@@ -782,7 +810,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   Amen saves (`prayer_card_prays`, `last_prayed`) and goes on; the optional
   quiet 1-minute ring is CSS only, off by default, per device
   (`gc-pray-ring`), hidden under reduced motion. Plain forms, works without
-  JS. Connector tools (SERVER_VERSION 1.5.0): `get_prayer_cards`,
+  JS. Connector tools (since 1.5.0): `get_prayer_cards`,
   `save_card_verses`, `save_prayer_card` (`prayer` + `day` only; retire only
   after Glad says so; can't delete), `mark_cards_prayed`. Data access
   `services/prayer_cards.py`; never log card text, and never put Glad's cards
