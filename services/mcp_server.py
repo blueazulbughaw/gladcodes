@@ -9,6 +9,8 @@ add_application, update_application (each role also holds Claude's prep: posting
 resume link, answers to open questions; never submit an application anywhere: Glad applies herself). Faithfulness Journal tools
 (services/faithfulness.py): list_desires, tag_desires, get_unscanned,
 save_praise_report, save_grateful, link_answer, update_desire, close_door.
+Prayer Cards tools (services/prayer_cards.py): get_prayer_cards,
+save_prayer_card, mark_cards_prayed (no tool deletes a card).
 
 None of them can delete a day, a praise report or a desire (merging two
 desires with update_desire's merge_into_id is the one exception; replacing
@@ -27,10 +29,10 @@ from datetime import date
 from flask import current_app
 
 from config import Config
-from services import devotion, faithfulness, jobs, reminders, resume_sources, trivia
+from services import devotion, faithfulness, jobs, prayer_cards, reminders, resume_sources, trivia
 
 SERVER_NAME = "glad-codes-devotions"
-SERVER_VERSION = "1.3.0"
+SERVER_VERSION = "1.4.0"
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 
 PRAISE_VS_THANKS = (
@@ -86,7 +88,12 @@ INSTRUCTIONS = (
     "and don't push if she says no. If Glad says God said no to a desire, ask 'Should I mark this as a closed door?' "
     "and call close_door only after she says yes; 'not yet' or 'wait' is not a closed door. If she later says a "
     "closed door led to something better, set redirected_to_id. If she prays again for a closed door, ask whether "
-    "to reopen it."
+    "to reopen it. "
+    "It also keeps Glad's Prayer Cards (Paul Miller's A Praying Life method: every-day cards plus a few per "
+    "weekday). When she asks to pray through her cards, call get_prayer_cards and go one card at a time (title, "
+    "ask, verse), give her room to pray, and after each amen call mark_cards_prayed with that id. Keep "
+    "each turn short and calm, never list them all. Add or change cards with save_prayer_card in her own "
+    "words, kept to a line or two; retire one only after she says so."
 )
 
 _DATE = {"type": "string", "format": "date",
@@ -562,6 +569,68 @@ TOOLS += [
 ]
 
 
+# Prayer Cards (services/prayer_cards.py): Paul Miller's A Praying Life cards.
+_CARD_DAY = {"type": "string", "enum": list(prayer_cards.GROUPS),
+             "description": "'daily' = every day; mon..sun = that weekday only."}
+TOOLS += [
+    {
+        "name": "get_prayer_cards",
+        "title": "Get prayer cards",
+        "description": "Glad's prayer cards (Paul Miller's A Praying Life method): each is a person or concern, a "
+                       "line or two of what she's asking, and a verse. which 'today' (default) = her every-day "
+                       "cards then that weekday's, in order; 'all'; or one group (daily, mon..sun). To pray through "
+                       "them with her, go ONE card at a time: read its title, ask and verse, then give her room to "
+                       "pray; when she says amen or next, call mark_cards_prayed with that card's id and go on. "
+                       "Never read the whole list at once.",
+        "inputSchema": {"type": "object", "properties": {
+            "date": _DATE,
+            "which": {"type": "string", "enum": ["today", "all"] + list(prayer_cards.GROUPS), "default": "today"},
+        }, "additionalProperties": False},
+        "annotations": {"title": "Get prayer cards", "readOnlyHint": True, "destructiveHint": False,
+                        "idempotentHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "save_prayer_card",
+        "title": "Add or change a prayer card",
+        "description": "Add a prayer card (no id) or change one (id from get_prayer_cards; only the fields you "
+                       "send change). Use Glad's own words, kept short: a name or concern as the title, one or two "
+                       "lines as the ask. A verse reference (and its words if she wants them). Ask which day if she "
+                       "didn't say; Miller keeps 3-4 every-day cards and 2-3 per weekday. retire true sets a card "
+                       "down (answered, or a season ended) ONLY after Glad says so; it can be brought back on the "
+                       "page. This tool can't delete a card.",
+        "inputSchema": {"type": "object", "properties": {
+            "id": {"type": "integer"},
+            "title": {"type": "string", "maxLength": prayer_cards.TITLE_MAX},
+            "ask": {"type": "string", "maxLength": prayer_cards.ASK_MAX},
+            "verse_ref": {"type": "string", "maxLength": prayer_cards.VERSE_REF_MAX},
+            "verse_text": {"type": "string", "maxLength": prayer_cards.VERSE_TEXT_MAX},
+            "kind": {"type": "string", "enum": list(prayer_cards.KINDS)},
+            "day": _CARD_DAY,
+            "desire_id": {"type": "integer", "description": "Optional: the His Promises desire (list_desires) "
+                                                            "this card belongs to; 0 clears it."},
+            "retire": {"type": "boolean", "description": "Only after Glad says to retire it."},
+            "retired_note": {"type": "string", "maxLength": prayer_cards.NOTE_MAX,
+                             "description": "What happened, in her words (optional)."},
+        }, "additionalProperties": False},
+        "annotations": {"title": "Save prayer card", "readOnlyHint": False, "destructiveHint": False,
+                        "idempotentHint": False, "openWorldHint": False},
+    },
+    {
+        "name": "mark_cards_prayed",
+        "title": "Mark prayer cards prayed",
+        "description": "Mark cards as prayed for a day (the Amen tap on the page) after Glad has prayed them "
+                       "with you. Marking one twice changes nothing.",
+        "inputSchema": {"type": "object", "properties": {
+            "date": _DATE,
+            "card_ids": {"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxItems": 40},
+        }, "required": ["card_ids"], "additionalProperties": False},
+        "annotations": {"title": "Mark cards prayed", "readOnlyHint": False, "destructiveHint": False,
+                        "idempotentHint": True, "openWorldHint": False},
+    },
+]
+CARD_TOOLS = ("get_prayer_cards", "save_prayer_card", "mark_cards_prayed")
+
+
 class RpcError(Exception):
     def __init__(self, code, message):
         super().__init__(message)
@@ -699,6 +768,8 @@ def call_tool(name, args, today: date) -> dict:
                                           "download is the PDF.", **resume_sources.summary(include_text=False)}
     if name in FAITH_TOOLS:
         return _faith_tool(name, args, today)
+    if name in CARD_TOOLS:
+        return _card_tool(name, args, today)
     raise RpcError(-32602, f"Unknown tool: {name}")
 
 
@@ -787,6 +858,50 @@ def _faith_tool(name, args, today):
     return {"saved": True, "desire": match[0] if match else {"id": desire_id, "title": row["title"]}}
 
 
+def _card_id(value, key="id"):
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise prayer_cards.CardError(f"{key} must be a number from get_prayer_cards")
+    return value
+
+
+def _card_tool(name, args, today):
+    """Prayer Cards tools; all data access is services/prayer_cards.py. No
+    tool deletes a card (retire only, after Glad says so)."""
+    if name == "get_prayer_cards":
+        return prayer_cards.for_duet(_day(args, today), args.get("which") or "today")
+    if name == "mark_cards_prayed":
+        day = _day(args, today)
+        ids = args.get("card_ids")
+        if not isinstance(ids, list) or not ids or len(ids) > 40:
+            raise prayer_cards.CardError("card_ids must be a list of 1 to 40 ids from get_prayer_cards")
+        marked, unknown = [], []
+        for value in ids:
+            card_id = _card_id(value, "card_ids")
+            (marked if prayer_cards.mark_prayed(card_id, day) else unknown).append(card_id)
+        out = {"saved": bool(marked), "date": day.isoformat(), "marked": marked}
+        if unknown:
+            out["not_found_or_retired"] = unknown
+        return out
+    # save_prayer_card
+    fields = {k: v for k, v in args.items() if k in ("title", "ask", "verse_ref", "verse_text", "kind", "day",
+                                                      "desire_id")}
+    card_id = args.get("id")
+    if card_id is None:
+        if args.get("retire"):
+            raise prayer_cards.CardError("retire needs the id of an existing card")
+        new_id = prayer_cards.create_card(fields, today)
+        return {"saved": True, "created": True, "card": prayer_cards.serialize(prayer_cards.get_card(new_id, today))}
+    card_id = _card_id(card_id)
+    if prayer_cards.get_card(card_id) is None:
+        raise prayer_cards.CardError(f"No prayer card with id {card_id}")
+    if fields:
+        prayer_cards.update_card(card_id, fields, partial=True)
+    if args.get("retire"):
+        prayer_cards.retire_card(card_id, args.get("retired_note"))
+    card = prayer_cards.get_card(card_id, today)
+    return {"saved": True, "retired": bool(card.get("retired_at")), "card": prayer_cards.serialize(card)}
+
+
 def _tool_result(data, is_error=False):
     text = data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)
     result = {"content": [{"type": "text", "text": text}], "isError": is_error}
@@ -813,7 +928,7 @@ def _dispatch(method, params, today_fn):
         try:
             return _tool_result(call_tool(name, params.get("arguments") or {}, today_fn()))
         except (devotion.DevotionError, trivia.TriviaError, jobs.JobError,
-                faithfulness.FaithError, resume_sources.SourceError) as err:
+                faithfulness.FaithError, resume_sources.SourceError, prayer_cards.CardError) as err:
             return _tool_result(str(err), is_error=True)
     raise RpcError(-32601, f"Method not found: {method}")
 

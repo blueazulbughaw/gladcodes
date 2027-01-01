@@ -158,6 +158,7 @@ def build_grid(days, by_day, meds, taken, today):
 # order (by request: no checks or counts here; the sections below show those).
 TODAY_TILES = (
     ("🙏", "Prayers", "admin.checkin_prayer"),
+    ("🗂️", "Prayer Cards", "admin.prayer_cards_index"),
     ("📖", "Devotions", "admin.checkin_devotion"),
     ("✨", "Praise", "admin.praise_page"),
     ("🧠", "Trivia", "admin.trivia_page"),
