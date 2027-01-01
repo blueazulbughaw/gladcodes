@@ -753,13 +753,6 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   a fixed id, `mcp` `list_applications` = per-day counts of
   `job_applications.applied_on`. `static/css/planner-theme.css` maps its
   colours onto the site tokens (aqua header with navy text, never dark).
-  **Nothing is kept in two places** (by request): the daily devotion task
-  (tick ids `c` + MMDD) is ticked from `daily_checkins`, done = My dashboard's
-  green (`personal.devotion_state`, Glad's own thoughts written), is never
-  stored (`planner.clean_doc` strips those ticks) and can't be tapped; the
-  jobs-applied count per day comes from the job tracker. Data access is
-  `services/planner.py`; never log planner text, and never commit the planner
-  file, its contents or screenshots of it.
   **Tasks live in the DB** (by request Jan 2027, so Glad changes tasks with
   no upload and Today/Claude see them): `planner_tasks`, one row per task
   (`variant` '' / `W` "I have the job" / `S` "still looking", the planner's
@@ -775,6 +768,13 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   clears `planner_tasks` so the next open sends the new file's tasks.
   Connector (1.6.0): `get_planner_tasks` (a day or up to 31), `save_planner_task`
   (add / change words, minutes, day / remove / restore).
+  **Nothing is kept in two places** (by request): the daily devotion task
+  (tick ids `c` + MMDD) is ticked from `daily_checkins`, done = My dashboard's
+  green (`personal.devotion_state`, Glad's own thoughts written), is never
+  stored (`planner.clean_doc` strips those ticks) and can't be tapped; the
+  jobs-applied count per day comes from the job tracker. Data access is
+  `services/planner.py`; never log planner text, and never commit the planner
+  file, its contents or screenshots of it.
 - **Deployments** (Settings nav under Connectors, `/gc-admin/deploy`, by
   request Jan 2027): one card per app Glad ships (`deploy_apps` table, data
   access `services/deploy.py`, routes `blueprints/admin/deploy.py`): folder
