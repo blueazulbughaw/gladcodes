@@ -117,6 +117,12 @@ class PageTests(unittest.TestCase):
         self.assertIn("glad.codes", body)
         self.assertIn("2 steps", body)
         self.assertIn('class="admin-back" href="/gc-admin/me"', body)
+        # My Apps holds Deployments and App ideas, right above Settings.
+        my_apps = body.index("<span>My Apps</span>")
+        self.assertLess(my_apps, body.index(">Deployments</span>"))
+        self.assertLess(body.index(">Deployments</span>"), body.index(">App ideas</span>"))
+        self.assertLess(body.index(">App ideas</span>"), body.index("<span>Settings</span>"))
+        self.assertLess(body.index("<span>Growth</span>"), my_apps)
 
     def test_new_form_has_default_steps(self):
         body = self.client.get("/gc-admin/deploy/new").get_data(as_text=True)
