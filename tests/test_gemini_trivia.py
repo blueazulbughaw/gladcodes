@@ -112,6 +112,24 @@ class CheckCardTests(unittest.TestCase):
         self.broken("stem", body=BODY.replace("- **Where it went:** The", "The"))  # a paragraph line
         self.broken("stem", body=BODY.replace("- **Today:**", "- **Try saying:**"))
 
+    def test_no_line_suggests_words_to_say(self):
+        last = "- **Today:** The same idea helps Wi-Fi and Bluetooth work."
+        for line in ("- **You can say:** Wi-Fi started with a movie star.",
+                     "- **Say this:** Wi-Fi started with a movie star.",
+                     "- **Ask a friend:** Do you know who invented Wi-Fi?",
+                     "- **Tell your friends:** Wi-Fi started with a movie star.",
+                     "- **Try it:** Ask people who invented Wi-Fi.",
+                     "- **Conversation starter:** Who invented Wi-Fi?",
+                     "- **Today:** You could say that Wi-Fi started with a movie star.",
+                     "- **Today:** Next time someone uses Bluetooth, mention Hedy.",
+                     "- **Today:** Try asking, \"Who invented Wi-Fi?\""):
+            with self.subTest(line=line):
+                self.broken("stem", body=BODY.replace(last, line))
+        # Ordinary words are fine: "say" about what people or scholars said.
+        for line in ("- **Today:** Many people say Hedy was ahead of her time.",
+                     "- **Today:** Scholars say it took years to be used."):
+            agent.check_card(dict(CARDS["stem"], body=BODY.replace(last, line)), "stem", [])
+
     def test_bible_rules(self):
         no_verses = "\n".join(line.split(" (")[0] for line in BIBLE_BODY.split("\n"))
         self.broken("bible", body=no_verses)
@@ -141,11 +159,26 @@ class PromptTests(unittest.TestCase):
         system, user = agent.build_prompt("money", ["STEM: Old topic"], "Friday, January 1, 2027")
         self.assertIn('"Money: ..."', system)
         self.assertIn("Instead of scrolling social media", system)
-        self.assertIn("Do NOT add a \"Try saying\" line anywhere", system)
+        self.assertIn("Do NOT add any line that suggests words for her to say", system)
+        self.assertIn('"You can say", "Say this", "Ask a friend"', system)
+        self.assertIn('The "Did you know?" line is the only opener.', system)
         self.assertTrue(user.startswith("Today is Friday, January 1, 2027 (Pacific time)."))
         self.assertIn("- STEM: Old topic", user)
         self.assertIn("never repeat", user)
         self.assertIn("never tell her to buy or sell anything", user)
+
+    def test_no_say_lines_rule_goes_to_all_three_calls(self):
+        http = FakeHttp([gemini_reply(CARDS[t]) for t in agent.TOPIC_ORDER])
+        agent.run(SETTINGS, http, NO_PAUSE)
+        for call in http.gemini_calls():
+            self.assertIn("suggests words for her to say", call[3]["systemInstruction"]["parts"][0]["text"])
+
+    def test_say_line_uses_the_retry(self):
+        bad = dict(CARDS["money"], body=BODY.replace("- **Today:**", "- **You can say:**"))
+        http = FakeHttp([gemini_reply(bad), gemini_reply(CARDS["money"])])
+        card, _, note = agent.make_card(SETTINGS, "money", [], "x", http, NO_PAUSE)
+        self.assertEqual((card, note), (CARDS["money"], "money (retry)"))
+        self.assertIn("suggests words to say", prompt_text(http.gemini_calls()[1]))
 
     def test_date_rule_for_stem_and_money_only(self):
         for topic in ("stem", "money"):

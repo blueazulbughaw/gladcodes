@@ -673,7 +673,9 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   STEM and Money only, the BIBLE RULE, FORMAT; Jan 1 2027), and each call gets
   today's date in Pacific time (`pacific_day_text`). Every card is checked against
   Glad's format (`check_card`: prefix title with no asterisks, 6-8 flat lines,
-  "Did you know?" first, `**Headline:**` lines, no "Try saying"; Bible needs
+  "Did you know?" first and the only opener, `**Headline:**` lines, no line
+  that suggests words to say in any wording (`SAY_HEADLINE`/`SAY_PHRASE`: "Try
+  saying", "You can say", "Ask a friend"..., by request); Bible needs
   verses and no feast days/church traditions/legends/saint titles); all 3 are saved or none.
   It sends Gemini only the prompt, today's date and past titles. It never has the
   DB password: its only door is `/gc-admin/track/trivia` (`routes.TOKEN_ENDPOINTS`,

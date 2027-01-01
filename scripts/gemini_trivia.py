@@ -108,7 +108,7 @@ STYLE_RULES = """PURPOSE: Instead of scrolling social media, Glad wants to learn
 
 Go IN DEPTH, story style: the person, the history and where the idea came from, not random facts. Never invent a date or a fact. If you are not sure of something, leave it out.
 
-FORMAT: The card has a title like "PREFIX: ..." (for example "STEM: Hedy Lamarr and Bluetooth"), then ONE flat Markdown list of 6 to 8 lines. The FIRST line is "- **Did you know?** ..." with an easy, interesting conversation opener she can say out loud. Every other line is "- **Headline:** text" (one or two short sentences; put your own short headline in place of the word Headline). Do NOT add a "Try saying" line anywhere. No empty lines, no nested bullets, no prose paragraphs. No asterisks or other Markdown in the title.
+FORMAT: The card has a title like "PREFIX: ..." (for example "STEM: Hedy Lamarr and Bluetooth"), then ONE flat Markdown list of 6 to 8 lines. The FIRST line is "- **Did you know?** ..." with an easy, interesting conversation opener she can say out loud. Every other line is "- **Headline:** text" (one or two short sentences; put your own short headline in place of the word Headline). Do NOT add any line that suggests words for her to say, in any wording ("Try saying", "You can say", "Say this", "Ask a friend", or anything like it). The "Did you know?" line is the only opener. No empty lines, no nested bullets, no prose paragraphs. No asterisks or other Markdown in the title.
 
 Reply with only a JSON object, nothing before or after it: {"title": "...", "body": "..."}. The body is the Markdown list, with its lines separated by single newlines."""
 
@@ -179,6 +179,16 @@ def build_prompt(topic, titles, today, grounded=False, last_error=None):
 
 FIRST_LINE = re.compile(r"^- \*\*Did you know\?\*\* \S")
 HEADLINE = re.compile(r"^- \*\*[^*\n]{1,80}:\*\* \S")
+# A line that suggests words for Glad to say, in any wording (by request: the
+# "Did you know?" line is the only opener). Checked on every line after the
+# first: a headline that starts like "Say this" / "Ask a friend" / "Try it",
+# or text with one of these phrases.
+SAY_HEADLINE = re.compile(r"^- \*\*(say|ask|tell|try|share|quote|repeat|use this)\b[^*\n]*:\*\*", re.IGNORECASE)
+SAY_PHRASE = re.compile(
+    r"\b(try (saying|asking|telling|this)|you (can|could|might|may) (say|ask|tell|mention|share)|"
+    r"say something like|say this|ask (a|your) (friend|friends|colleague|coworker|family|partner)|"
+    r"tell (a|your) (friend|friends|colleague|coworker|family)|conversation (starters?|openers?)|"
+    r"talking points?|next time (someone|you)|in your own words|out loud)\b", re.IGNORECASE)
 VERSE = re.compile(r"\b\d{1,3}:\d{1,3}\b")
 CHURCH_WORDS = re.compile(
     r"\b(feast days?|saints?'? days?|advent|lenten|liturgical|church (calendar|seasons?|traditions?)|"
@@ -220,8 +230,10 @@ def check_card(card, topic, titles):
     for number, line in enumerate(lines[1:], start=2):
         if not HEADLINE.match(line):
             raise CardError(f'line {number} must be "- **Headline:** text" with no empty lines or nesting')
-    if "try saying" in body.lower():
-        raise CardError('no "Try saying" line')
+    for number, line in enumerate(lines[1:], start=2):
+        if SAY_HEADLINE.match(line) or SAY_PHRASE.search(line):
+            raise CardError(f'line {number} suggests words to say ("You can say", "Try saying", "Ask a friend"...); '
+                            'only the "Did you know?" line is an opener')
     if topic == "bible":
         if len(VERSE.findall(body)) < 2:
             raise CardError("Bible card must cite chapter and verse for its claims")
