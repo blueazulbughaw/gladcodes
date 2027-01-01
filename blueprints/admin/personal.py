@@ -1,8 +1,7 @@
 """Personal dashboard (/gc-admin/me): the landing page after login. "Today"
-on top shows today's 2027 Planner tasks one card at a time (by request Jan
-2027: the Planner is the one list, Today is where the tasks get done; a tick
-here is the planner's own tick), ending with a "Log your day" card holding the
-shortcuts to each daily page,
+on top: shortcut tiles to each daily page, then today's 2027 Planner tasks as
+a plain list (by request Jan 2027: the Planner is the one list, Today is where
+the tasks get done; tapping a task is the planner's own tick),
 then collapsible sections matching the sidebar groups: Prayer & devotion
 (prayer streak, Bible progress), Mental wellbeing, Health & fitness, Growth,
 and App & reminders. Weekly (Sunday-Saturday) or monthly emoji/check grids
@@ -157,9 +156,9 @@ def build_grid(days, by_day, meds, taken, today):
     }
 
 
-# The "Log your day" card's shortcuts to each daily page, in Glad's order (by
-# request: no checks or counts here; the sections below show those). Prayer
-# Cards left Today in Jan 2027 (it stays under Faith in the menu).
+# Today's shortcut tiles to each daily page, in Glad's order (by request: no
+# checks or counts here; the sections below show those). Prayer Cards left
+# Today in Jan 2027 (it stays under Faith in the menu).
 TODAY_TILES = (
     ("🙏", "Prayers", "admin.checkin_prayer"),
     ("📖", "Devotions", "admin.checkin_devotion"),
@@ -177,14 +176,8 @@ def today_strip():
     return [{"emoji": emoji, "label": label, "url": url_for(endpoint)} for emoji, label, endpoint in TODAY_TILES]
 
 
-# Today's own tick for the last card, kept with the planner's ticks (the
-# planner ignores ids it doesn't know).
-def log_tick_id(day):
-    return "log%02d%02d" % (day.month, day.day)
-
-
 def today_cards(today):
-    """Today's planner tasks for the card pile, or None when the planner's
+    """Today's planner tasks for the list, or None when the planner's
     tasks aren't on the site yet (the Planner page sends them once)."""
     if today.year != planner.YEAR or not planner.tasks_ready():
         return None
@@ -196,9 +189,7 @@ def today_cards(today):
         # The devotion ticks itself from the Devotions page; it can't be ticked here.
         "devotion": bool(planner.DEVOTION_TICK_RE.match(t["id"])),
     } for t in tasks]
-    log_done = bool((docs.get(planner.TICKS_KEY) or {}).get(log_tick_id(today)))
-    return {"cards": cards, "log_id": log_tick_id(today), "log_done": log_done,
-            "done": sum(1 for c in cards if c["done"]) + (1 if log_done else 0), "total": len(cards) + 1}
+    return {"cards": cards, "done": sum(1 for c in cards if c["done"]), "total": len(cards)}
 
 
 @admin_bp.route("/me")

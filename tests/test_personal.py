@@ -137,13 +137,13 @@ class TodayCardsTests(unittest.TestCase):
         tasks = [{"id": "c0104", "t": "Devotion", "f": "x", "m": 20, "done": True, "faith": 1},
                  {"id": "t1_5", "t": "Task", "m": 30, "done": False}]
         with patch("blueprints.admin.personal.planner.tasks_ready", return_value=True), \
-             patch("blueprints.admin.personal.planner.merged_docs", return_value={"ticks": {"log0104": 1}}), \
+             patch("blueprints.admin.personal.planner.merged_docs", return_value={}), \
              patch("blueprints.admin.personal.planner.day_tasks", return_value=tasks):
             got = personal.today_cards(date(2027, 1, 4))
         self.assertEqual([c["id"] for c in got["cards"]], ["c0104", "t1_5"])
         self.assertTrue(got["cards"][0]["devotion"])
         self.assertFalse(got["cards"][1]["devotion"])
-        self.assertEqual((got["log_id"], got["log_done"], got["done"], got["total"]), ("log0104", True, 2, 3))
+        self.assertEqual((got["done"], got["total"]), (1, 2))
 
     def test_no_cards_outside_2027_or_before_the_tasks_are_sent(self):
         from blueprints.admin import personal
@@ -249,36 +249,36 @@ class PersonalDashboardTests(unittest.TestCase):
         self.assertNotIn("today-item--", strip)  # no checks or counts, by request
         self.assertNotIn(">1/2<", strip)
         self.assertNotIn("Prayer Cards", strip)  # left Today, by request (Jan 2027)
-        self.assertIn("Log your day", strip)
 
     CARDS = {"cards": [
         {"id": "c0104", "text": "Morning devotion", "finish": "", "minutes": 20, "done": False, "devotion": True},
         {"id": "t1_5", "text": "Made-up task", "finish": "It is done", "minutes": 30, "done": False, "devotion": False},
         {"id": "e0104", "text": "Already done", "finish": "", "minutes": 10, "done": True, "devotion": False},
-    ], "log_id": "log0104", "log_done": False, "done": 1, "total": 4}
+    ], "done": 1, "total": 3}
 
-    def test_today_shows_planner_cards_one_at_a_time(self):
+    def test_today_shortcuts_on_top_then_a_plain_task_list(self):
         with patch("blueprints.admin.personal.today_cards", return_value=self.CARDS):
-            today = self.section(self.render("/gc-admin/me"), "today")
-        self.assertIn('id="todayCards"', today)
-        self.assertIn('data-tick-url="/gc-admin/planner/tick"', today)
-        self.assertIn("Made-up task", today)
-        self.assertIn("Done when: It is done", today)
-        self.assertNotIn("Already done", today)           # done cards leave the pile
+            body = self.render("/gc-admin/me")
+        today = self.section(body, "today")
+        self.assertLess(today.index('class="today-strip"'), today.index('id="todayTasks"'))  # shortcuts first
+        for text in ("Morning devotion", "Made-up task", "Already done"):  # every task shows, done ones too
+            self.assertIn(text, today)
         self.assertIn('href="/gc-admin/devotion"', today)  # the devotion ticks itself there
-        self.assertIn('name="id" value="t1_5"', today)
-        self.assertIn('name="id" value="log0104"', today)
-        self.assertLess(today.index("Made-up task"), today.index("Log your day"))  # the log card comes last
+        self.assertIn('name="id" value="t1_5">\n              <input type="hidden" name="done" value="1">', today)
+        self.assertIn('name="id" value="e0104">\n              <input type="hidden" name="done" value="0">', today)  # tap again = untick
+        self.assertEqual(today.count('class="tl-item is-done"'), 1)
         self.assertEqual(today.count('class="tc-spot is-grown"'), 1)
-        self.assertEqual(today.count('class="tc-spot"'), 3)
-        self.assertIn("today-cards.js", self.render("/gc-admin/me"))
+        self.assertEqual(today.count('class="tc-spot"'), 2)
+        for gone in ("Log your day", "Not now", "tc-card", "is-next"):  # no swiping, no last card, no highlight
+            self.assertNotIn(gone, today)
+        self.assertIn("today-cards.js", body)
 
     def test_today_before_the_planner_sends_its_tasks(self):
         with patch("blueprints.admin.personal.today_cards", return_value=None):
             today = self.section(self.render("/gc-admin/me"), "today")
-        self.assertNotIn('id="todayCards"', today)
+        self.assertNotIn('id="todayTasks"', today)
+        self.assertIn('class="today-strip"', today)
         self.assertIn('href="/gc-admin/planner"', today)
-        self.assertIn("Log your day", today)
 
     def test_yearly_streaks_with_categories(self):
         body = self.render("/gc-admin/me")

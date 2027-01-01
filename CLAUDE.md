@@ -505,17 +505,17 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   "N days in <year>" (days anything was logged this calendar year, fresh every
   Jan 1, a missed day never resets it) plus Faith / Wellbeing / Growth / Jobs
   chips, each its own count of days. **Today** (by request Jan 2027: the 2027
-  Planner is the one list, Today is where its tasks get done) shows today's
-  Planner tasks one card at a time (`personal.today_cards` →
-  `planner.day_tasks`; `static/js/today-cards.js`): swipe left / Done ticks
-  it (POST `/planner/tick`, the planner's own `ticks` document, so one tick
-  counts in both), swipe right / Not now sends it to the back, a flower grows
-  per task done (garden starts fresh daily, no streaks), the devotion card
-  only links to Devotions (it ticks itself). The last card, "Log your day",
-  holds plain shortcut tiles, no checks or counts (`personal.TODAY_TILES`:
+  Planner is the one list, Today is where its tasks get done): shortcut tiles
+  on top, always visible, no checks or counts (`personal.TODAY_TILES`:
   Prayers, Devotions, Praise, Trivia, Emotions, Nutrition, Body,
-  Medications, Learnings; Ledger and Prayer Cards removed by request), with
-  its own tick `log` + MMDD. Plain forms, works without JS. Then Weekly (Sunday–Saturday) / Monthly tabs with
+  Medications, Learnings; Ledger and Prayer Cards removed by request), then
+  "Today's plan", the day's Planner tasks as a plain list
+  (`personal.today_cards` → `planner.day_tasks`; `static/js/today-cards.js`).
+  Tap any task in any order to tick it (POST `/planner/tick`, the planner's
+  own `ticks` document, so one tick counts in both); tap again to untick; a
+  flower grows per task done (garden starts fresh daily). No order, no
+  highlight, no swiping (Glad rejected swipe cards that hid the shortcuts).
+  The devotion row only links to Devotions (it ticks itself). Plain forms, works without JS. Then Weekly (Sunday–Saturday) / Monthly tabs with
   prev/next (`?view=week|month&d=YYYY-MM-DD`, no future periods) and
   collapsible `<details>` sections (open/closed remembered per device in
   localStorage; charts drawn when their section first opens): Prayer &
