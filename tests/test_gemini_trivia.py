@@ -125,6 +125,14 @@ class CheckCardTests(unittest.TestCase):
                      "- **Today:** Try asking, \"Who invented Wi-Fi?\""):
             with self.subTest(line=line):
                 self.broken("stem", body=BODY.replace(last, line))
+        # Inside the "Did you know?" line too: this exact line got through once.
+        first = BODY.split("\n")[0]
+        for opener in ("- **Did you know?** You can say: Did you know that the book of James was likely the "
+                       "very first letter written in the New Testament?",
+                       "- **Did you know?** Try saying this: Wi-Fi started with a movie star.",
+                       "- **Did you know?** Ask a friend who invented Wi-Fi."):
+            with self.subTest(opener=opener):
+                self.broken("stem", body=BODY.replace(first, opener))
         # Ordinary words are fine: "say" about what people or scholars said.
         for line in ("- **Today:** Many people say Hedy was ahead of her time.",
                      "- **Today:** Scholars say it took years to be used."):
@@ -161,7 +169,8 @@ class PromptTests(unittest.TestCase):
         self.assertIn("Instead of scrolling social media", system)
         self.assertIn("Do NOT add any line that suggests words for her to say", system)
         self.assertIn('"You can say", "Say this", "Ask a friend"', system)
-        self.assertIn('The "Did you know?" line is the only opener.', system)
+        self.assertIn('The "Did you know?" line is the only opener', system)
+        self.assertIn('write the fact itself, never "You can say"', system)
         self.assertTrue(user.startswith("Today is Friday, January 1, 2027 (Pacific time)."))
         self.assertIn("- STEM: Old topic", user)
         self.assertIn("never repeat", user)
