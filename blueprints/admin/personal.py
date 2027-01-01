@@ -1,5 +1,8 @@
-"""Personal dashboard (/gc-admin/me): the landing page after login. A
-"Today" strip on top (what's done today, each item opening its input page),
+"""Personal dashboard (/gc-admin/me): the landing page after login. "Today"
+on top shows today's 2027 Planner tasks one card at a time (by request Jan
+2027: the Planner is the one list, Today is where the tasks get done; a tick
+here is the planner's own tick), ending with a "Log your day" card holding the
+shortcuts to each daily page,
 then collapsible sections matching the sidebar groups: Prayer & devotion
 (prayer streak, Bible progress), Mental wellbeing, Health & fitness, Growth,
 and App & reminders. Weekly (Sunday-Saturday) or monthly emoji/check grids
@@ -17,11 +20,11 @@ from flask import abort, current_app, jsonify, redirect, render_template, reques
 import pymysql
 
 from database.db import execute, query, query_one
-from services import devotion, tracking
+from services import devotion, planner, streaks, tracking
 from services.github import configured_username, get_weekly_activity
 
 from . import admin_bp
-from .checkin import MOODS, checkin_streak, current_streak, hour_label, local_today, local_tz_name, parse_day
+from .checkin import MOODS, current_streak, hour_label, local_today, local_tz_name, parse_day
 
 ENERGY_EMOJI = {1: "🪫", 2: "😴", 3: "🙂", 4: "💪", 5: "⚡"}
 
@@ -154,11 +157,11 @@ def build_grid(days, by_day, meds, taken, today):
     }
 
 
-# My dashboard's top tiles: plain shortcuts to each daily page, in Glad's
-# order (by request: no checks or counts here; the sections below show those).
+# The "Log your day" card's shortcuts to each daily page, in Glad's order (by
+# request: no checks or counts here; the sections below show those). Prayer
+# Cards left Today in Jan 2027 (it stays under Faith in the menu).
 TODAY_TILES = (
     ("🙏", "Prayers", "admin.checkin_prayer"),
-    ("🗂️", "Prayer Cards", "admin.prayer_cards_index"),
     ("📖", "Devotions", "admin.checkin_devotion"),
     ("✨", "Praise", "admin.praise_page"),
     ("🧠", "Trivia", "admin.trivia_page"),
@@ -172,6 +175,30 @@ TODAY_TILES = (
 
 def today_strip():
     return [{"emoji": emoji, "label": label, "url": url_for(endpoint)} for emoji, label, endpoint in TODAY_TILES]
+
+
+# Today's own tick for the last card, kept with the planner's ticks (the
+# planner ignores ids it doesn't know).
+def log_tick_id(day):
+    return "log%02d%02d" % (day.month, day.day)
+
+
+def today_cards(today):
+    """Today's planner tasks for the card pile, or None when the planner's
+    tasks aren't on the site yet (the Planner page sends them once)."""
+    if today.year != planner.YEAR or not planner.tasks_ready():
+        return None
+    docs = planner.merged_docs(planner.YEAR)
+    tasks = planner.day_tasks(today, docs)
+    cards = [{
+        "id": t["id"], "text": t.get("t") or "", "finish": t.get("f") or "", "minutes": t.get("m"),
+        "done": t["done"],
+        # The devotion ticks itself from the Devotions page; it can't be ticked here.
+        "devotion": bool(planner.DEVOTION_TICK_RE.match(t["id"])),
+    } for t in tasks]
+    log_done = bool((docs.get(planner.TICKS_KEY) or {}).get(log_tick_id(today)))
+    return {"cards": cards, "log_id": log_tick_id(today), "log_done": log_done,
+            "done": sum(1 for c in cards if c["done"]) + (1 if log_done else 0), "total": len(cards) + 1}
 
 
 @admin_bp.route("/me")
@@ -217,7 +244,9 @@ def personal_dashboard():
         next_anchor=next_anchor if next_anchor <= today else None,
         grid=grid,
         today_items=today_strip(),
-        streak=checkin_streak(today),
+        today_cards=today_cards(today),
+        year_streaks=streaks.year_streaks(today),
+        streak_categories=streaks.CATEGORIES,
         bible=devotion.bible_progress(),
         # GitHub pushes this week (Monday-start buckets from services/github);
         # None when GitHub is unreachable, so the tile just shows a dash.

@@ -215,9 +215,10 @@ class PageTests(unittest.TestCase):
         end = self.client.get("/gc-admin/prayer-cards/pray?i=3").get_data(as_text=True)
         self.assertIn("You prayed 1 of 3 cards today.", end)
 
-    def test_dashboard_tile(self):
+    def test_not_on_today_anymore(self):
+        # Prayer Cards left Today by request (Jan 2027); it stays in the Faith menu.
         from blueprints.admin.personal import TODAY_TILES
-        self.assertIn(("🗂️", "Prayer Cards", "admin.prayer_cards_index"), TODAY_TILES)
+        self.assertNotIn("admin.prayer_cards_index", [t[2] for t in TODAY_TILES])
 
 
 class ConnectorTests(unittest.TestCase):

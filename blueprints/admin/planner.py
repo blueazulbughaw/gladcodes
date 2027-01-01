@@ -2,7 +2,8 @@
 planner file Glad uploaded (services/planner.py keeps it in the DB, never in
 this public repo) inside a shadow root, styled in the site's colours by
 static/css/planner-theme.css; static/js/planner-host.js gives it what the
-Claude artifact used to give it: saving ticks and edits, and the job tracker."""
+Claude artifact used to give it: saving ticks and edits, and the job tracker.
+Its tasks come from planner_tasks once the page has sent them (services/planner.py)."""
 import json
 
 from flask import Response, jsonify, redirect, render_template, request, url_for
@@ -44,6 +45,8 @@ def planner_upload():
         planner.save_file(upload.stream.read(planner.MAX_FILE_BYTES + 1))
     except planner.PlannerError as e:
         return planner_page(error=str(e), status=400)
+    # The next open sends the new file's tasks; edits and ticks are kept.
+    planner.clear_tasks()
     return redirect(url_for("admin.planner_page"))
 
 
@@ -64,3 +67,37 @@ def planner_save(key):
     except (planner.PlannerError, ValueError):
         return jsonify({"ok": False}), 400
     return jsonify({"ok": True})
+
+
+@admin_bp.route("/planner/tasks")
+def planner_tasks():
+    """The year's tasks, or an empty list when the page should send them."""
+    response = jsonify({"tasks": planner.load_tasks()})
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@admin_bp.route("/planner/tasks", methods=["POST"])
+def planner_tasks_import():
+    """The planner file's own year of tasks, sent once by planner-host.js
+    (as a file part: it is bigger than a form field may be)."""
+    upload = request.files.get("data")
+    try:
+        raw = upload.stream.read(planner.MAX_FILE_BYTES + 1) if upload else b""
+        if not raw or len(raw) > planner.MAX_FILE_BYTES:
+            raise planner.PlannerError("bad size")
+        count = planner.import_tasks(json.loads(raw.decode("utf-8")))
+    except (planner.PlannerError, ValueError):
+        return jsonify({"ok": False}), 400
+    return jsonify({"ok": True, "count": count})
+
+
+@admin_bp.route("/planner/tick", methods=["POST"])
+def planner_tick():
+    """Tick or untick a task from Today (the same tick the planner shows)."""
+    by_script = request.headers.get("X-Requested-With") == "fetch"
+    try:
+        planner.set_tick(request.form.get("id") or "", request.form.get("done") == "1")
+    except planner.PlannerError:
+        return (jsonify({"ok": False}), 400) if by_script else redirect(url_for("admin.personal_dashboard"))
+    return jsonify({"ok": True}) if by_script else redirect(url_for("admin.personal_dashboard"))

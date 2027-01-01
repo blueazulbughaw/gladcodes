@@ -1182,3 +1182,22 @@ CREATE TABLE IF NOT EXISTS prayer_card_verses (
     verse_text VARCHAR(500) NOT NULL DEFAULT '',
     PRIMARY KEY (card_id, verse_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 2027 Planner tasks (by request Jan 2027: the Planner is Glad's one list).
+-- The planner file used to work out every day's tasks in the browser; the
+-- first time the Planner page opens after this, it sends the whole year here
+-- (planner-host.js) and from then on reads them from here, so Today on My
+-- dashboard and the connector see the same tasks. Content is private: it
+-- lives only in this table, never in the repo. variant: '' = the same either
+-- way, 'W' = "I have the job", 'S' = "still looking" (the planner's job
+-- switch picks one per day). Edits, added tasks and ticks stay in
+-- planner_state ("edits", "ticks"), keyed by task_id.
+CREATE TABLE IF NOT EXISTS planner_tasks (
+    task_id VARCHAR(64) NOT NULL,
+    variant CHAR(1) NOT NULL DEFAULT '',
+    day DATE NOT NULL,
+    pos SMALLINT NOT NULL DEFAULT 0,
+    data TEXT NOT NULL,
+    PRIMARY KEY (task_id, variant),
+    KEY ix_planner_tasks_day (day)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

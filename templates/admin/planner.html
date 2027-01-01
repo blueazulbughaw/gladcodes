@@ -13,6 +13,7 @@
        data-file-url="{{ url_for('admin.planner_file') }}"
        data-state-url="{{ url_for('admin.planner_state') }}"
        data-save-url="{{ url_for('admin.planner_save', key='KEY') }}"
+       data-tasks-url="{{ url_for('admin.planner_tasks') }}"
        data-theme-url="{{ url_for('static', filename='css/planner-theme.css') }}"
        data-csrf="{{ csrf_token }}">
     <p class="planner-loading">Opening your planner...</p>
@@ -31,7 +32,7 @@
       <form method="post" action="{{ url_for('admin.planner_upload') }}" enctype="multipart/form-data" class="admin-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <label class="admin-field"><span>Planner (.html)</span><input type="file" name="file" accept=".html,.htm,text/html" required>
-          <small>Your ticks, edits and Private answers are kept separately, so replacing the file never loses them.{% if updated_at %} Last uploaded {{ updated_at|human_date }}.{% endif %}</small></label>
+          <small>Your ticks, edits and Private answers are kept separately, so replacing the file never loses them. Its tasks are read again the next time the planner opens.{% if updated_at %} Last uploaded {{ updated_at|human_date }}.{% endif %}</small></label>
         <button type="submit" class="btn btn-primary">Upload</button>
       </form>
     </details>

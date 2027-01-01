@@ -318,7 +318,7 @@ class McpEndpointTests(Base):
                                                    "list_desires", "tag_desires", "get_unscanned", "save_praise_report",
                                                    "save_grateful", "close_door", "link_answer", "update_desire",
                                                    "get_prayer_cards", "save_card_verses", "save_prayer_card",
-                                                   "mark_cards_prayed"])
+                                                   "mark_cards_prayed", "get_planner_tasks", "save_planner_task"])
         self.assertNotIn("delete", json.dumps(tools).lower().replace("can't delete", ""))
 
     def test_get_is_not_a_stream(self):
