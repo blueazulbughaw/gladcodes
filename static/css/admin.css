@@ -1585,3 +1585,95 @@ body.faith-panel-open { overflow: hidden; }
   .deploy-columns { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { .deploy-card { transition: none; } }
+
+/* ---------- Prayer Cards (Faith → Prayer Cards, Jan 2027) ----------
+   Paul Miller's cards. Calm on purpose (easy to focus): one primary button, roomy
+   cards, big type in Pray mode, no streaks. */
+.pc .admin-page-header { flex-wrap: wrap; gap: 1rem; align-items: flex-start; }
+.pc-pray-btn { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 48px; padding: 0 1.3rem; font-size: 1rem; }
+.pc-count { background: rgba(255, 255, 255, 0.18); border-radius: var(--radius-pill); padding: 0.05rem 0.55rem; font-size: 0.85rem; }
+.pc-tabs { display: flex; gap: 0.4rem; overflow-x: auto; padding: 0.2rem 0 0.6rem; margin-bottom: 0.6rem; scrollbar-width: thin; }
+.pc-tab { flex-shrink: 0; display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.45rem 0.9rem; border-radius: var(--radius-pill);
+  background: var(--card); color: var(--navy); text-decoration: none; font-weight: 600; font-size: 0.9rem; box-shadow: var(--shadow-card); }
+.pc-tab:hover { text-decoration: none; background: var(--aqua-soft); }
+.pc-tab span { font-weight: 500; font-size: 0.78rem; color: rgba(var(--navy-rgb), 0.6); }
+.pc-tab.is-today { outline: 2px solid var(--aqua); }
+.pc-tab.is-on { background: var(--aqua); color: var(--navy); }
+.pc-tab.is-on span { color: var(--navy); }
+.pc-tab-quiet { background: transparent; box-shadow: none; }
+.pc-hint { margin: 0 0 1rem; }
+.pc-theme { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 1rem; font-size: 0.9rem; font-weight: 600; }
+.pc-theme input[type="text"] { flex: 1; min-width: 180px; max-width: 320px; }
+.pc-gentle { display: flex; gap: 0.6rem; align-items: flex-start; background: var(--gold-soft); color: var(--navy); border-radius: 12px; padding: 0.8rem 1rem; margin: 0 0 1rem; }
+.pc-gentle svg { flex-shrink: 0; margin-top: 0.15rem; }
+.pc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem; margin-bottom: 1.2rem; }
+.pc-card { display: flex; flex-direction: column; gap: 0.7rem; border-top: 5px solid var(--aqua); }
+.pc-card.is-prayed { border-top-color: var(--success); }
+.pc-card-head { display: flex; align-items: center; gap: 0.5rem; }
+.pc-emoji { font-size: 1.3rem; }
+.pc-title { margin: 0; flex: 1; font-family: var(--font-heading); font-size: 1.2rem; line-height: 1.25; }
+.pc-made { font-size: 0.78rem; color: rgba(var(--navy-rgb), 0.55); font-variant-numeric: tabular-nums; }
+.pc-ask { margin: 0; font-size: 1rem; }
+.pc-verse { margin: 0; padding: 0.6rem 0.8rem; border-left: 3px solid var(--aqua); background: var(--cream); border-radius: 0 8px 8px 0; font-size: 0.92rem; }
+.pc-verse span { display: block; font-style: italic; }
+.pc-verse cite { display: block; font-style: normal; font-weight: 600; font-size: 0.82rem; margin-top: 0.2rem; }
+.pc-desire { margin: 0; display: flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; color: rgba(var(--navy-rgb), 0.75); }
+.pc-desire svg { width: 15px; height: 15px; }
+.pc-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: auto; }
+.pc-actions form { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
+.pc-actions .btn-outline { display: inline-flex; align-items: center; gap: 0.35rem; }
+.pc-amen { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 44px; padding: 0 1.1rem; border-radius: 10px; border: 0;
+  background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.pc-amen.is-done { background: #E3F3E8; color: #1F6B38; }
+.pc-amen svg { width: 18px; height: 18px; }
+.pc-group { font-size: 0.78rem; font-weight: 600; color: rgba(var(--navy-rgb), 0.55); margin-left: auto; }
+.pc-last { margin: 0; font-size: 0.8rem; color: rgba(var(--navy-rgb), 0.55); }
+.pc-delete summary { list-style: none; cursor: pointer; }
+.pc-delete summary::-webkit-details-marker { display: none; }
+.pc-delete form { margin-top: 0.5rem; font-size: 0.85rem; }
+.pc-add { display: inline-flex; align-items: center; gap: 0.4rem; }
+.pc-empty { display: flex; flex-direction: column; gap: 0.8rem; align-items: flex-start; }
+.pc-empty p { margin: 0; }
+.pc-kinds { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.pc-kinds legend { font-size: 0.85rem; font-weight: 600; margin-bottom: 0.35rem; }
+.pc-kind { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.4rem 0.75rem; border-radius: var(--radius-pill); background: var(--cream); font-size: 0.9rem; cursor: pointer; }
+.pc-kind:has(input:checked) { background: var(--aqua); }
+.pc-retire { margin-top: 1.5rem; max-width: 640px; display: flex; flex-direction: column; gap: 0.7rem; align-items: flex-start; }
+.pc-retire h2 { margin: 0; font-size: 1.05rem; }
+.pc-retire p { margin: 0; }
+.pc-retire .admin-field { align-self: stretch; }
+
+/* Pray mode: no menu, one big card. */
+.pc-pray { min-height: 100vh; max-width: 720px; margin: 0 auto; padding: 1rem 1.25rem 2rem; display: flex; flex-direction: column; gap: 1rem; }
+.pc-pray-top { display: flex; align-items: center; gap: 0.8rem; }
+.pc-pray-where { flex: 1; text-align: center; font-weight: 600; color: rgba(var(--navy-rgb), 0.7); font-size: 0.9rem; }
+.pc-pray-step { font-variant-numeric: tabular-nums; font-weight: 600; }
+.pc-dots { display: flex; gap: 0.35rem; justify-content: center; flex-wrap: wrap; }
+.pc-dots span { width: 9px; height: 9px; border-radius: 50%; background: rgba(var(--navy-rgb), 0.15); }
+.pc-dots .is-past { background: var(--aqua); }
+.pc-dots .is-now { background: var(--accent); transform: scale(1.25); }
+.pc-pray-card { position: relative; flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 1.1rem;
+  text-align: center; background: var(--card); border-radius: 18px; box-shadow: var(--shadow-card); padding: 2.5rem 1.6rem; min-height: 50vh; }
+.pc-pray-card.is-prayed { box-shadow: 0 0 0 3px #CDEBD6, var(--shadow-card); }
+.pc-pray-emoji { font-size: 2.2rem; }
+.pc-pray-title { margin: 0; font-family: var(--font-heading); font-size: clamp(2rem, 7vw, 3rem); line-height: 1.1; }
+.pc-pray-ask { margin: 0; font-size: clamp(1.15rem, 3.6vw, 1.45rem); line-height: 1.5; max-width: 34ch; }
+.pc-pray-verse { margin: 0; max-width: 38ch; font-size: 1.05rem; line-height: 1.55; }
+.pc-pray-verse span { display: block; font-style: italic; }
+.pc-pray-verse cite { display: block; margin-top: 0.4rem; font-style: normal; font-weight: 600; font-size: 0.9rem; color: rgba(var(--navy-rgb), 0.7); }
+.pc-pray-actions { display: flex; flex-direction: column; align-items: center; gap: 0.8rem; }
+.pc-pray-actions form { width: 100%; display: flex; justify-content: center; }
+.pc-pray-amen { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; width: 100%; max-width: 420px; min-height: 56px; font-size: 1.15rem; }
+.pc-pray-nav { display: flex; gap: 0.6rem; }
+.pc-pray-nav .btn-outline { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 44px; }
+.pc-ring-toggle { display: inline-flex; gap: 0.4rem; align-items: center; font-size: 0.85rem; color: rgba(var(--navy-rgb), 0.7); cursor: pointer; }
+/* The quiet minute: a line drawn once around the card, no sound. */
+.pc-ring { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; display: none; }
+.pc-ring rect { fill: none; stroke: var(--aqua); stroke-width: 1.2; vector-effect: non-scaling-stroke; stroke-dasharray: 100; stroke-dashoffset: 100; }
+.ring-on .pc-ring { display: block; }
+.ring-on .pc-ring rect { animation: pc-minute 60s linear forwards; }
+@keyframes pc-minute { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .pc-ring, .pc-ring-toggle { display: none !important; }
+  .pc-dots .is-now { transform: none; }
+}

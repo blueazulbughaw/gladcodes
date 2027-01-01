@@ -143,7 +143,7 @@ def notifications():
         reminders.save_settings({
             "reminders": {key: {"on": request.form.get(f"on_{key}") == "1",
                                 "times": request.form.getlist(f"times_{key}"),
-                                **({"open": request.form.get("open_praise_report")} if key == "praise_report" else {})}
+                                **({"open": request.form.get(f"open_{key}")} if key in reminders.OPEN_OPTIONS else {})}
                           for key in reminders.BY_KEY},
             "quiet": {"from": request.form.get("quiet_from"), "until": request.form.get("quiet_until")},
         })

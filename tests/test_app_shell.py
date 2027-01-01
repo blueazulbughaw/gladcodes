@@ -73,7 +73,7 @@ class ReminderScheduleTests(unittest.TestCase):
                                  "quiet": {"from": "23:00", "until": "nope"}})
         self.assertEqual(s["reminders"]["water"], {"on": False, "times": ["09:00", "16:00"]})
         self.assertNotIn("bogus", s["reminders"])
-        self.assertEqual(s["reminders"]["morning_prayer"], {"on": True, "times": ["06:00"]})
+        self.assertEqual(s["reminders"]["morning_prayer"], {"on": True, "times": ["06:00"], "open": "page"})
         self.assertEqual(s["quiet"], {"from": "23:00", "until": "06:00"})
         self.assertEqual(reminders.normalize(None), reminders.defaults())
 

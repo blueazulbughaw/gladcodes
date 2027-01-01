@@ -1133,3 +1133,39 @@ CREATE TABLE IF NOT EXISTS deploy_apps (
     created_at DATETIME NOT NULL,
     updated_at DATETIME NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Prayer Cards (Faith → Prayer Cards, by request Jan 2027; services/prayer_cards.py).
+-- Paul Miller's A Praying Life cards: day_key 'daily' or mon..sun. Retired
+-- cards are kept (retired_at) so the Retired shelf tells the story.
+CREATE TABLE IF NOT EXISTS prayer_cards (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(60) NOT NULL,
+    ask VARCHAR(240) NOT NULL DEFAULT '',
+    verse_ref VARCHAR(60) NOT NULL DEFAULT '',
+    verse_text VARCHAR(500) NOT NULL DEFAULT '',
+    kind VARCHAR(20) NOT NULL DEFAULT 'person',
+    day_key VARCHAR(10) NOT NULL DEFAULT 'daily',
+    desire_id INT NULL,
+    sort_order INT NOT NULL DEFAULT 0,
+    made_on DATE NOT NULL,
+    retired_at DATETIME NULL,
+    retired_note VARCHAR(240) NOT NULL DEFAULT '',
+    last_prayed DATE NULL,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL,
+    INDEX idx_prayer_cards_day (day_key, sort_order)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- One Amen per card per day (a second tap changes nothing).
+CREATE TABLE IF NOT EXISTS prayer_card_prays (
+    card_id INT NOT NULL,
+    pray_date DATE NOT NULL,
+    prayed_at DATETIME NOT NULL,
+    PRIMARY KEY (card_id, pray_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- A weekday's theme when Glad renames it (else Miller's, in code).
+CREATE TABLE IF NOT EXISTS prayer_card_days (
+    day_key VARCHAR(10) PRIMARY KEY,
+    theme VARCHAR(60) NOT NULL DEFAULT ''
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
