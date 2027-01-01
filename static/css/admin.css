@@ -1285,6 +1285,9 @@ a.overview-card { text-decoration: none; color: inherit; }
 .trivia-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; align-items: start; }
 .trivia-card { min-width: 0; overflow-wrap: anywhere; }
 .trivia-card > h2 { margin: 0; font-size: 1.15rem; line-height: 1.35; }
+/* Who wrote the card, while Duet and Gemini run side by side. */
+.trivia-source { display: inline-block; margin-bottom: .5rem; padding: .15rem .6rem; border-radius: 999px; font-size: .75rem; font-weight: 600; letter-spacing: .02em; background: var(--aqua-soft); color: var(--navy); }
+.trivia-source--gemini { background: var(--sand); border: 1px solid var(--aqua); }
 .trivia-card .devo-prose { padding: 0; }
 .trivia-empty { margin: 0; }
 @media (max-width: 860px) { .trivia-grid { grid-template-columns: minmax(0, 1fr); } }

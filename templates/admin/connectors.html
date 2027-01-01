@@ -3,7 +3,7 @@
 {% block title %}Connectors{% endblock %}
 
 {# Every connector is a card that opens and closes; add new ones here.
-   /connectors#claude or #phone opens that card (connector.connectors). #}
+   /connectors#claude, #phone or #gemini opens that card (connector.connectors). #}
 {% macro card_head(icon, name, on, state) %}
 <summary class="connector-card-head">
   <i data-lucide="{{ icon }}" class="checkin-title-icon"></i>
@@ -52,15 +52,39 @@
         <dt>Private key</dt>
         <dd>
           {% if token %}
-          <code class="personal-token" id="trackToken" data-token="{{ token }}">••••••••••••••••</code>
-          <button type="button" class="btn-secondary-admin" id="revealToken">Show</button>
-          <button type="button" class="btn-secondary-admin" id="copyToken">Copy</button>
+          <code class="personal-token" data-token="{{ token }}">••••••••••••••••</code>
+          <button type="button" class="btn-secondary-admin" data-token-reveal>Show</button>
+          <button type="button" class="btn-secondary-admin" data-token-copy>Copy</button>
           {% else %}Created when the app next restarts.{% endif %}
         </dd>
         <dt>Last sleep received</dt><dd>{% if status.last_sleep %}{{ status.last_sleep.sleep_date|human_date }} ({{ status.last_sleep.minutes // 60 }}h {{ '%02d'|format(status.last_sleep.minutes % 60) }}m){% else %}Never{% endif %}</dd>
         <dt>Last {{ tracked_app }} event</dt><dd>{% if status.last_app %}{{ status.last_app.opened_at|human_date }}{% else %}Never{% endif %}</dd>
       </dl>
       <form method="post" action="{{ url_for('admin.regenerate_tracking_token') }}" onsubmit="return confirm('Make a new key? Your phone automations will stop until you paste the new one in.');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn-link btn-link-danger">Make a new key</button>
+      </form>
+    </div>
+  </details>
+
+  <details class="card connector-card" id="gemini">
+    {{ card_head('bot', 'Gemini trivia', gemini_last, 'Receiving' if gemini_last else 'Not set up') }}
+    <div class="connector-card-body personal-tracking">
+      <p class="admin-meta">A daily script on the server asks Gemini for 3 trivia cards and saves them next to Duet's, marked "by Gemini". Put this key in the script's settings file on the server as GEMINI_TRIVIA_TOKEN.</p>
+      <dl class="personal-tracking-grid">
+        <dt>Address</dt><dd><code>{{ site_base }}{{ url_for('admin.track_trivia') }}</code></dd>
+        <dt>Private key</dt>
+        <dd>
+          {% if trivia_key %}
+          <code class="personal-token" data-token="{{ trivia_key }}">••••••••••••••••</code>
+          <button type="button" class="btn-secondary-admin" data-token-reveal>Show</button>
+          <button type="button" class="btn-secondary-admin" data-token-copy>Copy</button>
+          {% else %}Created when the app next restarts.{% endif %}
+        </dd>
+        <dt>Last cards saved</dt><dd>{% if gemini_last %}{{ gemini_last|human_date }}{% else %}Never{% endif %}</dd>
+        <dt>Can use</dt><dd>Reads past trivia titles and saves today's Gemini cards once. Nothing else; it can't change Duet's cards.</dd>
+      </dl>
+      <form method="post" action="{{ url_for('admin.regenerate_trivia_agent_key') }}" onsubmit="return confirm('Make a new key? The Gemini trivia script will stop until you paste the new one into its settings file.');">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button type="submit" class="btn-link btn-link-danger">Make a new key</button>
       </form>
@@ -98,18 +122,20 @@
     var target = location.hash && document.getElementById(location.hash.slice(1));
     if (target && target.tagName === "DETAILS") target.open = true;
 
-    var token = document.getElementById("trackToken");
-    if (!token) return;
-    document.getElementById("revealToken").addEventListener("click", function () {
-      var hidden = token.textContent.indexOf("•") === 0;
-      token.textContent = hidden ? token.dataset.token : "••••••••••••••••";
-      this.textContent = hidden ? "Hide" : "Show";
-    });
-    document.getElementById("copyToken").addEventListener("click", function () {
-      var btn = this;
-      navigator.clipboard.writeText(token.dataset.token).then(function () {
-        btn.textContent = "Copied";
-        setTimeout(function () { btn.textContent = "Copy"; }, 1500);
+    // Each private key (phone tracking, Gemini trivia) has its own Show / Copy.
+    document.querySelectorAll("[data-token]").forEach(function (token) {
+      var box = token.parentNode;
+      box.querySelector("[data-token-reveal]").addEventListener("click", function () {
+        var hidden = token.textContent.indexOf("•") === 0;
+        token.textContent = hidden ? token.dataset.token : "••••••••••••••••";
+        this.textContent = hidden ? "Hide" : "Show";
+      });
+      box.querySelector("[data-token-copy]").addEventListener("click", function () {
+        var btn = this;
+        navigator.clipboard.writeText(token.dataset.token).then(function () {
+          btn.textContent = "Copied";
+          setTimeout(function () { btn.textContent = "Copy"; }, 1500);
+        });
       });
     });
   });

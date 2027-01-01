@@ -411,7 +411,7 @@ class ConnectorPageTests(Base):
             self.client.set_cookie(COOKIE_NAME, issue_token("glad"))
         old = self.client.get("/gc-admin/connectors/claude")  # old page: lands on its card
         self.assertTrue(old.headers["Location"].endswith("/gc-admin/connectors#claude"))
-        with patch("blueprints.admin.connector.oauth.connection_status", return_value={"connected": True, "last_used": None}),              patch("blueprints.admin.connector.tracking") as t:
+        with patch("blueprints.admin.connector.oauth.connection_status", return_value={"connected": True, "last_used": None}),              patch("blueprints.admin.connector.tracking") as t, patch("blueprints.admin.connector.trivia_agent.token", return_value=None), patch("blueprints.admin.connector.trivia.last_gemini_day", return_value=None):
             t.ingest_token.return_value = None
             t.tracking_status.return_value = {"last_sleep": None, "last_app": None}
             t.TRACKED_APP = "Instagram"
