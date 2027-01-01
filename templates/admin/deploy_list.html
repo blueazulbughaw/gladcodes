@@ -1,0 +1,35 @@
+{% extends "admin/_shell.html" %}
+
+{% block title %}Deployments{% endblock %}
+
+{% block content %}
+<div class="container deploy">
+  <div class="admin-page-header">
+    <div>
+      <h1><i data-lucide="rocket" class="checkin-title-icon"></i> Deployments</h1>
+      <span class="admin-meta">How each of your apps gets from your PC to the live site. Start a new app from here too.</span>
+    </div>
+    <a href="{{ url_for('admin.deploy_new') }}" class="btn btn-primary"><i data-lucide="plus"></i> New app</a>
+  </div>
+
+  <p class="card deploy-safety"><i data-lucide="shield-check"></i>
+    <span><strong>No keys or passwords here.</strong> Write down only where each one lives (your password manager, the hosting panel, a file on your PC). The page refuses anything that looks like a real key.</span></p>
+
+  {% if apps %}
+  <div class="deploy-grid">
+    {% for app in apps %}
+    <a class="card deploy-card" href="{{ url_for('admin.deploy_view', app_id=app.id) }}">
+      <strong>{{ app.name }}</strong>
+      {% if app.site_url %}<span class="admin-meta">{{ app.site_url|replace('https://', '')|replace('http://', '') }}</span>{% endif %}
+      <span class="deploy-card-meta">
+        {% if app.host %}<span><i data-lucide="server"></i> {{ app.host }}</span>{% endif %}
+        <span><i data-lucide="list-checks"></i> {{ app.steps|length }} step{{ '' if app.steps|length == 1 else 's' }}</span>
+      </span>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="card">No apps yet. Tap <strong>New app</strong>: it starts with the usual steps (branch, push, merge, pull, SSH, deploy, check) that you can change.</p>
+  {% endif %}
+</div>
+{% endblock %}

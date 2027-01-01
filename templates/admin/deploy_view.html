@@ -1,0 +1,133 @@
+{% extends "admin/_shell.html" %}
+
+{% block title %}{{ app.name }} · Deployments{% endblock %}
+
+{% macro copy_line(id, value, code=True) %}
+<div class="deploy-copy">
+  {% if code %}<code id="{{ id }}">{{ value }}</code>{% else %}<span id="{{ id }}">{{ value }}</span>{% endif %}
+  <button type="button" class="btn-outline btn-small copy-btn" data-copy-from="{{ id }}"><i data-lucide="copy"></i> <span>Copy</span></button>
+</div>
+{% endmacro %}
+
+{% block content %}
+<div class="container deploy" data-deploy-id="{{ app.id }}">
+  <div class="admin-page-header">
+    <div>
+      <h1><i data-lucide="rocket" class="checkin-title-icon"></i> {{ app.name }}</h1>
+      {% if app.host %}<span class="admin-meta">Hosted on {{ app.host }}</span>{% endif %}
+    </div>
+    <div class="deploy-actions">
+      <a href="{{ url_for('admin.deploy_edit', app_id=app.id) }}" class="btn btn-primary"><i data-lucide="pencil"></i> Edit</a>
+      <a href="{{ url_for('admin.deploy_export', app_id=app.id) }}" class="btn-outline"><i data-lucide="file-down"></i> Download as Markdown</a>
+    </div>
+  </div>
+
+  <div class="deploy-columns">
+    <section class="card deploy-details">
+      <h2>Where everything is</h2>
+      <dl>
+        {% if app.site_url %}<dt>Website</dt><dd><a href="{{ app.site_url }}" target="_blank" rel="noopener">{{ app.site_url }}</a></dd>{% endif %}
+        {% if app.github_url %}<dt>GitHub</dt><dd><a href="{{ app.github_url }}" target="_blank" rel="noopener">{{ app.github_url }}</a></dd>{% endif %}
+        {% if app.local_folder %}<dt>Folder on my PC</dt><dd>{{ copy_line('d-folder', app.local_folder) }}</dd>{% endif %}
+        {% if app.ssh_command %}<dt>SSH</dt><dd>{{ copy_line('d-ssh', app.ssh_command) }}</dd>{% endif %}
+        {% if app.server_folder %}<dt>Folder on the server</dt><dd>{{ copy_line('d-server', app.server_folder) }}</dd>{% endif %}
+      </dl>
+      {% if not (app.site_url or app.github_url or app.local_folder or app.ssh_command or app.server_folder) %}
+      <p class="admin-meta">Nothing yet. <a href="{{ url_for('admin.deploy_edit', app_id=app.id) }}">Add the details</a>.</p>
+      {% endif %}
+    </section>
+
+    <section class="card deploy-secrets">
+      <h2><i data-lucide="key-round"></i> Keys and settings</h2>
+      <p class="admin-meta">Names and places only. The values never live on this site.</p>
+      {% if env_names %}
+      <h3>Settings it needs</h3>
+      <ul class="deploy-chips">{% for name in env_names %}<li><code>{{ name }}</code></li>{% endfor %}</ul>
+      {% endif %}
+      {% if secret_places %}
+      <h3>Where the secrets live</h3>
+      <ul>{% for place in secret_places %}<li>{{ place }}</li>{% endfor %}</ul>
+      {% endif %}
+      {% if not env_names and not secret_places %}<p class="admin-meta">None written down yet.</p>{% endif %}
+    </section>
+  </div>
+
+  <section class="card deploy-steps">
+    <div class="deploy-steps-head">
+      <h2><i data-lucide="list-checks"></i> Deploy steps</h2>
+      {% if steps %}<button type="button" class="btn-outline btn-small" data-reset hidden><i data-lucide="rotate-ccw"></i> Start a new deploy</button>{% endif %}
+    </div>
+    {% if steps %}
+    <p class="admin-meta">Tick each step as you go. The ticks stay on this device until you start a new deploy.</p>
+    <ol class="deploy-checklist">
+      {% for step in steps %}
+      <li>
+        <label class="deploy-check"><input type="checkbox" data-step="{{ loop.index }}"> <span>{{ step.title }}</span></label>
+        {% if step.filled %}
+        <div class="deploy-command">
+          <pre id="step-{{ loop.index }}">{{ step.filled }}</pre>
+          <button type="button" class="btn-outline btn-small copy-btn" data-copy-from="step-{{ loop.index }}"><i data-lucide="copy"></i> <span>Copy</span></button>
+        </div>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+    {% else %}
+    <p class="admin-meta">No steps yet. <a href="{{ url_for('admin.deploy_edit', app_id=app.id) }}">Add them</a>.</p>
+    {% endif %}
+  </section>
+
+  {% if app.notes %}
+  <section class="card deploy-notes">
+    <h2><i data-lucide="notebook-pen"></i> Notes</h2>
+    <div class="devo-prose">{{ notes_html|safe }}</div>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+  document.querySelectorAll(".copy-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var box = document.getElementById(btn.dataset.copyFrom);
+      var label = btn.querySelector("span");
+      if (!box || !navigator.clipboard || !label) return;
+      navigator.clipboard.writeText(box.textContent).then(function () {
+        label.textContent = "Copied";
+        setTimeout(function () { label.textContent = "Copy"; }, 1500);
+      });
+    });
+  });
+
+  var page = document.querySelector("[data-deploy-id]");
+  var boxes = document.querySelectorAll("[data-step]");
+  var reset = document.querySelector("[data-reset]");
+  if (!page || !boxes.length) return;
+  var key = "gc-deploy-" + page.dataset.deployId;
+  var done = {};
+  try { done = JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch (e) { done = {}; }
+
+  function save() {
+    try { localStorage.setItem(key, JSON.stringify(done)); } catch (e) {}
+    if (reset) reset.hidden = !Object.keys(done).length;
+  }
+  boxes.forEach(function (box) {
+    box.checked = !!done[box.dataset.step];
+    box.closest("li").classList.toggle("is-done", box.checked);
+    box.addEventListener("change", function () {
+      if (box.checked) done[box.dataset.step] = 1; else delete done[box.dataset.step];
+      box.closest("li").classList.toggle("is-done", box.checked);
+      save();
+    });
+  });
+  if (reset) reset.addEventListener("click", function () {
+    done = {};
+    boxes.forEach(function (box) { box.checked = false; box.closest("li").classList.remove("is-done"); });
+    save();
+  });
+  save();
+})();
+</script>
+{% endblock %}
