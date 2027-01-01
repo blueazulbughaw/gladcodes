@@ -764,22 +764,26 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   belong in Glad's password manager and each app's git-ignored `.env`.
   Never log what's saved there.
 - **Prayer Cards** (Faith nav under Prayers, `/gc-admin/prayer-cards`, by
-  request Jan 2027): Paul E. Miller's *A Praying Life* cards. One card per
-  person or concern: title, a line or two (`ask`), a verse (ref + words),
-  kind (person / concern / repentance / thanks), the month it was made
-  (shown M/YY), optional His Promises desire. `day_key` is `daily` (every
-  day) or `mon`..`sun`. Tabs: Today (every-day cards, then this weekday's),
-  Every day, Mon..Sun, Retired. Weekdays show Miller's themes
-  (`prayer_cards.MILLER_THEMES`) until renamed (`prayer_card_days`). Cards
-  are **retired, not deleted** (the Retired shelf keeps the story; delete
-  only from there). Kept calm and short on purpose (by request): length caps,
-  a gentle note past 4 every-day / 3 weekday cards (nothing refused), no
-  streaks. **Pray mode** `/prayer-cards/pray` has no menu and shows one card
-  at a time; Amen saves (`prayer_card_prays`, one row per card per day,
-  `last_prayed`) and goes on; the optional quiet 1-minute ring is CSS only,
-  off by default, per device (`gc-pray-ring`), hidden under reduced motion.
-  Plain forms, works without JS. Connector tools `get_prayer_cards`,
-  `save_prayer_card` (retire only after Glad says so; can't delete),
-  `mark_cards_prayed`: Duet prays through them one card at a time by voice.
-  Data access `services/prayer_cards.py`; never log card text, and never put
-  Glad's cards in this repo.
+  request Jan 2027): Paul E. Miller's *A Praying Life* cards, **kept very
+  simple** (Glad, Jan 1 2027: "too many things to fill up"). A card is one
+  box, the prayer (`ask`): no title, no "who", no verse to type, no kind, no
+  His Promises link (`title`, `kind`, `desire_id`, `verse_ref/_text` stay in
+  the table for older cards; editing an older card folds its title into the
+  prayer, `prayer_cards.merged_prayer`). Tabs are Monday to Sunday, opening
+  on today, each with its category (`MILLER_THEMES`, shown, not edited on
+  the page); each day lists the every-day cards (`day_key = 'daily'`, the
+  "Pray this every day" tick) and then that day's. **Prayer Cards is the one
+  place prayers are written**; the morning devotion reads today's cards and
+  theme (`get_prayer_cards`) and picks one verse per card
+  (`save_card_verses` → `prayer_card_verses`, one per card per day); today's
+  cards show that verse (else an older card's own verse, else none). Retired,
+  not deleted (Retired cards link at the bottom; delete only there). **Pray
+  mode** `/prayer-cards/pray?day=` has no menu and shows one card at a time;
+  Amen saves (`prayer_card_prays`, `last_prayed`) and goes on; the optional
+  quiet 1-minute ring is CSS only, off by default, per device
+  (`gc-pray-ring`), hidden under reduced motion. Plain forms, works without
+  JS. Connector tools (SERVER_VERSION 1.5.0): `get_prayer_cards`,
+  `save_card_verses`, `save_prayer_card` (`prayer` + `day` only; retire only
+  after Glad says so; can't delete), `mark_cards_prayed`. Data access
+  `services/prayer_cards.py`; never log card text, and never put Glad's cards
+  in this repo. Ask Glad before adding anything to this page.

@@ -10,7 +10,7 @@ resume link, answers to open questions; never submit an application anywhere: Gl
 (services/faithfulness.py): list_desires, tag_desires, get_unscanned,
 save_praise_report, save_grateful, link_answer, update_desire, close_door.
 Prayer Cards tools (services/prayer_cards.py): get_prayer_cards,
-save_prayer_card, mark_cards_prayed (no tool deletes a card).
+save_card_verses, save_prayer_card, mark_cards_prayed (no tool deletes a card).
 
 None of them can delete a day, a praise report or a desire (merging two
 desires with update_desire's merge_into_id is the one exception; replacing
@@ -32,7 +32,7 @@ from config import Config
 from services import devotion, faithfulness, jobs, prayer_cards, reminders, resume_sources, trivia
 
 SERVER_NAME = "glad-codes-devotions"
-SERVER_VERSION = "1.4.0"
+SERVER_VERSION = "1.5.0"
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 
 PRAISE_VS_THANKS = (
@@ -89,11 +89,13 @@ INSTRUCTIONS = (
     "and call close_door only after she says yes; 'not yet' or 'wait' is not a closed door. If she later says a "
     "closed door led to something better, set redirected_to_id. If she prays again for a closed door, ask whether "
     "to reopen it. "
-    "It also keeps Glad's Prayer Cards (Paul Miller's A Praying Life method: every-day cards plus a few per "
-    "weekday). When she asks to pray through her cards, call get_prayer_cards and go one card at a time (title, "
-    "ask, verse), give her room to pray, and after each amen call mark_cards_prayed with that id. Keep "
-    "each turn short and calm, never list them all. Add or change cards with save_prayer_card in her own "
-    "words, kept to a line or two; retire one only after she says so."
+    "It also keeps Glad's Prayer Cards, the one place she writes her prayers (Paul Miller's A Praying Life: "
+    "every-day cards plus a few per weekday, each weekday with its category). Before writing the morning "
+    "devotion, call get_prayer_cards for today: build the devotion around weekday_theme, pick one verse for each "
+    "card, and save them with save_card_verses (she never looks verses up). When she asks to pray through her "
+    "cards, go one card at a time (the prayer and its verse), give her room to pray, and after each amen call "
+    "mark_cards_prayed with that id. Keep each turn short and calm, never list them all. Add or change cards "
+    "with save_prayer_card: just her prayer in her words, a line or two; retire one only after she says so."
 )
 
 _DATE = {"type": "string", "format": "date",
@@ -569,19 +571,24 @@ TOOLS += [
 ]
 
 
-# Prayer Cards (services/prayer_cards.py): Paul Miller's A Praying Life cards.
+# Prayer Cards (services/prayer_cards.py): Paul Miller's A Praying Life cards,
+# kept very simple: a card is just Glad's prayer. The morning devotion reads
+# the day's cards and theme and picks a verse for each (save_card_verses).
 _CARD_DAY = {"type": "string", "enum": list(prayer_cards.GROUPS),
              "description": "'daily' = every day; mon..sun = that weekday only."}
 TOOLS += [
     {
         "name": "get_prayer_cards",
         "title": "Get prayer cards",
-        "description": "Glad's prayer cards (Paul Miller's A Praying Life method): each is a person or concern, a "
-                       "line or two of what she's asking, and a verse. which 'today' (default) = her every-day "
-                       "cards then that weekday's, in order; 'all'; or one group (daily, mon..sun). To pray through "
-                       "them with her, go ONE card at a time: read its title, ask and verse, then give her room to "
-                       "pray; when she says amen or next, call mark_cards_prayed with that card's id and go on. "
-                       "Never read the whole list at once.",
+        "description": "Glad's prayer cards, the one place she writes her prayers. Each card is just her prayer "
+                       "(every_day true = prayed daily). which 'today' (default) = her every-day cards then that "
+                       "weekday's, in order, plus weekday_theme (the day's category, e.g. work and co-workers); "
+                       "'all'; or one group (daily, mon..sun). Each card carries the verse already picked for that "
+                       "date, if any. MORNING DEVOTION: read today's cards and theme first, build the devotion "
+                       "around the theme, pick one verse for each card, and save them with save_card_verses "
+                       "(Glad never looks up verses). To pray through them with her, go ONE card at a time: read "
+                       "the prayer and its verse, give her room to pray, and when she says amen or next, call "
+                       "mark_cards_prayed with that id. Never read the whole list at once.",
         "inputSchema": {"type": "object", "properties": {
             "date": _DATE,
             "which": {"type": "string", "enum": ["today", "all"] + list(prayer_cards.GROUPS), "default": "today"},
@@ -590,24 +597,35 @@ TOOLS += [
                         "idempotentHint": True, "openWorldHint": False},
     },
     {
+        "name": "save_card_verses",
+        "title": "Save each card's verse for the day",
+        "description": "Save the verse you picked for each of the day's prayer cards (from get_prayer_cards), so "
+                       "each card shows it that day. Call it when you save the morning devotion. Sending a card "
+                       "again for the same date replaces its verse. Use the same translation as the devotion.",
+        "inputSchema": {"type": "object", "properties": {
+            "date": _DATE,
+            "verses": {"type": "array", "minItems": 1, "maxItems": 40, "items": {
+                "type": "object", "properties": {
+                    "card_id": {"type": "integer"},
+                    "verse_ref": {"type": "string", "maxLength": prayer_cards.VERSE_REF_MAX},
+                    "verse_text": {"type": "string", "maxLength": prayer_cards.VERSE_TEXT_MAX},
+                }, "required": ["card_id", "verse_ref"], "additionalProperties": False}},
+        }, "required": ["verses"], "additionalProperties": False},
+        "annotations": {"title": "Save card verses", "readOnlyHint": False, "destructiveHint": False,
+                        "idempotentHint": True, "openWorldHint": False},
+    },
+    {
         "name": "save_prayer_card",
         "title": "Add or change a prayer card",
         "description": "Add a prayer card (no id) or change one (id from get_prayer_cards; only the fields you "
-                       "send change). Use Glad's own words, kept short: a name or concern as the title, one or two "
-                       "lines as the ask. A verse reference (and its words if she wants them). Ask which day if she "
-                       "didn't say; Miller keeps 3-4 every-day cards and 2-3 per weekday. retire true sets a card "
-                       "down (answered, or a season ended) ONLY after Glad says so; it can be brought back on the "
-                       "page. This tool can't delete a card.",
+                       "send change). A card is just Glad's prayer in her own words, kept to a line or two: no "
+                       "title, no verse (the devotion picks verses). Ask which day if she didn't say, or 'daily' "
+                       "if she prays it every day. retire true sets a card down (answered, or done praying it) "
+                       "ONLY after Glad says so; it can be brought back on the page. This tool can't delete a card.",
         "inputSchema": {"type": "object", "properties": {
             "id": {"type": "integer"},
-            "title": {"type": "string", "maxLength": prayer_cards.TITLE_MAX},
-            "ask": {"type": "string", "maxLength": prayer_cards.ASK_MAX},
-            "verse_ref": {"type": "string", "maxLength": prayer_cards.VERSE_REF_MAX},
-            "verse_text": {"type": "string", "maxLength": prayer_cards.VERSE_TEXT_MAX},
-            "kind": {"type": "string", "enum": list(prayer_cards.KINDS)},
+            "prayer": {"type": "string", "maxLength": prayer_cards.ASK_MAX, "description": "Her prayer, her words."},
             "day": _CARD_DAY,
-            "desire_id": {"type": "integer", "description": "Optional: the His Promises desire (list_desires) "
-                                                            "this card belongs to; 0 clears it."},
             "retire": {"type": "boolean", "description": "Only after Glad says to retire it."},
             "retired_note": {"type": "string", "maxLength": prayer_cards.NOTE_MAX,
                              "description": "What happened, in her words (optional)."},
@@ -628,7 +646,7 @@ TOOLS += [
                         "idempotentHint": True, "openWorldHint": False},
     },
 ]
-CARD_TOOLS = ("get_prayer_cards", "save_prayer_card", "mark_cards_prayed")
+CARD_TOOLS = ("get_prayer_cards", "save_card_verses", "save_prayer_card", "mark_cards_prayed")
 
 
 class RpcError(Exception):
@@ -882,9 +900,18 @@ def _card_tool(name, args, today):
         if unknown:
             out["not_found_or_retired"] = unknown
         return out
-    # save_prayer_card
-    fields = {k: v for k, v in args.items() if k in ("title", "ask", "verse_ref", "verse_text", "kind", "day",
-                                                      "desire_id")}
+    if name == "save_card_verses":
+        day = _day(args, today)
+        result = prayer_cards.save_verses(day, args.get("verses"))
+        out = {"saved": bool(result["saved"]), "date": day.isoformat(), "cards_with_verse": result["saved"]}
+        if result["unknown"]:
+            out["not_found_or_retired"] = result["unknown"]
+        return out
+    # save_prayer_card: just the prayer and the day (no title, no verse)
+    fields = {k: v for k, v in args.items() if k == "day"}
+    if "prayer" in args:
+        fields["ask"] = args["prayer"]
+        fields["title"] = ""
     card_id = args.get("id")
     if card_id is None:
         if args.get("retire"):
