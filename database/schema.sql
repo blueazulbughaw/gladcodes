@@ -966,6 +966,13 @@ CREATE TABLE IF NOT EXISTS daily_trivia (
 -- reminders due in the same hour would keep resending each other.
 ALTER TABLE checkin_app_state ADD COLUMN IF NOT EXISTS trivia_last_sent VARCHAR(32);
 
+-- Gemini trivia agent (scripts/gemini_trivia.py, Jan 2027): a cron script
+-- writes 3 cards a day through /gc-admin/track/trivia. Its cards live in their
+-- own column so Duet's save_trivia (cards) and Gemini never touch each other.
+-- trivia_agent_token is the script's bearer key (Connectors -> Gemini trivia).
+ALTER TABLE daily_trivia ADD COLUMN IF NOT EXISTS gemini_cards MEDIUMTEXT NULL;
+ALTER TABLE checkin_app_state ADD COLUMN IF NOT EXISTS trivia_agent_token VARCHAR(64);
+
 -- "Sign out of all devices" (Sign-in & devices): sessions issued before this
 -- UTC time are refused; the device that pressed it gets a fresh one.
 ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS sessions_valid_after DATETIME NULL;

@@ -28,7 +28,9 @@ from .csrf import CSRF_COOKIE_NAME, csrf_cookie_missing, get_or_create_csrf_toke
 # Phone automations (personal.py): no browser session, so no JWT cookie or
 # CSRF cookie — they authenticate with a bearer token instead.
 # The Claude connector (connector.py) checks its own OAuth bearer tokens.
-TOKEN_ENDPOINTS = {"admin.track_sleep", "admin.track_app", "admin.mcp", "admin.oauth_token", "admin.oauth_register"}
+# The Gemini trivia cron script (trivia.py) has its own bearer key.
+TOKEN_ENDPOINTS = {"admin.track_sleep", "admin.track_app", "admin.mcp", "admin.oauth_token", "admin.oauth_register",
+                   "admin.track_trivia"}
 
 # Reachable without a session: the login form, the installable app's
 # manifest and service worker, and the cron-pinged reminder tick (see

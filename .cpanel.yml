@@ -11,5 +11,10 @@ deployment:
     - for PIP in $HOME/virtualenv/gladcodes_app/*/bin/pip; do $PIP install -q -r $APPDIR/requirements.txt; done
     # (Re)install the check-in reminder ping, replacing any older copy of the line.
     - (crontab -l 2>/dev/null | grep -v 'gladcodes-reminders'; echo '*/15 * * * * curl -fsS -o /dev/null https://glad.codes/gc-admin/reminders/tick # gladcodes-reminders') | crontab -
+    # (Re)install the Gemini trivia agent: 10:45 server time (Eastern) = 7:45 AM
+    # Pacific all year, since both zones change clocks on the same days. The
+    # script logs "disabled" and stops unless ~/.gladcodes-gemini.env says
+    # GEMINI_TRIVIA_ENABLED=true, so installing the line is always safe.
+    - (crontab -l 2>/dev/null | grep -v 'gladcodes-gemini-trivia'; echo '45 10 * * * $HOME/virtualenv/gladcodes_app/3.9/bin/python $HOME/gladcodes_app/scripts/gemini_trivia.py >/dev/null 2>&1 # gladcodes-gemini-trivia') | crontab -
     # Restart Passenger so new code, schema, and packages take effect.
     - mkdir -p $APPDIR/tmp && touch $APPDIR/tmp/restart.txt

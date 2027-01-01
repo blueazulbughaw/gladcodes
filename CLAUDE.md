@@ -656,6 +656,33 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   devotion. Saving today's trivia sends the "Trivia ready" notification
   (see Notifications). My dashboard's Today strip has a 🧠 Trivia
   tile. The day arrows are `_day_nav.html`, shared with the check-in pages.
+- **Gemini trivia agent** (by request, Jan 1 2027; a trial run side by side
+  with Duet's trivia for 1-2 weeks so Glad can compare). `scripts/gemini_trivia.py`
+  (stdlib only, Python 3.9) runs from cron at 10:45 server time (the server is
+  Eastern, so that is 7:45 AM Pacific all year), installed by `.cpanel.yml` like
+  the reminder ping. It makes one `gemini-2.5-flash` call per topic (STEM, Money,
+  Bible, in that order), at most 1 retry each; STEM tries Google Search grounding
+  first (JSON asked for in the prompt, since grounding can't take a JSON schema)
+  and its retry is a history topic without search. Every card is checked against
+  Glad's format (`check_card`: prefix title with no asterisks, 6-8 flat lines,
+  "Did you know?" first, `**Headline:**` lines, no "Try saying"; Bible needs
+  verses and no feast days/church traditions/legends); all 3 are saved or none.
+  It sends Gemini only the prompt, today's date and past titles. It never has the
+  DB password: its only door is `/gc-admin/track/trivia` (`routes.TOKEN_ENDPOINTS`,
+  bearer `checkin_app_state.trivia_agent_token`, `services/trivia_agent.py`, 404
+  on a bad key): GET = past titles (both sources) + `done_today`, POST = today's
+  3 cards, once (409 after). Today is the site's local day, never the script's.
+  Its cards live in `daily_trivia.gemini_cards`, never `cards`, so Duet's
+  save_trivia never sees them and Gemini can't touch Duet's; the trivia page shows
+  Duet's first, each card labelled "by Duet" / "by Gemini". The "Trivia ready"
+  notification stays Duet-only. Settings live in `~/.gladcodes-gemini.env` on the
+  server (outside public_html and the repo, chmod 600; example in
+  `scripts/gemini_trivia.env.example`; `*.env` is gitignored):
+  `GEMINI_TRIVIA_ENABLED` must be `true` or the run logs `disabled` and stops;
+  `GEMINI_API_KEY`; `GEMINI_TRIVIA_TOKEN` (Connectors -> Gemini trivia card, with
+  Make a new key). One log line per run in `~/logs/gemini_trivia.log` (status,
+  detail, tokens), never card text. To end the trial: set ENABLED=false, or
+  remove the cron line from `.cpanel.yml`.
 - **Faithfulness Journal** (Faith nav, by request Dec 2026; the page and menu
   item are called **His Promises**, by request): Praise report
   `/gc-admin/praise` (its own `praise_reports` table and

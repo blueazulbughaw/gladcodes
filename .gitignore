@@ -1,4 +1,7 @@
 .env
+# Any real settings file (e.g. the Gemini trivia agent's); examples end in .example.
+*.env
+.gladcodes-gemini.env
 .venv/
 __pycache__/
 *.pyc

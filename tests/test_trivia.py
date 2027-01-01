@@ -142,6 +142,7 @@ class PageTests(unittest.TestCase):
 
     def render(self, path, cards):
         with patch("blueprints.admin.trivia.local_today", return_value=DAY), \
+             patch("blueprints.admin.trivia.trivia.get_gemini_trivia", return_value=[]), \
              patch("blueprints.admin.trivia.trivia.get_trivia", return_value=cards) as get:
             resp = self.client.get(path)
         self.assertEqual(resp.status_code, 200)

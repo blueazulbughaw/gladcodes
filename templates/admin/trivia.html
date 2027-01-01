@@ -17,6 +17,7 @@
   <div class="trivia-grid">
     {% for card in cards %}
     <article class="card trivia-card">
+      <span class="trivia-source trivia-source--{{ card.source }}">{{ card.label }}</span>
       <h2>{{ card.title }}</h2>
       <div class="devo-prose">{{ card.html|safe }}</div>
     </article>

@@ -380,7 +380,7 @@ class PersonalDashboardTests(unittest.TestCase):
 
     def test_phone_tracking_card_hides_the_key(self):
         self.assertTrue(self.client.get("/gc-admin/connectors/phone").headers["Location"].endswith("/gc-admin/connectors#phone"))
-        with patch("blueprints.admin.connector.tracking") as t,              patch("blueprints.admin.connector.oauth.connection_status", return_value={"connected": False, "last_used": None}):
+        with patch("blueprints.admin.connector.tracking") as t, patch("blueprints.admin.connector.trivia_agent.token", return_value=None), patch("blueprints.admin.connector.trivia.last_gemini_day", return_value=None),              patch("blueprints.admin.connector.oauth.connection_status", return_value={"connected": False, "last_used": None}):
             t.ingest_token.return_value = "secret-token"
             t.tracking_status.return_value = {"last_sleep": None, "last_app": None}
             t.TRACKED_APP = "Instagram"

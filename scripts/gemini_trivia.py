@@ -1,0 +1,344 @@
+#!/usr/bin/env python3
+"""Gemini trivia agent: once a day, ask Gemini for 3 trivia cards (STEM,
+Money, Bible) and save them to glad.codes next to Duet's, marked "by Gemini".
+
+Runs from cron on the Namecheap server (installed by .cpanel.yml). Python 3.9,
+standard library only, so it needs nothing installed.
+
+One job only. It talks to exactly two places:
+  - Gemini (generativelanguage.googleapis.com): sends only the prompt below
+    and the list of past card titles. No personal data.
+  - glad.codes /gc-admin/track/trivia, with its own bearer key: reads past
+    titles and saves today's cards once. It never gets the database password.
+
+Safety rules: one Gemini call per topic with at most 1 retry; it stops if
+today's Gemini cards already exist (the server refuses a second save too);
+all 3 cards are saved together or not at all; every run writes one line to a
+log outside the web folder, with the token count, never the card text.
+
+Settings live in ~/.gladcodes-gemini.env (outside public_html and the repo;
+see scripts/gemini_trivia.env.example). GEMINI_TRIVIA_ENABLED must be "true"
+or the script logs "disabled" and exits.
+
+Run by hand:  python3 scripts/gemini_trivia.py
+"""
+import json
+import os
+import re
+import stat
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime
+
+DEFAULT_ENV_FILE = "~/.gladcodes-gemini.env"
+DEFAULT_LOG_FILE = "~/logs/gemini_trivia.log"
+DEFAULT_SITE_URL = "https://glad.codes/gc-admin/track/trivia"
+DEFAULT_MODEL = "gemini-2.5-flash"
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+USER_AGENT = "gladcodes-trivia-agent/1.0"
+
+ATTEMPTS_PER_TOPIC = 2          # one call + at most one retry
+RETRY_PAUSE_SECONDS = 15        # free tier allows only a few calls a minute
+GEMINI_TIMEOUT_SECONDS = 120
+SITE_TIMEOUT_SECONDS = 30
+MAX_TITLE = 200                 # same limits the site enforces (services/trivia.py)
+MAX_BODY = 3000
+MIN_LINES, MAX_LINES = 6, 8
+
+
+class AgentError(Exception):
+    """A failure that stops the run; the message is safe to log (no card text)."""
+
+
+class CardError(AgentError):
+    """Gemini's card broke a format rule (worth one retry)."""
+
+
+# --- settings and log ---------------------------------------------------------
+
+def load_settings(path):
+    """KEY=VALUE lines; blank lines and # comments ignored; quotes stripped.
+    A missing file gives {} (which means disabled)."""
+    settings = {}
+    try:
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, value = line.split("=", 1)
+                settings[key.strip()] = value.strip().strip('"').strip("'")
+    except FileNotFoundError:
+        return {}
+    return settings
+
+
+def is_enabled(settings):
+    return settings.get("GEMINI_TRIVIA_ENABLED", "").strip().lower() == "true"
+
+
+def write_log(path, status, detail="", tokens=None):
+    """One line per run: local time | status | detail | tokens."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    stamp = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
+    parts = [stamp, status, detail]
+    if tokens is not None:
+        parts.append(f"tokens={tokens}")
+    with open(path, "a", encoding="utf-8") as handle:
+        handle.write(" | ".join(p for p in parts if p) + "\n")
+
+
+def file_is_private(path):
+    """False when others on the server could read the settings file."""
+    try:
+        return not (os.stat(path).st_mode & (stat.S_IRWXG | stat.S_IRWXO))
+    except OSError:
+        return True
+
+
+# --- the prompt ---------------------------------------------------------------
+
+STYLE_RULES = """You write one short daily trivia card for a curious adult.
+Language: plain, simple English with short sentences. The reader is not a native English speaker. Don't pile up names.
+Style: tell it as a story: the person, the history, and where the idea came from.
+Never invent facts, dates, quotes or news. If you are not sure of something, leave it out.
+
+Reply with only a JSON object, nothing before or after it: {"title": "...", "body": "..."}
+Title: starts with "PREFIX: " and then a short topic name, like "STEM: Hedy Lamarr and Bluetooth". No asterisks or other Markdown in the title.
+Body: one flat Markdown list of 6 to 8 lines, separated by single newlines.
+- Line 1 is exactly "- **Did you know?** " followed by an easy conversation opener.
+- Every other line is "- **Headline:** " followed by one or two short sentences (put your own short headline in place of the word Headline).
+- No "Try saying" line. No empty lines. No nested bullets. No paragraphs. Nothing outside the list."""
+
+TOPICS = {
+    "stem": {
+        "prefix": "STEM",
+        "rules": "Topic: STEM: science, technology, engineering or math. AI and big tech news are welcome.",
+        "news": ("You may use Google Search to find a real, recent AI or tech news story. Report only what the "
+                 "search results say, and give the month and year. If you find nothing solid, pick a history topic."),
+        "history": ("Do not write about recent news. Pick a history topic: a discovery, an invention or a person "
+                    "from the past."),
+    },
+    "money": {
+        "prefix": "Money",
+        "rules": ("Topic: Money: investing, taxes, markets, economics or business. Say where the idea came from and "
+                  "what it is for, with a simple example using round numbers. Never tell the reader to buy, sell or "
+                  "choose any investment."),
+    },
+    "bible": {
+        "prefix": "Bible",
+        "rules": ("Topic: Bible: a book, story or passage. Give its setting, who wrote it, why, and the problems "
+                  "behind it. The Bible is the only source of truth: back every claim with a cited chapter and verse, "
+                  "like (John 3:16). Word meanings (Hebrew, Greek, Latin) and scholars' views are allowed only when "
+                  "you label them as their view and say why they concluded it, pointing to the verses. Never mention "
+                  "feast days, saints' days, church seasons, church traditions or legends."),
+    },
+}
+TOPIC_ORDER = ("stem", "money", "bible")
+
+
+def build_prompt(topic, titles, today, grounded=False, last_error=None):
+    """(system text, user text) for one topic. Only rules, today's date and
+    past titles: nothing personal."""
+    spec = TOPICS[topic]
+    system = STYLE_RULES.replace("PREFIX", spec["prefix"])
+    rules = spec["rules"]
+    if topic == "stem":
+        rules += " " + (spec["news"] if grounded else spec["history"])
+    done = "\n".join("- " + t for t in titles) or "- (none yet)"
+    user = (f"Today is {today}.\n{rules}\n\n"
+            f"Topics already done, never repeat any of them or write about the same subject:\n{done}")
+    if last_error:
+        user += f"\n\nYour last reply was rejected because: {last_error}. Follow every format rule exactly."
+    return system, user
+
+
+# --- checking Gemini's card ---------------------------------------------------
+
+FIRST_LINE = re.compile(r"^- \*\*Did you know\?\*\* \S")
+HEADLINE = re.compile(r"^- \*\*[^*\n]{1,80}:\*\* \S")
+VERSE = re.compile(r"\b\d{1,3}:\d{1,3}\b")
+CHURCH_WORDS = re.compile(
+    r"\b(feast days?|saints?'? days?|advent|lenten|liturgical|church (calendar|seasons?|traditions?)|"
+    r"according to tradition|tradition (says|holds|tells)|legends?)\b", re.IGNORECASE)
+
+
+def parse_card(text):
+    """Gemini's reply text -> {"title", "body"}. Tolerates ```json fences."""
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        raise CardError("reply was not JSON")
+    try:
+        card = json.loads(text[start:end + 1])
+    except ValueError:
+        raise CardError("reply was broken JSON") from None
+    if not isinstance(card, dict) or not isinstance(card.get("title"), str) or not isinstance(card.get("body"), str):
+        raise CardError("JSON needs a text title and a text body")
+    return {"title": card["title"].strip(), "body": card["body"].strip().replace("\r\n", "\n")}
+
+
+def check_card(card, topic, titles):
+    """Raise CardError naming the first broken rule."""
+    prefix = TOPICS[topic]["prefix"] + ": "
+    title, body = card["title"], card["body"]
+    if not title.startswith(prefix) or len(title) <= len(prefix):
+        raise CardError(f'title must start with "{prefix}"')
+    if "*" in title or "\n" in title or len(title) > MAX_TITLE:
+        raise CardError("title must be one short line with no asterisks")
+    if title.lower() in {t.lower() for t in titles}:
+        raise CardError("title repeats a topic already done")
+    if len(body) > MAX_BODY:
+        raise CardError(f"body is longer than {MAX_BODY} characters")
+    lines = body.split("\n")
+    if not MIN_LINES <= len(lines) <= MAX_LINES:
+        raise CardError(f"body must be {MIN_LINES} to {MAX_LINES} lines (it had {len(lines)})")
+    if not FIRST_LINE.match(lines[0]):
+        raise CardError('line 1 must start with "- **Did you know?** "')
+    for number, line in enumerate(lines[1:], start=2):
+        if not HEADLINE.match(line):
+            raise CardError(f'line {number} must be "- **Headline:** text" with no empty lines or nesting')
+    if "try saying" in body.lower():
+        raise CardError('no "Try saying" line')
+    if topic == "bible":
+        if len(VERSE.findall(body)) < 2:
+            raise CardError("Bible card must cite chapter and verse for its claims")
+        if CHURCH_WORDS.search(body):
+            raise CardError("Bible card must not mention feast days, church seasons, traditions or legends")
+
+
+# --- HTTP ---------------------------------------------------------------------
+
+def http_json(method, url, headers, payload=None, timeout=30):
+    """(status, parsed JSON or {}) for any HTTP status; raises AgentError on
+    network failure."""
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    request = urllib.request.Request(url, data=data, method=method,
+                                     headers=dict(headers, **{"User-Agent": USER_AGENT,
+                                                              "Content-Type": "application/json"}))
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            status, raw = response.status, response.read()
+    except urllib.error.HTTPError as exc:
+        status, raw = exc.code, exc.read()
+    except (urllib.error.URLError, OSError) as exc:
+        raise AgentError(f"could not reach {url.split('/')[2]}: {type(exc).__name__}") from None
+    try:
+        return status, json.loads(raw.decode("utf-8")) if raw else {}
+    except ValueError:
+        return status, {}
+
+
+def ask_gemini(settings, system, user, grounded, http=http_json):
+    """One generateContent call -> (reply text, total tokens)."""
+    body = {
+        "systemInstruction": {"parts": [{"text": system}]},
+        "contents": [{"role": "user", "parts": [{"text": user}]}],
+        "generationConfig": {"temperature": 0.9},
+    }
+    if grounded:
+        # Search grounding can't be combined with a JSON schema, so the JSON
+        # is asked for in the prompt and parse_card pulls it out.
+        body["tools"] = [{"google_search": {}}]
+    else:
+        body["generationConfig"].update({
+            "responseMimeType": "application/json",
+            "responseSchema": {"type": "OBJECT",
+                               "properties": {"title": {"type": "STRING"}, "body": {"type": "STRING"}},
+                               "required": ["title", "body"]},
+        })
+    model = settings.get("GEMINI_MODEL") or DEFAULT_MODEL
+    status, reply = http("POST", GEMINI_URL.format(model=model),
+                         {"x-goog-api-key": settings["GEMINI_API_KEY"]}, body, GEMINI_TIMEOUT_SECONDS)
+    tokens = (reply.get("usageMetadata") or {}).get("totalTokenCount") or 0
+    if status != 200:
+        message = ((reply.get("error") or {}).get("message") or "")[:160]
+        raise AgentError(f"Gemini HTTP {status} {message}".strip())
+    candidates = reply.get("candidates") or []
+    if not candidates:
+        reason = (reply.get("promptFeedback") or {}).get("blockReason") or "no answer"
+        raise CardError(f"Gemini gave no card ({reason})")
+    parts = (candidates[0].get("content") or {}).get("parts") or []
+    text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+    return text, tokens
+
+
+def make_card(settings, topic, titles, today, http=http_json, pause=time.sleep):
+    """One topic's card: at most ATTEMPTS_PER_TOPIC Gemini calls.
+    -> (card, tokens used, note). STEM tries news with Google Search first;
+    its retry is a history topic without search."""
+    tokens, last_error = 0, None
+    for attempt in range(ATTEMPTS_PER_TOPIC):
+        grounded = topic == "stem" and attempt == 0 and settings.get("GEMINI_SEARCH", "true").lower() == "true"
+        if attempt:
+            pause(RETRY_PAUSE_SECONDS)
+        system, user = build_prompt(topic, titles, today, grounded, last_error)
+        try:
+            text, used = ask_gemini(settings, system, user, grounded, http)
+            tokens += used
+            card = parse_card(text)
+            check_card(card, topic, titles)
+            note = f"{topic}{'+search' if grounded else ''}{' (retry)' if attempt else ''}"
+            return card, tokens, note
+        except AgentError as exc:
+            last_error = str(exc)
+    raise AgentError(f"{topic}: {last_error}")
+
+
+# --- the run ------------------------------------------------------------------
+
+def run(settings, http=http_json, pause=time.sleep):
+    """-> (status, detail, tokens). status: ok, skipped or error."""
+    for key in ("GEMINI_API_KEY", "GEMINI_TRIVIA_TOKEN"):
+        if not settings.get(key):
+            return "error", f"{key} is missing from the settings file", None
+    site = settings.get("GEMINI_TRIVIA_URL") or DEFAULT_SITE_URL
+    auth = {"Authorization": "Bearer " + settings["GEMINI_TRIVIA_TOKEN"]}
+
+    status, state = http("GET", site, auth, None, SITE_TIMEOUT_SECONDS)
+    if status != 200 or not state.get("ok"):
+        return "error", f"glad.codes answered {status} (check the key and address)", None
+    if state.get("done_today"):
+        return "skipped", f"today's Gemini cards already saved ({state.get('date')})", None
+    titles = [t for t in state.get("titles") or [] if isinstance(t, str)]
+    today = state.get("date")
+
+    cards, notes, tokens = [], [], 0
+    for topic in TOPIC_ORDER:
+        try:
+            card, used, note = make_card(settings, topic, titles + [c["title"] for c in cards], today, http, pause)
+        except AgentError as exc:
+            return "error", f"nothing saved: {exc}", tokens or None
+        cards.append(card)
+        notes.append(note)
+        tokens += used
+
+    status, saved = http("POST", site, auth, {"cards": cards}, SITE_TIMEOUT_SECONDS)
+    if status == 409:
+        return "skipped", "today's Gemini cards were saved meanwhile", tokens
+    if status != 201:
+        return "error", f"glad.codes refused the cards ({status}: {saved.get('error', '')})", tokens
+    return "ok", f"saved 3 cards for {today} ({', '.join(notes)})", tokens
+
+
+def main():
+    env_file = os.path.expanduser(os.environ.get("GEMINI_TRIVIA_ENV") or DEFAULT_ENV_FILE)
+    settings = load_settings(env_file)
+    log_file = os.path.expanduser(settings.get("GEMINI_TRIVIA_LOG") or DEFAULT_LOG_FILE)
+    if not is_enabled(settings):
+        write_log(log_file, "disabled")
+        return 0
+    if not file_is_private(env_file):
+        write_log(log_file, "warning", f"{env_file} can be read by others: run chmod 600 on it")
+    try:
+        status, detail, tokens = run(settings)
+    except Exception as exc:  # never leave a run unlogged
+        status, detail, tokens = "error", f"crashed: {type(exc).__name__}", None
+    write_log(log_file, status, detail, tokens)
+    print(f"{status}: {detail}")
+    return 1 if status == "error" else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

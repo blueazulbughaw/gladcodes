@@ -8,7 +8,7 @@ it. Never log the trivia text.
 import json
 from datetime import date
 
-from database.db import query_one, transaction, utc_now
+from database.db import query, query_one, transaction, utc_now
 from services.devotion import IF_EXISTS
 
 CARDS_PER_SAVE = 3
@@ -83,6 +83,57 @@ def save_trivia(day: date, cards, if_exists: str = "ask") -> dict:
 
 
 def get_trivia(day: date) -> list:
-    """The day's cards, or an empty list."""
+    """The day's cards (Duet's), or an empty list."""
     row = query_one("SELECT cards FROM daily_trivia WHERE trivia_date = %s", (day,))
     return _load(row["cards"]) if row else []
+
+
+# --- Gemini trivia agent (scripts/gemini_trivia.py) ---------------------------
+# Its cards live in their own column, gemini_cards, so it can never change or
+# delete Duet's cards, and Duet's save never sees (or asks about) Gemini's.
+
+def get_gemini_trivia(day: date) -> list:
+    """The day's Gemini cards, or an empty list."""
+    row = query_one("SELECT gemini_cards FROM daily_trivia WHERE trivia_date = %s", (day,))
+    return _load(row["gemini_cards"]) if row else []
+
+
+def save_gemini_trivia(day: date, cards) -> dict:
+    """Save the day's 3 Gemini cards, once. If the day already has Gemini
+    cards nothing changes (the agent's daily cap). Only gemini_cards is
+    written; the cards column (Duet's) is never touched."""
+    cards = clean_cards(cards)
+    with transaction() as cursor:
+        cursor.execute(
+            "INSERT INTO daily_trivia (trivia_date, updated_at) VALUES (%s, %s) "
+            "ON DUPLICATE KEY UPDATE trivia_date = trivia_date",
+            (day, utc_now()),
+        )
+        cursor.execute("SELECT gemini_cards FROM daily_trivia WHERE trivia_date = %s FOR UPDATE", (day,))
+        if _load(cursor.fetchone()["gemini_cards"]):
+            return {"saved": False, "already_saved": True}
+        cursor.execute(
+            "UPDATE daily_trivia SET gemini_cards = %s, updated_at = %s WHERE trivia_date = %s",
+            (json.dumps(cards, ensure_ascii=False), utc_now(), day),
+        )
+    return {"saved": True, "cards": len(cards)}
+
+
+def last_gemini_day():
+    """The latest day with Gemini cards (for the Connectors card), or None."""
+    row = query_one("SELECT MAX(trivia_date) AS day FROM daily_trivia WHERE gemini_cards IS NOT NULL")
+    return row["day"] if row else None
+
+
+def past_titles() -> list:
+    """Every card title ever saved (Duet's and Gemini's), oldest first, no
+    repeats. The agent sends these to Gemini as "topics already done"."""
+    titles = []
+    seen = set()
+    for row in query("SELECT cards, gemini_cards FROM daily_trivia ORDER BY trivia_date"):
+        for card in _load(row["cards"]) + _load(row["gemini_cards"]):
+            title = (card.get("title") or "").strip() if isinstance(card, dict) else ""
+            if title and title.lower() not in seen:
+                seen.add(title.lower())
+                titles.append(title)
+    return titles
