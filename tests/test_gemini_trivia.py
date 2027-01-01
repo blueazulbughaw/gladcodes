@@ -117,6 +117,11 @@ class CheckCardTests(unittest.TestCase):
         self.broken("bible", body=no_verses)
         self.broken("bible", body=BIBLE_BODY.replace("It shows", "Church tradition says it shows"))
         self.broken("bible", body=BIBLE_BODY.replace("Ruth stays", "A legend says Ruth stays"))
+        self.broken("bible", body=BIBLE_BODY.replace("Ruth stays", "Saint Ruth stays"))    # saint titles
+        self.broken("bible", title="Bible: St. Paul in Rome")
+        self.broken("bible", body=BIBLE_BODY.replace("It shows", "Advent readings show"))
+        agent.check_card(dict(CARDS["bible"], body=BIBLE_BODY.replace("Ruth stays", "The saints stay")),
+                         "bible", [])  # "saints" as the Bible uses it is fine
 
 
 class ParseCardTests(unittest.TestCase):
@@ -133,11 +138,28 @@ class ParseCardTests(unittest.TestCase):
 
 class PromptTests(unittest.TestCase):
     def test_sends_only_rules_date_and_titles(self):
-        system, user = agent.build_prompt("money", ["STEM: Old topic"], "2027-01-02")
-        self.assertIn('"Money: "', system)
+        system, user = agent.build_prompt("money", ["STEM: Old topic"], "Friday, January 1, 2027")
+        self.assertIn('"Money: ..."', system)
+        self.assertIn("Instead of scrolling social media", system)
+        self.assertIn("Do NOT add a \"Try saying\" line anywhere", system)
+        self.assertTrue(user.startswith("Today is Friday, January 1, 2027 (Pacific time)."))
         self.assertIn("- STEM: Old topic", user)
         self.assertIn("never repeat", user)
-        self.assertIn("Never tell the reader to buy, sell", user)
+        self.assertIn("never tell her to buy or sell anything", user)
+
+    def test_date_rule_for_stem_and_money_only(self):
+        for topic in ("stem", "money"):
+            self.assertIn("happened on today's date", agent.build_prompt(topic, [], "x")[1])
+        bible = agent.build_prompt("bible", [], "x")[1]
+        self.assertNotIn("happened on today's date", bible)
+        self.assertIn("because of today's date", bible)
+        self.assertIn("BIBLE RULE (always wins)", bible)
+        self.assertIn("Leave out Jewish festival customs not described in the Bible", bible)
+
+    def test_pacific_day_text(self):
+        from datetime import datetime as dt
+        self.assertEqual(agent.pacific_day_text(dt(2027, 1, 1, 23, 30)), "Friday, January 1, 2027")
+        self.assertRegex(agent.pacific_day_text() or "", r"^[A-Z][a-z]+day, [A-Z][a-z]+ \d{1,2}, \d{4}$")
 
     def test_stem_history_without_search(self):
         _, grounded = agent.build_prompt("stem", [], "2027-01-02", grounded=True)
@@ -145,7 +167,7 @@ class PromptTests(unittest.TestCase):
         self.assertIn("Google Search", grounded)
         self.assertNotIn("Google Search", plain)
         for text in (grounded, plain):
-            self.assertIn("no latest or recent news", text)
+            self.assertIn("No recent news.", text)
             self.assertNotIn("news story", text)
 
 
@@ -219,7 +241,10 @@ class RunTests(unittest.TestCase):
 
     def test_saves_all_three_in_order(self):
         http = self.all_good(titles=["STEM: Old"])
-        status, detail, tokens = agent.run(SETTINGS, http, NO_PAUSE)
+        with patch("scripts.gemini_trivia.pacific_day_text", return_value="Friday, January 1, 2027"):
+            status, detail, tokens = agent.run(SETTINGS, http, NO_PAUSE)
+        for call in http.gemini_calls():  # every call gets today in Pacific time
+            self.assertIn("Today is Friday, January 1, 2027 (Pacific time).", prompt_text(call))
         self.assertEqual(status, "ok")
         self.assertEqual(tokens, 300)
         (_, _, headers, payload), = http.posts()

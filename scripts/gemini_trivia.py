@@ -102,43 +102,61 @@ def file_is_private(path):
 
 # --- the prompt ---------------------------------------------------------------
 
-STYLE_RULES = """You write one short daily trivia card for a curious adult.
-Language: plain, simple English with short sentences. The reader is not a native English speaker. Don't pile up names.
-Style: tell it as a story: the person, the history, and where the idea came from.
-Never invent facts, dates, quotes or news. If you are not sure of something, leave it out.
+# Glad's trivia rules, the same ones Claude Duet follows, word for word where
+# possible. Only these rules, today's date and past titles go to Gemini.
+STYLE_RULES = """PURPOSE: Instead of scrolling social media, Glad wants to learn something new each day that she can discuss, and know how to say it. She is not a native English speaker, so use plain, simple English and short sentences. Avoid piling up names.
 
-Reply with only a JSON object, nothing before or after it: {"title": "...", "body": "..."}
-Title: starts with "PREFIX: " and then a short topic name, like "STEM: Hedy Lamarr and Bluetooth". No asterisks or other Markdown in the title.
-Body: one flat Markdown list of 6 to 8 lines, separated by single newlines.
-- Line 1 is exactly "- **Did you know?** " followed by an easy conversation opener.
-- Every other line is "- **Headline:** " followed by one or two short sentences (put your own short headline in place of the word Headline).
-- No "Try saying" line. No empty lines. No nested bullets. No paragraphs. Nothing outside the list."""
+Go IN DEPTH, story style: the person, the history and where the idea came from, not random facts. Never invent a date or a fact. If you are not sure of something, leave it out.
+
+FORMAT: The card has a title like "PREFIX: ..." (for example "STEM: Hedy Lamarr and Bluetooth"), then ONE flat Markdown list of 6 to 8 lines. The FIRST line is "- **Did you know?** ..." with an easy, interesting conversation opener she can say out loud. Every other line is "- **Headline:** text" (one or two short sentences; put your own short headline in place of the word Headline). Do NOT add a "Try saying" line anywhere. No empty lines, no nested bullets, no prose paragraphs. No asterisks or other Markdown in the title.
+
+Reply with only a JSON object, nothing before or after it: {"title": "...", "body": "..."}. The body is the Markdown list, with its lines separated by single newlines."""
+
+DATE_RULE = ("DATE: If something real happened on today's date that fits, use it. If not, pick freely. "
+             "Never invent a date or a fact.")
 
 TOPICS = {
     "stem": {
         "prefix": "STEM",
-        "rules": ("Topic: STEM: science, technology, engineering or math, including the story of computers, AI "
-                  "and big tech. Use only what you already know: no latest or recent news. Pick a discovery, an "
-                  "invention or a person, and tell where the idea came from."),
+        "rules": ("TOPIC: STEM: science, technology, engineering or mathematics. Tech is her main interest, "
+                  "including the history of AI and big tech companies. No recent news.\n" + DATE_RULE),
         # Only when GEMINI_SEARCH=true (off by default: free keys can't search).
         "search": "You may use Google Search, but only to check your facts.",
     },
     "money": {
         "prefix": "Money",
-        "rules": ("Topic: Money: investing, taxes, markets, economics or business. Say where the idea came from and "
-                  "what it is for, with a simple example using round numbers. Never tell the reader to buy, sell or "
-                  "choose any investment."),
+        "rules": ("TOPIC: Money (money, investing and business): broad, for example investing, taxes, stocks, "
+                  "market bubbles, shorting, economics, entrepreneurship. Say where the idea came from AND what it "
+                  "is for in real life, with a simple example. Explain ideas; never tell her to buy or sell "
+                  "anything.\n" + DATE_RULE),
     },
     "bible": {
         "prefix": "Bible",
-        "rules": ("Topic: Bible: a book, story or passage. Give its setting, who wrote it, why, and the problems "
-                  "behind it. The Bible is the only source of truth: back every claim with a cited chapter and verse, "
-                  "like (John 3:16). Word meanings (Hebrew, Greek, Latin) and scholars' views are allowed only when "
-                  "you label them as their view and say why they concluded it, pointing to the verses. Never mention "
-                  "feast days, saints' days, church seasons, church traditions or legends."),
+        "rules": ("TOPIC: The Bible in depth: a book, story or passage, with its setting, who wrote it, where he "
+                  "was, why he wrote it and the problems behind it. Cite chapter and verse.\n"
+                  "BIBLE RULE (always wins): The Bible is the only source of truth. Every claim must be backed by "
+                  "a cited verse. Facts such as what a Hebrew, Greek or Latin word means, and what theologians or "
+                  "scholars conclude, are fine, but only when you also say WHY they reached it, pointing to the "
+                  "verses or text their reasoning comes from; label it as their view. Never mention feast days, "
+                  "saints' days, Advent or other church seasons, the church calendar, saint titles, what churches "
+                  "read or sing, church traditions, legends, or stories from later church writers. Leave out "
+                  "Jewish festival customs not described in the Bible. Do not pick a topic because of a church "
+                  "holiday or feast day or because of today's date."),
     },
 }
 TOPIC_ORDER = ("stem", "money", "bible")
+PACIFIC = "America/Los_Angeles"
+
+
+def pacific_day_text(now=None):
+    """Today in Pacific time, e.g. "Friday, January 1, 2027", or None if the
+    server has no timezone data (the site's date is used instead)."""
+    try:
+        from zoneinfo import ZoneInfo
+        now = now or datetime.now(ZoneInfo(PACIFIC))
+    except Exception:
+        return None
+    return f"{now:%A}, {now:%B} {now.day}, {now.year}"
 
 
 def build_prompt(topic, titles, today, grounded=False, last_error=None):
@@ -150,7 +168,7 @@ def build_prompt(topic, titles, today, grounded=False, last_error=None):
     if grounded:
         rules += " " + spec["search"]
     done = "\n".join("- " + t for t in titles) or "- (none yet)"
-    user = (f"Today is {today}.\n{rules}\n\n"
+    user = (f"Today is {today} (Pacific time).\n{rules}\n\n"
             f"Topics already done, never repeat any of them or write about the same subject:\n{done}")
     if last_error:
         user += f"\n\nYour last reply was rejected because: {last_error}. Follow every format rule exactly."
@@ -165,6 +183,7 @@ VERSE = re.compile(r"\b\d{1,3}:\d{1,3}\b")
 CHURCH_WORDS = re.compile(
     r"\b(feast days?|saints?'? days?|advent|lenten|liturgical|church (calendar|seasons?|traditions?)|"
     r"according to tradition|tradition (says|holds|tells)|legends?)\b", re.IGNORECASE)
+SAINT_TITLE = re.compile(r"\b(Saint|St\.) [A-Z]")  # "Saint Paul", "St. John": no saint titles
 
 
 def parse_card(text):
@@ -206,8 +225,8 @@ def check_card(card, topic, titles):
     if topic == "bible":
         if len(VERSE.findall(body)) < 2:
             raise CardError("Bible card must cite chapter and verse for its claims")
-        if CHURCH_WORDS.search(body):
-            raise CardError("Bible card must not mention feast days, church seasons, traditions or legends")
+        if CHURCH_WORDS.search(body) or SAINT_TITLE.search(body) or SAINT_TITLE.search(title):
+            raise CardError("Bible card must not mention feast days, church seasons, saint titles, traditions or legends")
 
 
 # --- HTTP ---------------------------------------------------------------------
@@ -318,11 +337,12 @@ def run(settings, http=http_json, pause=time.sleep):
         return "skipped", f"today's Gemini cards already saved ({state.get('date')})", None
     titles = [t for t in state.get("titles") or [] if isinstance(t, str)]
     today = state.get("date")
+    prompt_day = pacific_day_text() or today  # Gemini gets today in Pacific time
 
     cards, notes, tokens = [], [], 0
     for topic in TOPIC_ORDER:
         try:
-            card, used, note = make_card(settings, topic, titles + [c["title"] for c in cards], today, http, pause)
+            card, used, note = make_card(settings, topic, titles + [c["title"] for c in cards], prompt_day, http, pause)
         except AgentError as exc:
             return "error", f"nothing saved: {exc}", tokens or None
         cards.append(card)

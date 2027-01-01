@@ -668,10 +668,13 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   search on this model, and a refused search would waste STEM's retry); with
   `true`, STEM's first call may search to check facts (JSON asked for in the
   prompt, since grounding can't take a JSON schema), its retry never does, and
-  the log says `stem (no search; search failed: ...)`. Every card is checked against
+  the log says `stem (no search; search failed: ...)`. The prompts are Glad's
+  Claude trivia rules, word for word where possible (PURPOSE, TOPICS, DATE for
+  STEM and Money only, the BIBLE RULE, FORMAT; Jan 1 2027), and each call gets
+  today's date in Pacific time (`pacific_day_text`). Every card is checked against
   Glad's format (`check_card`: prefix title with no asterisks, 6-8 flat lines,
   "Did you know?" first, `**Headline:**` lines, no "Try saying"; Bible needs
-  verses and no feast days/church traditions/legends); all 3 are saved or none.
+  verses and no feast days/church traditions/legends/saint titles); all 3 are saved or none.
   It sends Gemini only the prompt, today's date and past titles. It never has the
   DB password: its only door is `/gc-admin/track/trivia` (`routes.TOKEN_ENDPOINTS`,
   bearer `checkin_app_state.trivia_agent_token`, `services/trivia_agent.py`, 404
