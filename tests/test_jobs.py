@@ -363,6 +363,13 @@ class PrepTests(unittest.TestCase):
         self.assertIn("posted_on >= %s", sql)
         self.assertEqual(params[:3], ("Applied", "LinkedIn", date(2026, 11, 26)))
 
+    @patch("services.jobs.query", return_value=[])
+    def test_fit_range_filter(self, mock_query):
+        jobs.list_applications(status="To apply", fit_range=jobs.FIT_FILTERS["7"], newest_found=True)
+        sql, params = mock_query.call_args[0]
+        self.assertIn("fit BETWEEN %s AND %s", sql)
+        self.assertEqual(params[:3], ("To apply", 7, 10))
+
 
 class PageTests(unittest.TestCase):
     def setUp(self):
@@ -604,6 +611,37 @@ class PageTests(unittest.TestCase):
         self.assertIn("Resume ready", body)
         self.assertIn("No tailored resume yet", body)
         self.assertIn('href="/gc-admin/jobs/8"', body)
+
+    def test_job_leads_fit_and_found_filters(self):
+        new = {**ROW, "id": 8, "company": "Newco", "status": "To apply", "created_at": datetime(2026, 12, 3, 18, 0)}   # Dec 3
+        recent = {**ROW, "id": 9, "company": "Twoday", "status": "To apply", "created_at": datetime(2026, 12, 1, 18, 0)}  # Dec 1
+        old = {**ROW, "id": 10, "company": "Oldco", "status": "To apply", "created_at": datetime(2026, 11, 20, 18, 0)}  # Nov 20
+        with patch("blueprints.admin.jobs.jobs.list_applications", return_value=[new, recent, old]) as mock_list:
+            body = self.client.get("/gc-admin/jobs/leads?fit=8&found=3").get_data(as_text=True)
+        mock_list.assert_called_once_with(status="To apply", source=None, posted_days=None, today=TODAY, newest_found=True,
+                                          fit_range=(8, 10))
+        self.assertIn("Newco", body)
+        self.assertIn("Twoday", body)
+        self.assertNotIn("Oldco", body)
+        self.assertIn("Found Dec 1", body)
+        self.assertIn('<option value="8" selected>8+</option>', body)
+        self.assertIn('<option value="3" selected>Last 3 days</option>', body)
+        self.assertIn('name="fit" value="8"', body)      # Skip keeps the filters
+        self.assertIn("Clear filters", body)
+        with patch("blueprints.admin.jobs.jobs.list_applications", return_value=[new, recent]):
+            body = self.client.get("/gc-admin/jobs/leads?found=today&fit=bogus").get_data(as_text=True)
+        self.assertIn("Newco", body)
+        self.assertNotIn("Twoday", body)
+        with patch("blueprints.admin.jobs.jobs.list_applications", return_value=[]) as mock_list:
+            self.client.get("/gc-admin/jobs/leads?fit=6")
+        self.assertEqual(mock_list.call_args.kwargs["fit_range"], (6, 6))
+
+    def test_skip_keeps_fit_and_found(self):
+        with patch("blueprints.admin.jobs.jobs.get_application", return_value={**ROW, "status": "To apply"}), \
+                patch("blueprints.admin.jobs.jobs.skip_lead", return_value=True):
+            resp = self.client.post("/gc-admin/jobs/7/skip", data={"csrf_token": "test-csrf", "fit": "7", "found": "today"})
+        self.assertIn("fit=7", resp.headers["Location"])
+        self.assertIn("found=today", resp.headers["Location"])
 
     def test_manual_search_button(self):
         body = self.client.get("/gc-admin/jobs/leads").get_data(as_text=True)

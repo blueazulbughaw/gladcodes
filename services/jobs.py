@@ -73,6 +73,10 @@ TAILOR_FIELDS = {"answers", "resume"}
 # writes one only after she taps "Write cover letter" (cover_requested) or
 # when the posting asks for one. Sending cover_letter clears the request.
 POSTED_WITHIN = {"7": 7, "14": 14, "30": 30}  # filter: posted in the last N days
+# Job leads filters (by request, Jan 2027). Fit: (lowest, highest) score shown;
+# "6" is the stretch band, 6 only. Found: added today or in the last N days.
+FIT_FILTERS = {"9": (9, 10), "8": (8, 10), "7": (7, 10), "6": (6, 6)}
+FOUND_WITHIN = {"today": 0, "3": 3, "7": 7, "14": 14, "30": 30}
 REQUIRED = ("company", "role")
 MAX_IMPORT_BYTES = 2_000_000
 MAX_LIST = 500
@@ -310,12 +314,13 @@ def _sort_sql(sort, direction):
 
 
 def list_applications(status=None, company=None, limit=MAX_LIST, source=None, posted_days=None, today=None,
-                      applied_only=False, newest_found=False, sort=None, direction=None):
+                      applied_only=False, newest_found=False, sort=None, direction=None, fit_range=None):
     """Filters: status, part of a company name, job board (source, exact),
     posted within the last posted_days days (needs today). applied_only =
     everything past To apply (the Applications page); newest_found sorts by
     when the role was added (the Job leads page). sort/direction = a SORTS
-    column header (the Applications page)."""
+    column header (the Applications page). fit_range = (lowest, highest)
+    fit score, a FIT_FILTERS value (the Job leads page)."""
     where, params = [], []
     if applied_only and not status:
         where.append("status <> %s")
@@ -329,6 +334,9 @@ def list_applications(status=None, company=None, limit=MAX_LIST, source=None, po
     if posted_days and today:
         where.append("posted_on >= %s")
         params.append(today - timedelta(days=int(posted_days)))
+    if fit_range:
+        where.append("fit BETWEEN %s AND %s")
+        params.extend(fit_range)
     if company:
         where.append("company LIKE %s")
         params.append("%" + str(company).strip().replace("%", r"\%").replace("_", r"\_") + "%")

@@ -4,7 +4,7 @@
 
 {% macro day(d) %}{% if d %}{{ d.strftime('%b') }} {{ d.day }}{% endif %}{% endmacro %}
 
-{% macro hidden_fields() %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% if source %}<input type="hidden" name="source" value="{{ source }}">{% endif %}{% if posted %}<input type="hidden" name="posted" value="{{ posted }}">{% endif %}{% endmacro %}
+{% macro hidden_fields() %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% if source %}<input type="hidden" name="source" value="{{ source }}">{% endif %}{% if posted %}<input type="hidden" name="posted" value="{{ posted }}">{% endif %}{% if fit %}<input type="hidden" name="fit" value="{{ fit }}">{% endif %}{% if found %}<input type="hidden" name="found" value="{{ found }}">{% endif %}{% endmacro %}
 
 {% macro lead_card(r) %}
 <article class="lead-card">
@@ -18,6 +18,7 @@
       {% if r.location %}<li><i data-lucide="map-pin"></i>{{ r.location }}</li>{% endif %}
       {% if r.pay_min or r.pay_max %}<li><i data-lucide="banknote"></i>${{ '{:,}'.format(r.pay_min) if r.pay_min else '?' }}{% if r.pay_max %} – ${{ '{:,}'.format(r.pay_max) }}{% endif %}</li>{% endif %}
       {% if r.posted_on %}<li><i data-lucide="calendar"></i>Posted {{ day(r.posted_on) }}</li>{% endif %}
+      {% if r.found_on %}<li><i data-lucide="search-check"></i>Found {{ day(r.found_on) }}</li>{% endif %}
       {% if r.source %}<li><i data-lucide="globe"></i>{{ r.source }}</li>{% endif %}
     </ul>
   </a>
@@ -84,8 +85,20 @@
         {% for key, label in (('7', 'Last 7 days'), ('14', 'Last 14 days'), ('30', 'Last 30 days')) %}<option value="{{ key }}" {{ 'selected' if posted == key }}>{{ label }}</option>{% endfor %}
       </select>
     </label>
+    <label>Fit
+      <select name="fit">
+        <option value="">Any</option>
+        {% for key, label in (('9', '9+'), ('8', '8+'), ('7', '7+'), ('6', '6 (stretch)')) %}<option value="{{ key }}" {{ 'selected' if fit == key }}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Found
+      <select name="found">
+        <option value="">Any time</option>
+        {% for key, label in (('today', 'Today'), ('3', 'Last 3 days'), ('7', 'Last 7 days'), ('14', 'Last 14 days'), ('30', 'Last 30 days')) %}<option value="{{ key }}" {{ 'selected' if found == key }}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
     <noscript><button type="submit" class="btn-secondary-admin">Filter</button></noscript>
-    {% if source or posted %}<a class="btn-link" href="{{ url_for('admin.jobs_leads') }}">Clear filters</a>{% endif %}
+    {% if source or posted or fit or found %}<a class="btn-link" href="{{ url_for('admin.jobs_leads') }}">Clear filters</a>{% endif %}
   </form>
 
   <section class="lead-group">
@@ -102,7 +115,7 @@
     {% if earlier %}
     <div class="lead-list">{% for r in earlier %}{{ lead_card(r) }}{% endfor %}</div>
     {% else %}
-    <p class="lead-empty">{% if source or posted %}No leads match these filters.{% else %}No older leads.{% endif %}</p>
+    <p class="lead-empty">{% if source or posted or fit or found %}No leads match these filters.{% else %}No older leads.{% endif %}</p>
     {% endif %}
   </section>
 </div>
