@@ -120,6 +120,8 @@ flask run
   during quiet hours, 22:00-06:00 by default, and sent by the first tick
   after), and timed ones with editable times: morning/evening prayer (morning can open Prayer Cards' Pray mode instead,
   `"open": "cards"`, `reminders.OPEN_OPTIONS`),
+  declarations (07:00, by request Jan 2027; skipped once "I read them" is ticked
+  or the list is empty, the tick passes `declared`; opens My dashboard `#declarations`),
   water (several times; skipped when on track for 8 glasses), medicines
   (skipped when every due dose is taken; as-needed never counts), breakfast,
   lunch, dinner, emotions, growth & learnings, praise report (21:15, skipped once today has one or the
@@ -363,7 +365,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   to every public template as `settings`. Env `VAPID_*` vars override.
 - **Personal area is separate from the website CMS.** Menu order (by
   request, Dec 2026): View site, My dashboard (`/gc-admin/me`, top level),
-  2027 Planner (`/gc-admin/planner`, top level), then groups Faith (Prayers, Prayer Cards, Devotions, Praise report, His Promises), Wellbeing (Mental, Nutrition, Body,
+  <year> Planner (`/gc-admin/planner`, top level), then groups Faith (Prayers, Prayer Cards, Devotions, Declarations, Praise report, His Promises), Wellbeing (Mental, Nutrition, Body,
   Medications), Growth (Trivia, Learnings, App ideas), Jobs (Applications;
   its own group by request, Dec 14 2026), Financials
   (Financial dashboard, Ledgers), Settings (Dashboard settings, Sign-in &
@@ -774,7 +776,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   `redirect`), and a "Closed doors" filter. The big heart is red (by
   request). The admin never loads Caveat, so faith pages use Space Grotesk /
   Inter, never `--font-script` (it fell back to Comic Sans on Windows).
-- **2027 Planner** (`/gc-admin/planner`, top-level menu item under My
+- **Yearly Planner** ("2027 Planner"; `/gc-admin/planner`, top-level menu item under My
   dashboard, by request Dec 2026). The planner is one HTML file first built as
   a Claude artifact; it holds private details, so **it is never in this public
   repo**: Glad uploads it on the page ("Replace the planner file", .html, 3 MB
@@ -788,8 +790,12 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   `ticks`, `edits`, `set`, same keys as in the artifact; GET
   `/planner/state`, POST `/planner/state/<key>` with `csrf_token`), `user` =
   a fixed id, `mcp` `list_applications` = per-day counts of
-  `job_applications.applied_on`. `static/css/planner-theme.css` maps its
-  colours onto the site tokens (aqua header with navy text, never dark).
+  `job_applications.applied_on`. **Colours** (by request Jan 2027: no burgundy,
+  not even for a moment): the file was made in burgundy and cream, so
+  `stripColors()` takes its own colours out (only white stays) and
+  `static/css/planner-theme.css`, fetched together with the file, goes in before
+  anything is drawn. The theme is the only source of the planner's colours
+  (aqua header with navy text, never dark); never load it as a late `<link>`.
   **Tasks live in the DB** (by request Jan 2027, so Glad changes tasks with
   no upload and Today/Claude see them): `planner_tasks`, one row per task
   (`variant` '' / `W` "I have the job" / `S` "still looking", the planner's
@@ -803,7 +809,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   mirrors the planner's rules (edits, moves, job switch, light weeks, faith
   first then id rank); tests use made-up tasks only. Uploading a new file
   clears `planner_tasks` so the next open sends the new file's tasks.
-  Connector (1.6.0): `get_planner_tasks` (a day or up to 31), `save_planner_task`
+  Connector (1.6.1): `get_planner_tasks` (a day or up to 31), `save_planner_task`
   (add / change words, minutes, day / remove / restore).
   **Nothing is kept in two places** (by request): the daily devotion task
   (tick ids `c` + MMDD) is ticked from `daily_checkins`, done = My dashboard's
@@ -812,6 +818,37 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   jobs-applied count per day comes from the job tracker. Data access is
   `services/planner.py`; never log planner text, and never commit the planner
   file, its contents or screenshots of it.
+  **Per year** (by request Jan 2027, so 2028 reuses this build): `plan_year` is in
+  the key of `planner_files` / `planner_state` / `planner_tasks`, because task ids
+  hold only MMDD; every `services/planner.py` function takes the year, and pages
+  take `?year=` (default this year). Key dates (week 2's Monday, the job switch
+  day) are in `planner_years`, never in code. A new year needs its own planner
+  .html (the dated tasks are inside the file) plus "Copy my goals to <year>"
+  on the Planner page (`planner_goals.copy_year`; declarations aren't per year).
+  **Goals and repeating tasks on top of the file** (`services/planner_goals.py`,
+  `planner_goals` + `planner_routines`): data, never code, and private, so
+  **never in this repo**: Glad uploads a .json on the Planner page ("Add goals
+  from a file", format = `_clean_setup`; same keys update, so editing and
+  uploading again is the way to change them). A goal = one card with its area
+  letter, tag colour, optional progress count ("N of M"), weekly number in the
+  Saturday check-in and hours; an area the file already has (V, Speaking) is
+  replaced, which also turns the planner's "Heard" wording into "Speaker"
+  (`SPEAKER_PATCHES`). A routine is `add` (new tasks on some weekdays, sets
+  taking turns week by week) or `replace` (new words for the file's own tasks,
+  so a day gets no extra task). `extras(year)` gives them to the page (`GC` +
+  `EXTRA_PATCHES` in planner-host.js, each skipped by itself if it doesn't
+  fit), Today and the connector. Keep days uncrowded and Sundays as rest. No
+  diet, calorie or weight targets unless Glad asks. Don't add writing or
+  reflection tasks that repeat what the site already holds.
+- **Declarations** (Faith nav, `/gc-admin/declarations`, by request Jan 2027):
+  "Speaking life over my circumstances", Glad's own list (`declarations` table,
+  `services/declarations.py`; add, edit, up/down, remove; plain forms). 3 a day
+  in order, worked out from the date, so 21 = Monday 1-3 to Sunday 19-21
+  (Sunday included: worship, not work). Shown as the lilac card in Today on My
+  dashboard (`personal.declaration_card`) with one "I read them" tick, which is
+  an ordinary planner tick (`say` + MMDD), so the planner, Today and the 7:00
+  notification share it; Today's task list leaves that task out. Never log the
+  text or put it in this repo.
 - **Deployments** (Settings nav under Connectors, `/gc-admin/deploy`, by
   request Jan 2027): one card per app Glad ships (`deploy_apps` table, data
   access `services/deploy.py`, routes `blueprints/admin/deploy.py`): folder

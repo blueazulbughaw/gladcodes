@@ -1,0 +1,74 @@
+{% extends "admin/_shell.html" %}
+
+{# Declarations (declarations.declarations_page): the whole list in order,
+   read 3 a day on My dashboard. Plain forms, no JS. #}
+
+{% block title %}Declarations{% endblock %}
+
+{% macro boxes(body, ref) %}
+<label class="admin-field"><span>Declaration</span><textarea name="body" rows="2" maxlength="{{ limits.body }}" required>{{ body }}</textarea></label>
+<label class="admin-field"><span>Bible reference</span><input type="text" name="verse_ref" maxlength="{{ limits.ref }}" value="{{ ref }}"></label>
+{% endmacro %}
+
+{% block content %}
+<div class="container">
+  <div class="admin-page-header">
+    <div>
+      <h1><i data-lucide="megaphone" class="checkin-title-icon"></i> Declarations</h1>
+      <p class="praise-subtitle">{{ title }}. {{ per_day }} a day, in this order. Read them on <a href="{{ url_for('admin.personal_dashboard', _anchor='declarations') }}">My dashboard</a>.</p>
+    </div>
+  </div>
+  {% if error %}<p class="admin-error" role="alert">{{ error }}</p>{% endif %}
+
+  {% if rows %}
+  <ol class="dc-list">
+    {% for r in rows %}
+    {% set editing = draft.id == r.id %}
+    <li class="card dc-row" id="d-{{ r.id }}">
+      <span class="dc-num" aria-hidden="true">{{ loop.index }}</span>
+      <div class="dc-words">
+        <p>{{ r.body }}</p>
+        <small>{{ r.verse_ref }}{% if r.id in today_ids %} <span class="dc-today">Today</span>{% endif %}</small>
+        <details {{ 'open' if editing }}>
+          <summary>Edit</summary>
+          <form method="post" class="admin-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="id" value="{{ r.id }}">
+            {{ boxes(draft.body if editing else r.body, draft.verse_ref if editing else r.verse_ref) }}
+            <button type="submit" name="action" value="save" class="btn btn-primary">Save</button>
+          </form>
+          <details class="pc-delete">
+            <summary class="btn-outline">Remove…</summary>
+            <form method="post">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="id" value="{{ r.id }}">
+              <span>Remove this declaration for good?</span>
+              <button type="submit" name="action" value="remove" class="btn-outline">Yes, remove</button>
+            </form>
+          </details>
+        </details>
+      </div>
+      <form method="post" class="dc-move">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="id" value="{{ r.id }}">
+        <button type="submit" name="action" value="up" class="btn-outline" aria-label="Move up" {{ 'disabled' if loop.first }}><i data-lucide="arrow-up"></i></button>
+        <button type="submit" name="action" value="down" class="btn-outline" aria-label="Move down" {{ 'disabled' if loop.last }}><i data-lucide="arrow-down"></i></button>
+      </form>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="card">No declarations yet. Add the first one below, or upload your goals file on the <a href="{{ url_for('admin.planner_page') }}">Planner</a> page.</p>
+  {% endif %}
+
+  {% set adding = error and not draft.id %}
+  <section class="card">
+    <h2>Add a declaration</h2>
+    <form method="post" class="admin-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {{ boxes(draft.body if adding else '', draft.verse_ref if adding else '') }}
+      <button type="submit" name="action" value="add" class="btn btn-primary">Add</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

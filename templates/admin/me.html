@@ -58,7 +58,8 @@
   </div>
 
   {# Today: shortcuts to each daily page on top (plain tiles, no checks:
-     personal.TODAY_TILES), then today's 2027 Planner tasks as a plain list
+     personal.TODAY_TILES), today's 3 declarations with one tick
+     (personal.declaration_card), then today's Planner tasks as a plain list
      (personal.today_cards). Tap any task, in any order, to tick it (the
      planner's own tick); tap again to untick. A flower grows for each one
      done. Plain forms, so it works without JS (static/js/today-cards.js). #}
@@ -74,6 +75,26 @@
         </a>
         {% endfor %}
       </div>
+
+      {% if declaration_card %}
+      <section class="dc-card" id="declarations" aria-labelledby="dcTitle">
+        <h3 id="dcTitle">{{ declaration_card.title }}</h3>
+        <ol>
+          {% for d in declaration_card['items'] %}<li>{{ d.body }}{% if d.verse_ref %} <small>{{ d.verse_ref }}</small>{% endif %}</li>{% endfor %}
+        </ol>
+        <div class="tl-item{{ ' is-done' if declaration_card.done }}">
+          <form method="post" action="{{ url_for('admin.planner_tick') }}" class="tl-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="id" value="{{ declaration_card.id }}">
+            <input type="hidden" name="done" value="{{ '0' if declaration_card.done else '1' }}">
+            <button type="submit" class="tl-row" aria-pressed="{{ 'true' if declaration_card.done else 'false' }}">
+              <span class="tl-check" aria-hidden="true"></span>
+              <span class="tl-text">I read them</span>
+            </button>
+          </form>
+        </div>
+      </section>
+      {% endif %}
 
       {% if today_cards %}
       <div class="tl" id="todayTasks">
@@ -110,10 +131,10 @@
           </li>
           {% endfor %}
         </ul>
-        <p class="tc-foot"><a href="{{ url_for('admin.planner_page') }}">Open the 2027 Planner</a></p>
+        <p class="tc-foot"><a href="{{ url_for('admin.planner_page') }}">Open the {{ today.year }} Planner</a></p>
       </div>
       {% else %}
-      <p class="admin-meta tl-empty">Open your <a href="{{ url_for('admin.planner_page') }}">2027 Planner</a> once, and today's tasks show up here.</p>
+      <p class="admin-meta tl-empty">Open your <a href="{{ url_for('admin.planner_page') }}">{{ planner_year }} Planner</a> once, and today's tasks show up here.</p>
       {% endif %}
     </div>
   </details>

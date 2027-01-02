@@ -11,7 +11,7 @@ resume link, answers to open questions; never submit an application anywhere: Gl
 save_praise_report, save_grateful, link_answer, update_desire, close_door.
 Prayer Cards tools (services/prayer_cards.py): get_prayer_cards,
 save_card_verses, save_prayer_card, mark_cards_prayed (no tool deletes a card).
-2027 Planner tools (services/planner.py): get_planner_tasks, save_planner_task
+Planner tools (services/planner.py): get_planner_tasks, save_planner_task
 (changes go in the planner's own "edits" document, like its edit box, so a
 removed planned task can always be put back with restore).
 
@@ -32,10 +32,10 @@ from datetime import date
 from flask import current_app
 
 from config import Config
-from services import devotion, faithfulness, jobs, planner, prayer_cards, reminders, resume_sources, trivia
+from services import devotion, faithfulness, jobs, planner, planner_goals, prayer_cards, reminders, resume_sources, trivia
 
 SERVER_NAME = "glad-codes-devotions"
-SERVER_VERSION = "1.6.0"
+SERVER_VERSION = "1.6.1"
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 
 PRAISE_VS_THANKS = (
@@ -99,7 +99,7 @@ INSTRUCTIONS = (
     "cards, go one card at a time (the prayer and its verse), give her room to pray, and after each amen call "
     "mark_cards_prayed with that id. Keep each turn short and calm, never list them all. Add or change cards "
     "with save_prayer_card: just her prayer in her words, a line or two; retire one only after she says so. "
-    "It also holds Glad's 2027 Planner, her one task list (My dashboard's Today shows the same tasks). "
+    "It also holds Glad's yearly Planner (from 2027), her one task list (My dashboard's Today shows the same tasks). "
     "get_planner_tasks reads a day or a range; save_planner_task adds one of her own, or changes a task's words, "
     "minutes or day, or removes it. Change only what she asks, keep her wording, and for many changes at once "
     "(like every Saturday) say what you'll change and wait for her yes."
@@ -655,12 +655,12 @@ TOOLS += [
 ]
 CARD_TOOLS = ("get_prayer_cards", "save_card_verses", "save_prayer_card", "mark_cards_prayed")
 
-_PLAN_DATE = {"type": "string", "format": "date", "description": "A day in 2027, YYYY-MM-DD (future days are fine)."}
+_PLAN_DATE = {"type": "string", "format": "date", "description": "A day from 2027 on, YYYY-MM-DD (future days are fine)."}
 TOOLS += [
     {
         "name": "get_planner_tasks",
         "title": "Get planner tasks",
-        "description": "Glad's 2027 Planner tasks for one day (date, default today) or a range up to 31 days "
+        "description": "Glad's Planner tasks for one day (date, default today) or a range up to 31 days "
                        "(date to end_date), in the planner's order, as the Planner page and Today show them. Each "
                        "task: id, text, finish (what done looks like), minutes, area (one letter), key (a must-do), "
                        "mine (one she added), edited, done.",
@@ -679,6 +679,7 @@ TOOLS += [
                        "task back the way the planner had it (undoes a change or a remove). Only what Glad asked for.",
         "inputSchema": {"type": "object", "properties": {
             "id": {"type": "string"},
+            "year": {"type": "integer", "description": "With id: the planner year the task is in. Defaults to this year."},
             "date": _PLAN_DATE,
             "text": {"type": "string", "maxLength": planner.MAX_TEXT},
             "minutes": {"type": "integer", "minimum": 1, "maximum": 600},
@@ -979,28 +980,30 @@ def _card_tool(name, args, today):
 def _plan_day(value, default, name="date"):
     if value is None:
         return default
-    day = planner._year_day(value)
+    day = planner.plan_day(value)
     if day is None:
-        raise planner.PlannerError(f"{name} must be a day in {planner.YEAR}, YYYY-MM-DD")
+        raise planner.PlannerError(f"{name} must be a day from {planner.FIRST_YEAR} on, YYYY-MM-DD")
     return day
 
 
 def _planner_tool(name, args, today):
-    """2027 Planner tools; all data access is services/planner.py."""
+    """Planner tools; all data access is services/planner.py."""
     if name == "get_planner_tasks":
-        start = _plan_day(args.get("date"), today if today.year == planner.YEAR else date(planner.YEAR, 1, 1))
+        start = _plan_day(args.get("date"), max(today, date(planner.FIRST_YEAR, 1, 1)))
         end = _plan_day(args.get("end_date"), start, "end_date")
         if end < start or (end - start).days > 30:
             raise planner.PlannerError("end_date must be on or after date, at most 31 days")
-        if not planner.tasks_ready():
+        if not planner.tasks_ready(start.year):
             return {"days": [], "message": "The planner's tasks aren't on the site yet. Ask Glad to open the "
-                                          "2027 Planner page once, then try again."}
-        docs = planner.merged_docs(planner.YEAR)
+                                          f"{start.year} Planner page once, then try again."}
+        # Read once per year, not once per day (a range can cross New Year).
+        known = {year: (planner.merged_docs(year), planner_goals.extras(year), planner.year_info(year))
+                 for year in range(start.year, end.year + 1)}
         days = []
         for day in planner.days_between(start, end):
             tasks = [{"id": t["id"], "text": t.get("t"), "finish": t.get("f"), "minutes": t.get("m"),
                       "area": t.get("a"), "key": bool(t.get("key")), "mine": bool(t.get("mine")),
-                      "edited": bool(t.get("ed")), "done": t["done"]} for t in planner.day_tasks(day, docs)]
+                      "edited": bool(t.get("ed")), "done": t["done"]} for t in planner.day_tasks(day, *known[day.year])]
             days.append({"date": day.isoformat(), "tasks": tasks})
         return {"days": days}
     # save_planner_task
@@ -1011,7 +1014,10 @@ def _planner_tool(name, args, today):
         new_id = planner.add_task(args.get("date"), args.get("text"), args.get("minutes"),
                                   args.get("finish"), args.get("area"))
         return {"saved": True, "created": True, "id": new_id}
-    result = planner.change_task(task_id, args.get("date"), args.get("text"), args.get("minutes"),
+    year = args.get("year") or max(planner.FIRST_YEAR, today.year)
+    if planner.clean_year(year, 0) != year:
+        raise planner.PlannerError(f"year must be a number from {planner.FIRST_YEAR} on")
+    result = planner.change_task(task_id, year, args.get("date"), args.get("text"), args.get("minutes"),
                                  bool(args.get("remove")), bool(args.get("restore")))
     return {"saved": True, "id": task_id, **result}
 

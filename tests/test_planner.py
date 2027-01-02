@@ -1,4 +1,5 @@
-"""2027 Planner: services/planner.py and the /gc-admin/planner pages."""
+"""The yearly Planner: services/planner.py, services/planner_goals.py and the
+/gc-admin/planner pages."""
 import io
 import json
 import unittest
@@ -9,7 +10,7 @@ import mfa_stub
 from app import create_app
 from blueprints.admin.auth import COOKIE_NAME, issue_token
 from blueprints.admin.csrf import CSRF_COOKIE_NAME
-from services import planner
+from services import planner, planner_goals
 
 PAGE = "<!DOCTYPE html><html><head><style>:root{--b:red}</style></head><body><script>1</script></body></html>"
 
@@ -39,10 +40,10 @@ class ServiceTests(unittest.TestCase):
     def test_file_checks(self):
         for raw in (b"", b"\xff\xfe", b"just text", b"x" * (planner.MAX_FILE_BYTES + 1)):
             with self.assertRaises(planner.PlannerError):
-                planner.save_file(raw)
+                planner.save_file(raw, 2027)
         with patch("services.planner.execute") as execute:
-            planner.save_file(PAGE.encode())
-        self.assertEqual(execute.call_args[0][1][:2], ("planner", PAGE))
+            planner.save_file(PAGE.encode(), 2027)
+        self.assertEqual(execute.call_args[0][1][:3], (2027, "planner", PAGE))
 
     def test_devotion_days_follow_my_dashboard(self):
         rows = [
@@ -71,6 +72,11 @@ class ServiceTests(unittest.TestCase):
 
 class PageTests(unittest.TestCase):
     def setUp(self):
+        for target, value in (("blueprints.admin.planner.local_today", date(2027, 1, 4)),
+                              ("services.planner_goals.goals", [])):
+            patcher = patch(target, return_value=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
         self.app = create_app()
         self.app.config["TESTING"] = True
         self.client = self.app.test_client()
@@ -87,7 +93,8 @@ class PageTests(unittest.TestCase):
             body = self.client.get("/gc-admin/planner").get_data(as_text=True)
         self.assertIn("Upload the planner file", body)
         self.assertNotIn("planner-host.js", body)
-        self.assertIn(">2027 Planner</span>", body)  # menu link
+        self.assertIn(" Planner</span>", body)  # menu link
+        self.assertIn("Your 2027 planner isn", body)
         self.assertIn('class="admin-back" href="/gc-admin/me"', body)
 
     def test_page_with_file_loads_the_host(self):
@@ -96,7 +103,7 @@ class PageTests(unittest.TestCase):
             body = self.client.get("/gc-admin/planner").get_data(as_text=True)
             raw = self.client.get("/gc-admin/planner/file")
         self.assertIn("planner-host.js", body)
-        self.assertIn('data-state-url="/gc-admin/planner/state"', body)
+        self.assertIn('data-state-url="/gc-admin/planner/state?year=2027"', body)
         self.assertNotIn(":root{--b:red}", body)  # the file is fetched, not inlined
         self.assertEqual(raw.mimetype, "text/plain")
         self.assertEqual(raw.get_data(as_text=True), PAGE)
@@ -109,7 +116,7 @@ class PageTests(unittest.TestCase):
                 content_type="multipart/form-data")
         self.assertEqual(resp.status_code, 302)
         save.assert_called_once()
-        clear.assert_called_once()  # the next open sends the new file's tasks
+        clear.assert_called_once_with(2027)  # the next open sends the new file's tasks
 
     def test_upload_refuses_other_files(self):
         with patch("services.planner.save_file") as save, \
@@ -131,7 +138,7 @@ class PageTests(unittest.TestCase):
                                   data={"csrf_token": "tok", "data": json.dumps({"c0101": 1, "y1_3": 1})})
             bad = self.client.post("/gc-admin/planner/state/ticks", data={"csrf_token": "tok", "data": "[]"})
         self.assertEqual(ok.status_code, 200)
-        self.assertEqual(json.loads(execute.call_args[0][1][1]), {"y1_3": 1})
+        self.assertEqual(json.loads(execute.call_args[0][1][2]), {"y1_3": 1})
         self.assertEqual(bad.status_code, 400)
 
     def test_save_needs_csrf(self):
@@ -169,7 +176,7 @@ class TaskTests(unittest.TestCase):
         def tx():
             yield cursor
         with patch("services.planner.transaction", tx):
-            count = planner.import_tasks(payload)
+            count = planner.import_tasks(payload, 2027)
         return count, cursor
 
     def test_import_keeps_both_sides_of_the_job_switch_once(self):
@@ -182,9 +189,10 @@ class TaskTests(unittest.TestCase):
         count, cursor = self.import_rows(payload)
         self.assertEqual(count, 4)
         self.assertIn("DELETE FROM planner_tasks", cursor.sql[0])
-        got = {(r[0], r[1]) for r in cursor.rows}
+        self.assertEqual({r[0] for r in cursor.rows}, {2027})
+        got = {(r[1], r[2]) for r in cursor.rows}
         self.assertEqual(got, {("c0104", ""), ("t1_5", "W"), ("t1_5", "S"), ("n0104", "S")})
-        stored = [json.loads(r[4]) for r in cursor.rows if r[0] == "c0104"][0]
+        stored = [json.loads(r[5]) for r in cursor.rows if r[1] == "c0104"][0]
         self.assertNotIn("id", stored)
         self.assertEqual(stored["t"], "Same either way")
 
@@ -199,13 +207,16 @@ class TaskTests(unittest.TestCase):
             with self.assertRaises(planner.PlannerError, msg=repr(payload)):
                 self.import_rows(payload)
 
-    def day(self, day, rows, docs):
+    INFO = {"week2_start": date(2027, 1, 11), "job_start": date(2027, 3, 1)}
+
+    def day(self, day, rows, docs, extra=None):
         def fake_query(sql, params=()):
-            ids = set(params[1:])
-            return sorted([r for r in rows if r["day"] == params[0] or r["task_id"] in ids],
+            self.assertEqual(params[0], day.year)
+            ids = set(params[2:])
+            return sorted([r for r in rows if r["day"] == params[1] or r["task_id"] in ids],
                           key=lambda r: (r["day"], r["pos"]))
         with patch("services.planner.query", side_effect=fake_query):
-            return planner.day_tasks(day, docs)
+            return planner.day_tasks(day, docs, extra or {"add": [], "over": {}}, self.INFO)
 
     def test_day_tasks_follow_the_planner(self):
         d4, d5 = date(2027, 1, 4), date(2027, 1, 5)
@@ -229,48 +240,66 @@ class TaskTests(unittest.TestCase):
                 _row("k1", d, 1, key=True), _row("m1", d, 2)]
         self.assertEqual(self.day(d, rows, {})[0]["t"], "Working")  # "job starts in March"
         self.assertEqual(self.day(d, rows, {"set": {"job": "search"}})[0]["t"], "Looking")
-        light = {"w%d" % planner.week_of(d): {"light": 1}, "set": {"job": "search"}}
+        light = {"w%d" % planner.week_of(d, self.INFO["week2_start"]): {"light": 1}, "set": {"job": "search"}}
         self.assertEqual([t["id"] for t in self.day(d, rows, light)], ["k1"])
 
     def test_week_of_matches_the_planner(self):
-        self.assertEqual(planner.week_of(date(2027, 1, 1)), 1)
-        self.assertEqual(planner.week_of(date(2027, 1, 10)), 1)
-        self.assertEqual(planner.week_of(date(2027, 1, 11)), 2)
-        self.assertEqual(planner.week_of(date(2027, 1, 18)), 3)
-        self.assertEqual(planner.week_of(date(2027, 12, 31)), 52)
+        start = planner.default_week2(2027)
+        self.assertEqual(start, date(2027, 1, 11))
+        for day, week in ((date(2027, 1, 1), 1), (date(2027, 1, 10), 1), (date(2027, 1, 11), 2),
+                          (date(2027, 1, 18), 3), (date(2027, 12, 31), 52)):
+            self.assertEqual(planner.week_of(day, start), week, day)
+
+    def test_repeating_tasks_and_new_words(self):
+        d = date(2027, 1, 5)
+        rows = [_row("d0105", d, 0), _row("m1", d, 1)]
+        extra = {"over": {"d0105": {"t": "Other words", "f": "Said"}},
+                 "add": [{"id": "fit0105", "d": "2027-01-05", "t": {"t": "Stretch", "m": 20, "a": "H"}},
+                         {"id": "say0105", "d": "2027-01-05", "t": {"t": "Read", "m": 1, "a": "D", "key": True}},
+                         {"id": "fit0106", "d": "2027-01-06", "t": {"t": "Another day", "m": 20, "a": "H"}}]}
+        by_id = {t["id"]: t for t in self.day(d, rows, {"ticks": {"fit0105": 1}}, extra)}
+        self.assertEqual(set(by_id), {"d0105", "m1", "fit0105", "say0105"})
+        self.assertEqual(by_id["d0105"]["t"], "Other words")
+        self.assertTrue(by_id["fit0105"]["done"])
+        moved = {"edits": {"e": {"fit0106": {"d": "2027-01-05"}, "fit0105": {"h": 1}}}}
+        self.assertEqual({t["id"] for t in self.day(d, rows, moved, extra)}, {"d0105", "m1", "fit0106", "say0105"})
+        light = {"w1": {"light": 1}}
+        self.assertEqual([t["id"] for t in self.day(d, rows, light, extra)], ["say0105"])
 
     def test_set_tick(self):
         with patch("services.planner.load_docs", return_value={"ticks": {"a1": 1}}), \
              patch("services.planner.save_doc") as save:
-            planner.set_tick("b2", True)
-            self.assertEqual(save.call_args[0], ("ticks", {"a1": 1, "b2": 1}))
+            planner.set_tick("b2", True, 2027)
+            self.assertEqual(save.call_args[0], ("ticks", {"a1": 1, "b2": 1}, 2027))
         with patch("services.planner.load_docs", return_value={"ticks": {"a1": 1}}), \
              patch("services.planner.save_doc") as save:
-            planner.set_tick("a1", False)
-            self.assertEqual(save.call_args[0], ("ticks", {}))
+            planner.set_tick("a1", False, 2027)
+            self.assertEqual(save.call_args[0], ("ticks", {}, 2027))
         with self.assertRaises(planner.PlannerError):
-            planner.set_tick("../x", True)
+            planner.set_tick("../x", True, 2027)
 
     def test_changes_go_in_the_edits_document(self):
         saved = {}
 
-        def save(key, data):
+        def save(key, data, year):
+            self.assertEqual(year, 2027)
             saved[key] = json.loads(json.dumps(data))
         docs = {"edits": {"e": {}, "a": {"umine": {"d": "2027-01-04", "t": "Mine", "m": 15}}}}
-        with patch("services.planner.load_docs", side_effect=lambda: json.loads(json.dumps(docs))), \
+        with patch("services.planner.load_docs", side_effect=lambda year: json.loads(json.dumps(docs))), \
              patch("services.planner.save_doc", side_effect=save), \
-             patch("services.planner.query_one", side_effect=lambda sql, p: {"task_id": p[0]} if p[0] == "t1_5" else None):
-            planner.change_task("t1_5", day_text="2027-01-06", text="New words", minutes=30)
+             patch("services.planner.query_one", side_effect=lambda sql, p: {"task_id": p[1]} if p[1] == "t1_5" else None), \
+             patch("services.planner_goals.extras", return_value={"add": [], "over": {}}):
+            planner.change_task("t1_5", 2027, day_text="2027-01-06", text="New words", minutes=30)
             self.assertEqual(saved["edits"]["e"]["t1_5"], {"t": "New words", "m": 30, "d": "2027-01-06"})
-            planner.change_task("t1_5", remove=True)
+            planner.change_task("t1_5", 2027, remove=True)
             self.assertEqual(saved["edits"]["e"]["t1_5"], {"h": 1})
-            planner.change_task("t1_5", restore=True)
+            planner.change_task("t1_5", 2027, restore=True)
             self.assertNotIn("t1_5", saved["edits"]["e"])
-            planner.change_task("umine", remove=True)
+            planner.change_task("umine", 2027, remove=True)
             self.assertNotIn("umine", saved["edits"]["a"])
             new_id = planner.add_task("2027-02-01", "A new one", 25, "Finished", "C")
             self.assertEqual(saved["edits"]["a"][new_id], {"d": "2027-02-01", "t": "A new one", "m": 25, "f": "Finished", "a": "C"})
-            for bad in (lambda: planner.change_task("nope", text="x"), lambda: planner.change_task("t1_5"),
+            for bad in (lambda: planner.change_task("nope", 2027, text="x"), lambda: planner.change_task("t1_5", 2027),
                         lambda: planner.add_task("2026-05-01", "x"), lambda: planner.add_task("2027-05-01", " "),
                         lambda: planner.add_task("2027-05-01", "x", minutes=0), lambda: planner.add_task("2027-05-01", "x", area="faith")):
                 with self.assertRaises(planner.PlannerError):
@@ -281,9 +310,11 @@ class TaskPageTests(unittest.TestCase):
     setUp = PageTests.setUp
 
     def test_tasks_endpoints(self):
-        with patch("services.planner.load_tasks", return_value=[{"id": "a1", "v": "", "d": "2027-01-01", "t": {"t": "x"}}]):
+        with patch("services.planner.load_tasks", return_value=[{"id": "a1", "v": "", "d": "2027-01-01", "t": {"t": "x"}}]), \
+             patch("services.planner_goals.extras", return_value={"add": [], "over": {}}):
             got = self.client.get("/gc-admin/planner/tasks").get_json()
         self.assertEqual(got["tasks"][0]["id"], "a1")
+        self.assertEqual((got["year"], got["goals"], got["extra"]), (2027, [], {"add": [], "over": {}}))
         payload = json.dumps({"working": {}, "search": {}}).encode()
         with patch("services.planner.import_tasks", return_value=7) as imp:
             ok = self.client.post("/gc-admin/planner/tasks", data={
@@ -292,7 +323,7 @@ class TaskPageTests(unittest.TestCase):
             no_csrf = self.client.post("/gc-admin/planner/tasks", data={
                 "data": (io.BytesIO(payload), "tasks.json")}, content_type="multipart/form-data")
         self.assertEqual(ok.get_json(), {"ok": True, "count": 7})
-        imp.assert_called_once_with({"working": {}, "search": {}})
+        imp.assert_called_once_with({"working": {}, "search": {}}, 2027)
         self.assertEqual(missing.status_code, 400)
         self.assertEqual(no_csrf.status_code, 400)
 
@@ -304,13 +335,13 @@ class TaskPageTests(unittest.TestCase):
         self.assertEqual(by_script.get_json(), {"ok": True})
         self.assertEqual(plain.status_code, 302)
         self.assertTrue(plain.headers["Location"].endswith("/gc-admin/me"))
-        tick.assert_called_with("a1", True)
+        tick.assert_called_with("a1", True, 2027)
 
     def test_page_passes_the_tasks_url(self):
         row = {"body": PAGE, "updated_at": datetime(2026, 12, 31)}
         with patch("services.planner.get_file", return_value=row):
             body = self.client.get("/gc-admin/planner").get_data(as_text=True)
-        self.assertIn('data-tasks-url="/gc-admin/planner/tasks"', body)
+        self.assertIn('data-tasks-url="/gc-admin/planner/tasks?year=2027"', body)
 
 
 class ConnectorTests(unittest.TestCase):
@@ -324,6 +355,8 @@ class ConnectorTests(unittest.TestCase):
         task = {"id": "t1_5", "t": "Made-up", "f": "Done", "m": 30, "a": "W", "key": True, "done": False}
         with patch("services.planner.tasks_ready", return_value=True), \
              patch("services.planner.merged_docs", return_value={}), \
+             patch("services.planner_goals.extras", return_value={"add": [], "over": {}}), \
+             patch("services.planner.year_info", return_value={}), \
              patch("services.planner.day_tasks", return_value=[task]) as day_tasks:
             got = self.call("get_planner_tasks", {"date": "2027-01-04", "end_date": "2027-01-06"})
         self.assertEqual([d["date"] for d in got["days"]], ["2027-01-04", "2027-01-05", "2027-01-06"])
@@ -349,6 +382,77 @@ class ConnectorTests(unittest.TestCase):
         with patch("services.planner.change_task", return_value={"removed": True}) as change:
             got = self.call("save_planner_task", {"id": "t1_5", "remove": True})
         self.assertEqual(got, {"saved": True, "id": "t1_5", "removed": True})
-        change.assert_called_once_with("t1_5", None, None, None, True, False)
+        change.assert_called_once_with("t1_5", 2027, None, None, None, True, False)
         with self.assertRaises(planner.PlannerError):
             self.call("save_planner_task", {"remove": True})
+
+
+# ---------- goals, repeating tasks and declarations (made-up content only) ----------
+
+def _setup(**changes):
+    goal = {"key": "garden", "area": "H", "area_name": "Garden", "short": "Plants", "color": "#FFD9CE",
+            "progress": {"prefix": "pl", "total": 10, "unit": "plants"}, "title": "A green balcony", "what": "Water them.",
+            "success": "Ten plants.", "time": "An hour", "control": "Water", "not_control": "Weather", "rule": "Keep going."}
+    routine = {"key": "plants", "kind": "add", "prefix": "pl", "weekdays": [2, 4], "start": "01-05", "area": "H", "minutes": 20,
+               "sets": {"2": [{"text": "Tue A", "steps": ["One"]}, {"text": "Tue B"}], "4": [{"text": "Thu"}]},
+               "finish": [{"from": "01-01", "text": "Short"}, {"from": "02-01", "text": "Long"}]}
+    return {"year": 2027, "goals": [goal], "routines": [routine],
+            "declarations": [{"text": "A made-up line.", "ref": "Somewhere 1:1"}], **changes}
+
+
+class GoalsTests(unittest.TestCase):
+    def clean(self, data):
+        return planner_goals._clean_setup(json.dumps(data).encode())
+
+    def test_setup_file_is_checked_before_saving(self):
+        year, goals, routines, spoken = self.clean(_setup())
+        self.assertEqual((year, goals[0][0], routines[0][0]), (2027, "garden", "plants"))
+        self.assertEqual(spoken, [("A made-up line.", "Somewhere 1:1")])
+        bad_goal = dict(_setup()["goals"][0], color="red;}")
+        bad_routine = dict(_setup()["routines"][0], weekdays=[8])
+        for data in (_setup(year=2026), _setup(goals=[bad_goal]), _setup(routines=[bad_routine]), _setup(goals="x"), [],
+                     {"year": 2027}):
+            with self.assertRaises(planner.PlannerError, msg=repr(data)[:80]):
+                self.clean(data)
+
+    def test_sets_take_turns_week_by_week(self):
+        routine = dict(self.clean(_setup())[2][0][1])
+        got = {t["id"]: t["t"] for t in planner_goals._added(2027, routine)}
+        self.assertEqual([got[i]["t"] for i in ("pl0105", "pl0112", "pl0119", "pl0107")], ["Tue A", "Tue B", "Tue A", "Thu"])
+        self.assertEqual((got["pl0105"]["f"], got["pl0202"]["f"]), ("Short", "Long"))
+        self.assertNotIn("pl0106", got)
+
+    def test_new_words_only_on_tasks_that_exist(self):
+        rows = [{"task_id": f"d{d:%m%d}", "day": d} for d in (date(2027, 1, 5), date(2027, 1, 6), date(2027, 1, 12))]
+        routine = {"prefix": "d", "weekdays": [2], "start": "01-01", "text": "Say it", "finish": "Said",
+                   "first_of_month": {"text": "Record it", "finish": "Recorded"}}
+        with patch("services.planner_goals.query", return_value=rows):
+            got = planner_goals._replaced(2027, routine)
+        self.assertEqual({k: v["t"] for k, v in got.items()}, {"d0105": "Record it", "d0112": "Say it"})
+
+
+class DeclarationTests(unittest.TestCase):
+    def test_three_a_day_start_on_monday(self):
+        from services import declarations
+        rows = [{"id": n} for n in range(1, 22)]
+        ids = lambda day: [r["id"] for r in declarations.for_day(day, rows)]  # noqa: E731
+        self.assertEqual(ids(date(2027, 1, 4)), [1, 2, 3])
+        self.assertEqual(ids(date(2027, 1, 10)), [19, 20, 21])
+        self.assertEqual(ids(date(2027, 1, 11)), [1, 2, 3])
+        self.assertEqual(declarations.for_day(date(2027, 1, 4), rows[:2]), rows[:2])
+
+    def test_move_rewrites_the_order(self):
+        from contextlib import contextmanager
+
+        from services import declarations
+        cursor = FakeCursor()
+
+        @contextmanager
+        def tx():
+            yield cursor
+        with patch("services.declarations.transaction", tx), \
+             patch("services.declarations.all_rows", return_value=[{"id": 5}, {"id": 7}, {"id": 9}]):
+            declarations.move(9, -1)
+            self.assertEqual(cursor.rows, [(1, 5), (2, 9), (3, 7)])
+            declarations.move(5, -1)
+            self.assertEqual(len(cursor.rows), 3)  # already first: nothing written

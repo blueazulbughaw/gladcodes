@@ -85,7 +85,7 @@ class ReminderScheduleTests(unittest.TestCase):
 
     def test_due_for_an_hour_after_its_time_unless_done(self):
         s = reminders.defaults()
-        keys = lambda now, entry=None, meds=0: [k for k, *_ in reminders.due_timed(now, s, entry, meds)]
+        keys = lambda now, entry=None, meds=0: [k for k, *_ in reminders.due_timed(now, s, entry, meds, declared=True)]
         self.assertEqual(keys(self.NOW), ["morning_prayer"])
         self.assertEqual(keys(self.NOW, {"morning_prayer": 1}), [])
         self.assertEqual(keys(datetime(2026, 10, 16, 7, 5)), [])          # missed by over an hour: stale
@@ -136,10 +136,12 @@ class ReminderTickTests(unittest.TestCase):
         self.app.config.update(TESTING=True, VAPID_PUBLIC_KEY="pub", VAPID_PRIVATE_KEY="priv")
         self.client = self.app.test_client()
 
-    def _tick(self, when, entry=None, trivia_cards=(), claimed=True, settings=None, praise=0):
+    def _tick(self, when, entry=None, trivia_cards=(), claimed=True, settings=None, praise=0, declared=True):
         with patch("blueprints.admin.app_shell.local_now", return_value=when), \
              patch("blueprints.admin.app_shell.faithfulness.praise_count", return_value=praise), \
              patch("blueprints.admin.app_shell.query_one", return_value=entry), \
+             patch("blueprints.admin.app_shell.declarations.all_rows", return_value=[{"id": 1}]), \
+             patch("blueprints.admin.app_shell.planner.is_ticked", return_value=declared), \
              patch("blueprints.admin.app_shell.reminders.load_settings", return_value=settings or reminders.defaults()), \
              patch("blueprints.admin.app_shell.trivia.get_trivia", return_value=list(trivia_cards)), \
              patch("blueprints.admin.app_shell.tracking") as t, \
@@ -156,6 +158,13 @@ class ReminderTickTests(unittest.TestCase):
         claim.assert_called_once_with(date(2026, 10, 16), "morning_prayer@06:00")
         self.assertEqual(send.call_args[1]["tag"], "morning_prayer")
         self.assertEqual(send.call_args[0][2], "/gc-admin/prayer")
+
+    def test_declarations_at_seven_until_they_are_read(self):
+        claim, send = self._tick(datetime(2026, 10, 16, 7, 5), {"morning_prayer": 1}, declared=False)
+        claim.assert_called_once_with(date(2026, 10, 16), "declarations@07:00")
+        self.assertEqual(send.call_args[0][2], "/gc-admin/me#declarations")
+        _, send = self._tick(datetime(2026, 10, 16, 7, 5), {"morning_prayer": 1})
+        send.assert_not_called()
 
     def test_praise_report_reminder_skipped_once_one_is_written(self):
         claim, send = self._tick(datetime(2026, 10, 16, 21, 20), {"night_prayer": 1, "learnings": "x"})

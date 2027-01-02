@@ -1208,3 +1208,63 @@ CREATE TABLE IF NOT EXISTS planner_tasks (
     PRIMARY KEY (task_id, variant),
     KEY ix_planner_tasks_day (day)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Planner by year (by request Jan 2027): the same build is reused every year,
+-- so the file, ticks, edits and tasks are kept per year. Rows from before
+-- this are 2027's (the column default). The primary keys gain plan_year once:
+-- the check makes re-running this file a no-op.
+ALTER TABLE planner_files ADD COLUMN IF NOT EXISTS plan_year SMALLINT NOT NULL DEFAULT 2027;
+ALTER TABLE planner_state ADD COLUMN IF NOT EXISTS plan_year SMALLINT NOT NULL DEFAULT 2027;
+ALTER TABLE planner_tasks ADD COLUMN IF NOT EXISTS plan_year SMALLINT NOT NULL DEFAULT 2027;
+SET @gc_pk = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE planner_files DROP PRIMARY KEY, ADD PRIMARY KEY (plan_year, name)', 'DO 0') FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'planner_files' AND INDEX_NAME = 'PRIMARY' AND COLUMN_NAME = 'plan_year');
+PREPARE gc_stmt FROM @gc_pk;
+EXECUTE gc_stmt;
+DEALLOCATE PREPARE gc_stmt;
+SET @gc_pk = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE planner_state DROP PRIMARY KEY, ADD PRIMARY KEY (plan_year, doc_key)', 'DO 0') FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'planner_state' AND INDEX_NAME = 'PRIMARY' AND COLUMN_NAME = 'plan_year');
+PREPARE gc_stmt FROM @gc_pk;
+EXECUTE gc_stmt;
+DEALLOCATE PREPARE gc_stmt;
+SET @gc_pk = (SELECT IF(COUNT(*) = 0, 'ALTER TABLE planner_tasks DROP PRIMARY KEY, ADD PRIMARY KEY (plan_year, task_id, variant)', 'DO 0') FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'planner_tasks' AND INDEX_NAME = 'PRIMARY' AND COLUMN_NAME = 'plan_year');
+PREPARE gc_stmt FROM @gc_pk;
+EXECUTE gc_stmt;
+DEALLOCATE PREPARE gc_stmt;
+
+-- Each year's key dates: the Monday week 2 starts, and the day the planner's
+-- "Job starts" switch counts from (NULL = no such day). A year with no row
+-- gets the first Monday from January 8 and no job day (services/planner.py).
+CREATE TABLE IF NOT EXISTS planner_years (
+    plan_year SMALLINT PRIMARY KEY,
+    week2_start DATE NOT NULL,
+    job_start DATE NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT INTO planner_years (plan_year, week2_start, job_start)
+SELECT 2027, '2027-01-11', '2027-03-01' FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM planner_years WHERE plan_year = 2027);
+
+-- Goals and repeating tasks added to the planner (services/planner_goals.py).
+-- Private, so nothing is seeded here: Glad uploads them on the Planner page.
+CREATE TABLE IF NOT EXISTS planner_goals (
+    plan_year SMALLINT NOT NULL,
+    goal_key VARCHAR(20) NOT NULL,
+    data TEXT NOT NULL,
+    sort_order INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (plan_year, goal_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS planner_routines (
+    plan_year SMALLINT NOT NULL,
+    routine_key VARCHAR(20) NOT NULL,
+    data TEXT NOT NULL,
+    PRIMARY KEY (plan_year, routine_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Declarations, "Speaking life over my circumstances" (Faith > Declarations,
+-- services/declarations.py): 3 a day in sort_order. Not tied to a year. The
+-- day's "I read them" is a planner tick (say + MMDD), not stored here.
+CREATE TABLE IF NOT EXISTS declarations (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    body VARCHAR(400) NOT NULL,
+    verse_ref VARCHAR(120) NOT NULL DEFAULT '',
+    sort_order INT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

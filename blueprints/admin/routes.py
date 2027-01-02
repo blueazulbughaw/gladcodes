@@ -1,7 +1,9 @@
+from datetime import date
+
 from flask import abort, current_app, g, redirect, render_template, request, url_for
 
 from database.db import query_one
-from services import jobs, streaks
+from services import jobs, planner, streaks
 from services.metrics import get_chart_series
 
 from . import admin_bp
@@ -102,6 +104,7 @@ def back_url():
             or endpoint in ("admin.connectors", "admin.dashboard_settings", "admin.security", "admin.notifications",
                             "admin.money_index", "admin.money_dashboard", "admin.jobs_index", "admin.trivia_page",
                             "admin.praise_page", "admin.faithfulness_page", "admin.planner_page", "admin.prayer_cards_index",
+                            "admin.declarations_page",
                             "admin.deploy_index")):
         return url_for("admin.personal_dashboard")
     if endpoint == "admin.jobs_edit":
@@ -124,6 +127,12 @@ def back_url():
 @admin_bp.context_processor
 def inject_back_url():
     return {"back_url": back_url()}
+
+
+@admin_bp.context_processor
+def inject_planner_year():
+    """The menu's "<year> Planner" (server date: no DB query on every page)."""
+    return {"planner_year": max(planner.FIRST_YEAR, date.today().year)}
 
 
 @admin_bp.after_request

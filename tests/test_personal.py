@@ -135,9 +135,9 @@ class TodayCardsTests(unittest.TestCase):
     def test_cards_from_the_planner(self):
         from blueprints.admin import personal
         tasks = [{"id": "c0104", "t": "Devotion", "f": "x", "m": 20, "done": True, "faith": 1},
-                 {"id": "t1_5", "t": "Task", "m": 30, "done": False}]
+                 {"id": "t1_5", "t": "Task", "m": 30, "done": False},
+                 {"id": "say0104", "t": "Declarations", "m": 1, "done": False}]  # has its own card, not in the list
         with patch("blueprints.admin.personal.planner.tasks_ready", return_value=True), \
-             patch("blueprints.admin.personal.planner.merged_docs", return_value={}), \
              patch("blueprints.admin.personal.planner.day_tasks", return_value=tasks):
             got = personal.today_cards(date(2027, 1, 4))
         self.assertEqual([c["id"] for c in got["cards"]], ["c0104", "t1_5"])
@@ -145,11 +145,11 @@ class TodayCardsTests(unittest.TestCase):
         self.assertFalse(got["cards"][1]["devotion"])
         self.assertEqual((got["done"], got["total"]), (1, 2))
 
-    def test_no_cards_outside_2027_or_before_the_tasks_are_sent(self):
+    def test_no_cards_before_2027_or_before_the_tasks_are_sent(self):
         from blueprints.admin import personal
         with patch("blueprints.admin.personal.planner.tasks_ready", return_value=False):
             self.assertIsNone(personal.today_cards(date(2027, 1, 4)))
-        self.assertIsNone(personal.today_cards(date(2028, 1, 4)))
+        self.assertIsNone(personal.today_cards(date(2026, 1, 4)))
 
 
 class YearStreakTests(unittest.TestCase):
@@ -206,6 +206,8 @@ class PersonalDashboardTests(unittest.TestCase):
              patch("blueprints.admin.personal.local_tz_name", return_value="UTC"), \
              patch("blueprints.admin.personal.local_today", return_value=TODAY), \
              patch("blueprints.admin.personal.query", side_effect=fake_query), \
+             patch("blueprints.admin.personal.declarations.all_rows", return_value=self.DECLARATIONS), \
+             patch("blueprints.admin.personal.planner.is_ticked", return_value=False), \
              patch("blueprints.admin.personal.configured_username", return_value="glad"), \
              patch("blueprints.admin.personal.get_weekly_activity", return_value={"labels": ["Oct 12"], "data": [2]}), \
              patch("blueprints.admin.personal.devotion.bible_progress", return_value=self.BIBLE), \
@@ -266,12 +268,23 @@ class PersonalDashboardTests(unittest.TestCase):
         self.assertIn('href="/gc-admin/devotion"', today)  # the devotion ticks itself there
         self.assertIn('name="id" value="t1_5">\n              <input type="hidden" name="done" value="1">', today)
         self.assertIn('name="id" value="e0104">\n              <input type="hidden" name="done" value="0">', today)  # tap again = untick
-        self.assertEqual(today.count('class="tl-item is-done"'), 1)
+        self.assertEqual(today.count('<li class="tl-item is-done"'), 1)
         self.assertEqual(today.count('class="tc-spot is-grown"'), 1)
         self.assertEqual(today.count('class="tc-spot"'), 2)
         for gone in ("Log your day", "Not now", "tc-card", "is-next"):  # no swiping, no last card, no highlight
             self.assertNotIn(gone, today)
         self.assertIn("today-cards.js", body)
+
+    DECLARATIONS = [{"id": 1, "body": "A made-up line.", "verse_ref": "Somewhere 1:1"}]
+
+    def test_declarations_card_has_one_tick(self):
+        with patch("blueprints.admin.personal.today_cards", return_value=None):  # shown without the planner too
+            today = self.section(self.render("/gc-admin/me"), "today")
+        card = today.split('id="declarations"')[1].split("</section>")[0]
+        self.assertIn("A made-up line.", card)
+        self.assertIn("Somewhere 1:1", card)
+        self.assertEqual(card.count('action="/gc-admin/planner/tick"'), 1)
+        self.assertIn("I read them", card)
 
     def test_today_before_the_planner_sends_its_tasks(self):
         with patch("blueprints.admin.personal.today_cards", return_value=None):

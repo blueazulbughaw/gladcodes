@@ -11,7 +11,7 @@ timed on Settings → Notifications (stored in checkin_app_state.reminder_settin
 - "Ready" ones: Claude Duet saved today's devotion / trivia. Sent right
   away by the connector (notify_ready), or by the next tick if Duet saved
   during quiet hours (22:00-06:00 by default), so nothing buzzes at night.
-- Timed ones: prayers, praise report, water, medicines, meals, emotions, learnings. Each
+- Timed ones: prayers, declarations, praise report, water, medicines, meals, emotions, learnings. Each
   time is due for an hour after it (a late tick still sends it; a stale one
   doesn't) and is skipped when that thing is already logged today.
 
@@ -40,6 +40,7 @@ REMINDERS = (
     ("devotion_ready", "📖", "Devotion ready", "ready", (), "admin.checkin_devotion"),
     ("trivia_ready", "🧠", "Trivia ready", "ready", (), "admin.trivia_page"),
     ("morning_prayer", "🙏", "Morning prayer", "timed", ("06:00",), "admin.checkin_prayer"),
+    ("declarations", "🗣️", "Declarations", "timed", ("07:00",), "admin.personal_dashboard"),
     ("evening_prayer", "🌙", "Evening prayer", "timed", ("21:00",), "admin.checkin_prayer"),
     ("praise_report", "✨", "Praise report", "timed", ("21:15",), "admin.praise_page"),
     ("water", "💧", "Water", "timed", ("10:00", "13:00", "16:00", "19:00"), "admin.checkin_food"),
@@ -140,11 +141,14 @@ def medicines_left(meds, taken, day, due):
     return left
 
 
-def is_done(key, entry, slot, slots, medicine_left=0, praise_count=0):
+def is_done(key, entry, slot, slots, medicine_left=0, praise_count=0, declared=False):
     """Already logged, so skip it. slot/slots = which of the reminder's
     times this is (1-based) and how many there are (water spreads the goal).
     praise_count = today's praise reports (they're not in daily_checkins);
-    the praise reminder is also done once today's grateful list is written."""
+    the praise reminder is also done once today's grateful list is written.
+    declared = today's declarations are read, or there are none."""
+    if key == "declarations":
+        return declared
     if key == "morning_prayer":
         return bool(entry and entry.get("morning_prayer"))
     if key == "evening_prayer":
@@ -165,7 +169,7 @@ def is_done(key, entry, slot, slots, medicine_left=0, praise_count=0):
     return False
 
 
-def due_timed(now, settings, entry, medicine_left=0, praise_count=0):
+def due_timed(now, settings, entry, medicine_left=0, praise_count=0, declared=False):
     """[(key, "HH:MM", slot, slots)] whose time passed less than an hour ago
     and that aren't done yet. Claiming (once per day) is the caller's job."""
     due = []
@@ -177,7 +181,7 @@ def due_timed(now, settings, entry, medicine_left=0, praise_count=0):
         for slot, hhmm in enumerate(times, 1):
             start = _at(now.date(), hhmm)
             if start <= now.replace(tzinfo=None) < start + DUE_WINDOW and not is_done(key, entry, slot, len(times),
-                                                                                       medicine_left, praise_count):
+                                                                                       medicine_left, praise_count, declared):
                 due.append((key, hhmm, slot, len(times)))
     return due
 
@@ -189,6 +193,7 @@ def message(key, entry=None, medicine_left=0):
         "devotion_ready": ("Today's devotion is ready 📖", "Claude Duet saved it. Read it, then write your own thoughts."),
         "trivia_ready": ("Today's trivia is ready 🧠", "Three new things to read."),
         "morning_prayer": ("Morning prayer 🙏", "Start the day with God, before anything else."),
+        "declarations": ("Speaking life 🗣️", "Read today's three declarations out loud, then tick them."),
         "evening_prayer": ("Evening prayer 🌙", "Close the day with God: thank Him for today."),
         "praise_report": ("Praise report ✨", "What did God do today? And what are you grateful for?"
                           if not _text(entry, "grateful") else "What did God do today? Big or small, write it down."),
@@ -209,6 +214,8 @@ def tap_url(key, settings, page_url):
         return CLAUDE_URL
     if key == "morning_prayer" and settings["reminders"]["morning_prayer"].get("open") == "cards":
         return url_for("admin.prayer_cards_pray")
+    if key == "declarations":
+        return page_url + "#declarations"
     return page_url
 
 

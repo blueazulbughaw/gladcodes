@@ -10,7 +10,7 @@ contains anything beyond the app's name and start URL.
 from flask import Response, current_app, jsonify, render_template, request, url_for
 
 from database.db import query_one
-from services import faithfulness, trivia
+from services import declarations, faithfulness, planner, trivia
 from services import reminders, tracking
 
 from services import push
@@ -197,7 +197,9 @@ def reminders_tick():
             medicine_left = reminders.medicines_left(meds, tracking.doses_taken(today, today), today,
                                                      tracking.medication_due)
         praise_count = faithfulness.praise_count(today) if settings["reminders"]["praise_report"]["on"] else 0
-        for key, hhmm, _, _ in reminders.due_timed(now, settings, entry, medicine_left, praise_count):
+        declared = (not settings["reminders"]["declarations"]["on"] or not declarations.all_rows()
+                    or planner.is_ticked(declarations.tick_id(today), today.year))
+        for key, hhmm, _, _ in reminders.due_timed(now, settings, entry, medicine_left, praise_count, declared):
             if reminders.claim(today, f"{key}@{hhmm}"):
                 send_to_all(*reminders.message(key, entry, medicine_left),
                             reminders.tap_url(key, settings, url_for(reminders.BY_KEY[key][5])), tag=key)
