@@ -11,7 +11,8 @@ resume link, answers to open questions; never submit an application anywhere: Gl
 save_praise_report, save_grateful, link_answer, update_desire, close_door.
 Prayer Cards tools (services/prayer_cards.py): get_prayer_cards,
 save_card_verses, save_prayer_card, mark_cards_prayed (no tool deletes a card).
-Planner tools (services/planner.py): get_planner_tasks, save_planner_task
+Planner tools (services/planner.py): get_planner_tasks, save_planner_task,
+save_gladcodes_post (rewrites a planned GladCodes post in planner_tasks itself)
 (changes go in the planner's own "edits" document, like its edit box, so a
 removed planned task can always be put back with restore).
 
@@ -35,7 +36,7 @@ from config import Config
 from services import devotion, faithfulness, jobs, planner, planner_goals, prayer_cards, reminders, resume_sources, trivia
 
 SERVER_NAME = "glad-codes-devotions"
-SERVER_VERSION = "1.6.1"
+SERVER_VERSION = "1.7.0"
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 
 PRAISE_VS_THANKS = (
@@ -102,7 +103,8 @@ INSTRUCTIONS = (
     "It also holds Glad's yearly Planner (from 2027), her one task list (My dashboard's Today shows the same tasks). "
     "get_planner_tasks reads a day or a range; save_planner_task adds one of her own, or changes a task's words, "
     "minutes or day, or removes it. Change only what she asks, keep her wording, and for many changes at once "
-    "(like every Saturday) say what you'll change and wait for her yes."
+    "(like every Saturday) say what you'll change and wait for her yes. save_gladcodes_post rewrites a planned "
+    "GladCodes post (first line, what to film, caption, hashtags) when she changes her posting plan."
 )
 
 _DATE = {"type": "string", "format": "date",
@@ -692,7 +694,29 @@ TOOLS += [
                         "idempotentHint": False, "openWorldHint": False},
     },
 ]
-PLANNER_TOOLS = ("get_planner_tasks", "save_planner_task")
+TOOLS += [
+    {
+        "name": "save_gladcodes_post",
+        "title": "Save a GladCodes post in the Planner",
+        "description": "Rewrite one planned GladCodes post (a task whose text starts \"GladCodes: \", id from "
+                       "get_planner_tasks) as planned: text, first line on screen (hook), what to film (show), and "
+                       "optionally the caption, hashtags and a first comment to pin. Ticks and Glad's own edits stay. "
+                       "Only when Glad asked for her GladCodes posting plan to change.",
+        "inputSchema": {"type": "object", "properties": {
+            "id": {"type": "string"},
+            "year": {"type": "integer", "description": "The planner year. Defaults to this year."},
+            "text": {"type": "string", "maxLength": planner.MAX_TEXT},
+            "hook": {"type": "string", "maxLength": planner.MAX_TEXT},
+            "show": {"type": "string", "maxLength": planner.MAX_TEXT},
+            "caption": {"type": "string", "maxLength": planner.MAX_CAPTION},
+            "tags": {"type": "string", "maxLength": planner.MAX_TEXT},
+            "pin": {"type": "string", "maxLength": planner.MAX_TEXT},
+        }, "required": ["id", "text", "hook", "show"], "additionalProperties": False},
+        "annotations": {"title": "Save a GladCodes post", "readOnlyHint": False, "destructiveHint": False,
+                        "idempotentHint": True, "openWorldHint": False},
+    },
+]
+PLANNER_TOOLS = ("get_planner_tasks", "save_planner_task", "save_gladcodes_post")
 
 
 class RpcError(Exception):
@@ -1006,6 +1030,13 @@ def _planner_tool(name, args, today):
                       "edited": bool(t.get("ed")), "done": t["done"]} for t in planner.day_tasks(day, *known[day.year])]
             days.append({"date": day.isoformat(), "tasks": tasks})
         return {"days": days}
+    if name == "save_gladcodes_post":
+        year = args.get("year") or max(planner.FIRST_YEAR, today.year)
+        if planner.clean_year(year, 0) != year:
+            raise planner.PlannerError(f"year must be a number from {planner.FIRST_YEAR} on")
+        result = planner.save_post(args.get("id"), year, args.get("text"), args.get("hook"), args.get("show"),
+                                   args.get("caption"), args.get("tags"), args.get("pin"))
+        return {"saved": True, "id": args.get("id"), **result}
     # save_planner_task
     task_id = args.get("id")
     if task_id is None:

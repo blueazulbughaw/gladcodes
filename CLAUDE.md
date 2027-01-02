@@ -817,7 +817,10 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   mirrors the planner's rules (edits, moves, job switch, light weeks, faith
   first then id rank); tests use made-up tasks only. Uploading a new file
   clears `planner_tasks` so the next open sends the new file's tasks.
-  Connector (1.6.1): `get_planner_tasks` (a day or up to 31), `save_planner_task`
+  Connector (1.7.0): `get_planner_tasks` (a day or up to 31), `save_gladcodes_post`
+  (rewrites one planned GladCodes post in `planner_tasks` itself: words, first line,
+  what to film, caption, hashtags, pinned comment; only area N tasks starting
+  "GladCodes: ", so ticks and edits stay and the caption still shows), `save_planner_task`
   (add / change words, minutes, day / remove / restore).
   **Nothing is kept in two places** (by request): the daily devotion task
   (tick ids `c` + MMDD) is ticked from `daily_checkins`, done = My dashboard's
