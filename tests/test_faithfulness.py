@@ -831,6 +831,14 @@ class PraiseAutosaveTests(PageTests):
         self.assertIn("data-autosave data-new", new_box)
         self.assertNotIn('value="add" class="btn', new_box)
 
+    def test_typed_saves_go_to_the_page_address(self):
+        # Each autosave form has a hidden input named "action", which hides
+        # form.action in the browser, so the script must read the attribute.
+        with patch("blueprints.admin.faithfulness.faith.reports_for_day", return_value=[]):
+            body = self.client.get("/gc-admin/praise").get_data(as_text=True)
+        self.assertIn('fetch(form.getAttribute("action")', body)
+        self.assertNotIn("fetch(form.action", body)
+
     def test_zero_clears_where_a_door_led(self):
         with patch("services.mcp_server.faithfulness.update_desire", return_value={"id": 1}), \
              patch("services.mcp_server.faithfulness.set_redirect") as redirect, \
