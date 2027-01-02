@@ -164,7 +164,7 @@
       if (o[d]) o[d].push(Object.assign({}, t, { id: id }));
     }
     TASKS.forEach(function (b) {
-      if (!b.v || b.v === (working(b.d) ? "W" : "S")) push(b.id, b.d, EXTRA.over[b.id] ? Object.assign({}, b.t, EXTRA.over[b.id]) : b.t);
+      if (!b.v || b.v === (working(b.d) ? "W" : "S")) push(b.id, b.d, Object.assign({}, b.t, EXTRA.over[b.id] || {}, { pd: b.d }));
     });
     (EXTRA.add || []).forEach(function (x) { if (o[x.d]) push(x.id, x.d, x.t); });
     for (var id in A) {
@@ -252,6 +252,57 @@
     return '<details class="card tool" id="tool-' + esc(k) + '" ' + (open ? "open" : "") + '><summary><span>' + esc(T[0]) +
       "</span><small>" + esc(T[1]) + "</small></summary><pre>" + esc(T[2]) + '</pre><button type="button" data-copy="' + esc(k) + '">Copy</button></details>';
   }
+  // ---------- "How to film it": the post's shoot plan (services/shoot_plans.py) ----------
+  // Keyed by the post's planned day and brand, or by task id; posts without one show nothing.
+  var SHOOT = {};
+  function shootFor(t) {
+    if (t.a !== "N" || !t.pd) return null;
+    var brand = /^@GenriLabs/i.test(t.where || "") ? "genri" : "gladcodes";
+    return SHOOT["id:" + t.id] || SHOOT[t.pd + "|" + brand] || null;
+  }
+  // **key word**, `code` and " / " (a new line), on already-escaped text.
+  function rich(s) {
+    return esc(s).replace(/\*\*(.+?)\*\*/g, '<strong class="kw">$1</strong>')
+      .replace(/`([^`]+)`/g, "<code>$1</code>").replace(/ \/ /g, "<br>");
+  }
+  function ftable(cls, heads, rows, cols) {
+    return '<table class="ft ' + cls + '"><thead><tr>' + heads.map(function (x) { return "<th>" + esc(x) + "</th>"; }).join("") +
+      "</tr></thead><tbody>" + rows.map(function (r) {
+        return "<tr>" + cols.map(function (c, i) {
+          var v = typeof c === "function" ? c(r) : rich(r[c] || "");
+          return "<td" + (v ? "" : ' class="e"') + ' data-h="' + esc(heads[i]) + '">' + (v || "") + "</td>";
+        }).join("") + "</tr>";
+      }).join("") + "</tbody></table>";
+  }
+  function flist(title, items) {
+    return items && items.length ? "<h4>" + esc(title) + "</h4><ul>" + items.map(function (x) { return "<li>" + rich(x) + "</li>"; }).join("") + "</ul>" : "";
+  }
+  function film(t) {
+    var p = shootFor(t);
+    if (!p) return "";
+    var meta = [p.type, p.format, p.length].filter(Boolean).map(esc).join(" · ");
+    var h = '<details class="how film"><summary>How to film it</summary>' + (meta ? '<p class="fmeta">' + meta + "</p>" : "");
+    h += flist("Set up", p.setup);
+    if (p.clips && p.clips.length) h += "<h4>Film these clips</h4>" + ftable("clips", ["Clip", "Film this", "Angle"], p.clips, ["clip", "film", "angle"]);
+    if (p.photos && p.photos.length) h += "<h4>Take these photos</h4>" + ftable("clips words", ["Photo", "Shoot this", "Words on it"], p.photos, ["n", "shoot", "words"]);
+    if (p.slides && p.slides.length) h += "<h4>Make these slides</h4>" + ftable("clips words", ["Slide", "Picture", "Words on it"], p.slides, ["n", "picture", "words"]);
+    if (p.build) h += "<h4>Build it</h4><p>" + rich(p.build) + "</p>";
+    if (p.edit && p.edit.length) {
+      h += "<h4>Put it together</h4>" + ftable("timed", ["Time", "Clip", "Words on screen", "Voice-over", "Sound"], p.edit, [
+        function (r) { return '<span class="tm">' + rich(r.time || "") + "</span>" + (r.section ? '<small>' + esc(r.section) + "</small>" : ""); }, "clip", "words", "voice", "sound"]);
+    }
+    h += flist("Other endings", p.endings);
+    if (p.face) h += "<h4>With your face (optional)</h4><p>" + rich(p.face) + "</p>";
+    h += flist("Tips", p.notes);
+    if (p.gemini && p.gemini.length) {
+      h += "<h4>Gemini prompts</h4>" + p.gemini.map(function (g) {
+        return '<div class="gp"><b>' + esc([g.id, g.title].filter(Boolean).join(" · ")) + "</b>" +
+          (g.prompt ? "<pre>" + esc(g.prompt) + '</pre><button type="button" class="txt" data-tags="' + esc(g.prompt) + '">Copy prompt</button>' : "") + "</div>";
+      }).join("");
+    }
+    h += flist("Post it", p.post);
+    return h + "</details>";
+  }
   function task(t, full) {
     var hide = t.a === "G" && !priv && !full, ok = isDone(t), devo = /^c\d{4}$/.test(t.id);
     if (edit === t.id) {
@@ -286,6 +337,7 @@
       if (t.tags && !t.ed) {
         h += '<span class="where"><b>Hashtags:</b> <span class="tg">' + esc(t.tags) + '</span> <button type="button" class="txt" data-tags="' + esc(t.tags) + '">Copy</button></span>';
       }
+      h += film(t);
       if (t.how && !t.ed) {
         h += '<details class="how"><summary>Tiny steps</summary><ol>' + t.how.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ol></details>";
       }
@@ -716,7 +768,7 @@
   var h0 = location.hash.slice(1);
   if (TABS.some(function (t) { return t[0] === h0; })) view = h0;
   open().then(function (got) {
-    C = got[0]; TASKS = got[1].tasks || []; siteSetup(got[1]); setNumbers();
+    C = got[0]; TASKS = got[1].tasks || []; SHOOT = got[1].shoot || {}; siteSetup(got[1]); setNumbers();
     $("#pl-title").textContent = C.title || Y + " Planner";
     var p = $("#pl-loading"); if (p) p.hidden = true;
     host.classList.add("is-ready");

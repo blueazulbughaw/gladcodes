@@ -854,6 +854,18 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   fit), Today and the connector. Keep days uncrowded and Sundays as rest. No
   diet, calorie or weight targets unless Glad asks. Don't add writing or
   reflection tasks that repeat what the site already holds.
+- **Shoot plans** ("How to film it", by request Jan 2027): a closed `<details>`
+  on each GladCodes and Genri Labs post in the Planner (area N; Genri = task
+  `where` starting "@GenriLabs"), only when that post has a plan: set up, clips
+  and angles, the timed edit table (Time / Clip / Words on screen / Voice-over /
+  Sound; cards on phones), slides or photos, other endings, Gemini prompts with
+  Copy, posting steps. Plans are content, so they live only in
+  `planner_shoot_plans` (`services/shoot_plans.py`), keyed by the post's planned
+  day + brand (or `id:<task_id>`), so a new planner upload keeps them. Same JSON
+  shape as the video guide's month files. Loaded through the connector
+  (`save_shoot_plans`, 1.8.0) or over SSH with `scripts/load_shoot_plans.py
+  <files>`; a bad plan saves none. In words, `**x**` = key word, " / " = new
+  line, backticks = code. Never log plan text or commit plans.
 - **Declarations** (Faith nav, `/gc-admin/declarations`, by request Jan 2027):
   "Speaking life over my circumstances", Glad's own list (`declarations` table,
   `services/declarations.py`; add, edit, up/down, remove; plain forms). 3 a day
