@@ -5,7 +5,6 @@
 {% block description %}Everything I'm currently building, experimenting with, or have shipped — in progress, experimental, and launched projects.{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/pages.css') }}">
 {% endblock %}
 
@@ -20,13 +19,22 @@
 <section class="section">
   <div class="container">
     {% if projects %}
-    {# Rows of up to 4 slices; a shorter last row simply gets wider slices,
-       so there are never empty cells. #}
-    {% for row in projects|batch(4) %}
-    <div class="accordion">
-      {% for project in row %}{{ macros.project_slice(project) }}{% endfor %}
-    </div>
-    {% endfor %}
+    {# The first project (by sort order) is shown large, the rest as a list. #}
+    {% set feature = projects[0] %}
+    <article class="project-feature">
+      <div class="project-feature-text">
+        {{ macros.project_status(feature) }}
+        <h2>{{ feature.title }}</h2>
+        {% if feature.description %}<p>{{ feature.description }}</p>{% endif %}
+        {% if feature.url %}<a class="btn btn-primary" href="{{ feature.url }}" target="_blank" rel="noopener">Visit {{ feature.title }} <i data-lucide="arrow-up-right" width="18" height="18"></i></a>{% endif %}
+      </div>
+    </article>
+    {% if projects|length > 1 %}
+    <h2 class="list-heading">More projects</h2>
+    <ul class="project-list">
+      {% for project in projects[1:] %}{{ macros.project_row(project) }}{% endfor %}
+    </ul>
+    {% endif %}
     {% else %}
     <div class="empty-state"><p>No projects listed yet — check back soon.</p></div>
     {% endif %}

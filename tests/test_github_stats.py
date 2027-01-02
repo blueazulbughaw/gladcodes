@@ -60,9 +60,10 @@ class ContributionStatsTests(unittest.TestCase):
         post.assert_not_called()
 
     def test_adds_private_contributions_and_caches(self):
+        # Commits count the last 12 months (no from/to), not the calendar year.
         body = {"data": {"user": {
-            "year": {"totalCommitContributions": 200, "restrictedContributionsCount": 48},
-            "recent": {"contributionCalendar": {"weeks": [{"contributionDays": days(0, 1, 1)}]}},
+            "recent": {"totalCommitContributions": 200, "restrictedContributionsCount": 48,
+                       "contributionCalendar": {"weeks": [{"contributionDays": days(0, 1, 1)}]}},
         }}}
         with patch("services.github.datetime") as fake_dt:
             from datetime import datetime, timezone
@@ -72,6 +73,7 @@ class ContributionStatsTests(unittest.TestCase):
         self.assertEqual(result, {"commits_this_year": 248, "streak_days": 2})
         self.assertEqual(post.call_args.kwargs["timeout"], 5)
         set_cached.assert_called_once_with("stats:someone", result)
+        self.assertEqual(post.call_args.kwargs["json"]["variables"], {"login": "someone"})
 
     def test_graphql_errors_are_a_failure(self):
         result, _, set_cached = self.run_with("t", self.response({"errors": [{"message": "nope"}]}))

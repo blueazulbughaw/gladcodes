@@ -64,8 +64,11 @@ def inject_site_globals():
         "url": base_url,
         "description": settings_map.get("site_description", ""),
     }
+    # The Journal link shows only once a post is published (Glad, Jan 2027).
+    has_journal = bool(query("SELECT id FROM journal_posts WHERE status = 'published' LIMIT 1"))
     return {
         "settings": settings_map,
+        "has_journal": has_journal,
         "site_url": base_url,
         "github_url": github_url,
         "person_ld": person_ld,
@@ -122,6 +125,7 @@ def home():
         community=community,
         teaser=teaser,
         github=github,
+        hero_map=hero_map(),
     )
 
 
@@ -373,6 +377,22 @@ def journey_leg(start, end):
     bend_x = (start["x"] + end["x"]) / 2 + dy * 0.22
     bend_y = (start["y"] + end["y"]) / 2 - dx * 0.22
     return f"M{start['x']} {start['y']} Q{bend_x:.0f} {bend_y:.0f} {end['x']} {end['y']}"
+
+
+# Home hero: the same map, cropped to the Pacific, with the route in the
+# order it happened. Los Angeles sits on /about's "United States" point.
+HERO_STOPS = (
+    {"name": "Manila", "x": 710, "y": 554, "label": "below"},
+    {"name": "Japan", "x": 897, "y": 345, "label": "right"},
+    {"name": "Hong Kong", "x": 642, "y": 477, "label": "above"},
+    {"name": "Los Angeles", "x": 1918, "y": 360, "label": "left"},
+)
+
+
+def hero_map():
+    """Stops and the curved legs between them for the home hero map."""
+    legs = [journey_leg(a, b) for a, b in zip(HERO_STOPS, HERO_STOPS[1:])]
+    return {"stops": HERO_STOPS, "legs": legs}
 
 
 def story_chapters(rows):

@@ -34,17 +34,20 @@
   {% block extra_css %}{% endblock %}
 </head>
 <body>
-  <nav class="nav">
+  {# Plain full-width header: logo left, links, Hire Me right. #}
+  {% set here = request.path.rstrip('/') or '/' %}
+  <header class="nav">
     <div class="container">
       <a class="nav-logo" href="{{ url_for('public.home') }}" aria-label="glad.codes home">{{ macros.logo_mark(label='') }}<span>glad.codes</span></a>
-      <ul class="nav-links">
-        <li><a href="{{ url_for('public.home') }}">Home</a></li>
-        <li><a href="{{ url_for('public.journal_index') }}">Journal</a></li>
-        <li><a href="{{ url_for('public.projects_index') }}">Projects</a></li>
-        <li><a href="{{ url_for('public.dashboard') }}">Dashboard</a></li>
-        <li><a href="{{ url_for('public.about') }}">About</a></li>
-        <li><a href="{{ url_for('public.resources') }}">Resources</a></li>
-      </ul>
+      <nav aria-label="Main">
+        <ul class="nav-links">
+          {# Journal shows only once a post is published (has_journal, routes.inject_site_globals). #}
+          {% for endpoint, label in [('public.home', 'Home'), ('public.journal_index', 'Journal'), ('public.projects_index', 'Projects'), ('public.dashboard', 'Dashboard'), ('public.about', 'About'), ('public.resources', 'Resources')] if has_journal or endpoint != 'public.journal_index' %}
+          {% set link = url_for(endpoint) %}
+          <li><a href="{{ link }}"{% if (link.rstrip('/') or '/') == here or (link != '/' and here.startswith(link.rstrip('/') ~ '/')) %} aria-current="page"{% endif %}>{{ label }}</a></li>
+          {% endfor %}
+        </ul>
+      </nav>
       <div class="nav-right">
         <div class="nav-socials">
           {% if github_url %}
@@ -69,7 +72,7 @@
         </button>
       </div>
     </div>
-  </nav>
+  </header>
 
   <main>
     {% block content %}{% endblock %}
@@ -85,7 +88,7 @@
         <div>
           <h4>Explore</h4>
           <a href="{{ url_for('public.home') }}">Home</a>
-          <a href="{{ url_for('public.journal_index') }}">Journal</a>
+          {% if has_journal %}<a href="{{ url_for('public.journal_index') }}">Journal</a>{% endif %}
           <a href="{{ url_for('public.tutorials_index') }}">Tutorials</a>
           <a href="{{ url_for('public.videos_index') }}">Videos</a>
           <a href="{{ url_for('public.projects_index') }}">Projects</a>
@@ -127,7 +130,6 @@
 
   <script src="https://unpkg.com/lucide@1.24.0" defer></script>
   <script src="{{ url_for('static', filename='js/main.js') }}" defer></script>
-  <script src="{{ url_for('static', filename='js/animations.js') }}" defer></script>
   {% block extra_scripts %}{% endblock %}
   <script>
     document.addEventListener("DOMContentLoaded", function () {

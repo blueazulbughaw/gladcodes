@@ -63,21 +63,32 @@ class InteriorPagesTests(PageClient):
             self.assertNotIn('class="eyebrow', body, path)
             self.assertNotIn("gc-admin", body, path)
 
-    def test_projects_render_as_accordion_rows_of_four(self):
+    def test_projects_feature_the_first_then_a_plain_list(self):
         body = self.get("/projects")
-        self.assertEqual(body.count('class="accordion"'), 2)  # 6 projects -> 4 + 2
-        self.assertEqual(body.count('class="accordion-slice"'), 6)
+        self.assertEqual(body.count('class="project-feature"'), 1)
+        self.assertIn("<h2>Project 0</h2>", body)
+        self.assertEqual(body.count('class="project-row"'), 5)  # 6 projects -> 1 large + 5 in the list
+        self.assertNotIn("progress-fill", body)                 # status only, no percentage bars
+        self.assertNotIn("50%", body)
+        self.assertIn("Launched</span>", body)
 
-    def test_journal_features_newest_post(self):
+    def test_journal_is_a_plain_list_newest_first(self):
         body = self.get("/journal")
-        self.assertIn('class="journal-feature" href="/journal/new"', body)
+        self.assertEqual(body.count('class="post-row"'), 2)
+        self.assertIn('<time datetime="2026-10-09">October 9, 2026</time>', body)
+        self.assertIn('<a href="/journal/new">Newest post</a>', body)
         self.assertLess(body.index("Newest post"), body.index("Older post"))
 
-    def test_dashboard_counter_hook_sits_on_the_number(self):
-        # animations.js only counts up elements that are both .reveal and
-        # carry data-count-to; on the tile wrapper it silently showed "0".
+    def test_dashboard_prints_the_real_number(self):
+        # No count-up: the number is in the HTML, so it shows without JavaScript.
         body = self.get("/dashboard")
-        self.assertIn('class="stat-value reveal" data-count-to="12"', body)
+        self.assertIn('<span class="stat-value">12</span>', body)
+        self.assertNotIn("data-count-to", body)
+        self.assertNotIn("reveal", body)
+
+    def test_inner_pages_have_no_scroll_reveals(self):
+        for path in ("/projects", "/journal", "/dashboard", "/about", "/resources"):
+            self.assertNotIn(" reveal", self.get(path), path)
 
     def test_dashboard_hides_charts_that_still_hold_the_setup_samples(self):
         from services.metrics import has_real_data

@@ -17,13 +17,13 @@
 
 <section class="section">
   <div class="container">
-    <div class="section-header reveal">
+    <div class="section-header">
       <h2>PDF Library</h2>
     </div>
     {% if pdf_assets %}
     <div class="pdf-grid">
       {% for asset in pdf_assets %}
-      <div class="card card--hover pdf-card reveal">
+      <div class="card card--hover pdf-card">
         <div class="pdf-card-header">
           <h3>{{ asset.title }}</h3>
           {% if asset.is_product %}<span class="badge badge--experimental">${{ '%.2f' % asset.price }}</span>{% endif %}
@@ -45,7 +45,7 @@
 
 <section class="section section--sand">
   <div class="container">
-    <div class="section-header reveal">
+    <div class="section-header">
       <h2>Latest tutorials</h2>
     </div>
     {% if latest_tutorials %}
@@ -54,7 +54,7 @@
       <li><a href="{{ url_for('public.tutorial_detail', slug=tutorial.slug) }}"><span>{{ tutorial.title }}</span><i data-lucide="arrow-right" width="20" height="20"></i></a></li>
       {% endfor %}
     </ul>
-    <div class="section-footer-link reveal"><a href="{{ url_for('public.tutorials_index') }}">See all tutorials &rarr;</a></div>
+    <div class="section-footer-link"><a href="{{ url_for('public.tutorials_index') }}">See all tutorials &rarr;</a></div>
     {% else %}
     <div class="empty-state"><p>No tutorials published yet.</p></div>
     {% endif %}
@@ -63,7 +63,7 @@
 
 <section class="section">
   <div class="container">
-    <div class="section-header reveal">
+    <div class="section-header">
       <h2>Latest videos</h2>
     </div>
     {% if latest_videos %}
@@ -72,7 +72,7 @@
       <li><a href="{{ video.youtube_url }}" target="_blank" rel="noopener"><span>{{ video.title }}</span><i data-lucide="arrow-up-right" width="20" height="20"></i></a></li>
       {% endfor %}
     </ul>
-    <div class="section-footer-link reveal"><a href="{{ url_for('public.videos_index') }}">See all videos &rarr;</a></div>
+    <div class="section-footer-link"><a href="{{ url_for('public.videos_index') }}">See all videos &rarr;</a></div>
     {% else %}
     <div class="empty-state"><p>No videos posted yet.</p></div>
     {% endif %}
