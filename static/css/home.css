@@ -1,9 +1,8 @@
-/* Home: an AIDA landing page. Chapters get cinematic spacing, the hero is
-   asymmetric (NOW card floats over the headline), the numbers sit in a
-   gapless bento, the timeline is a pinned split, projects are a horizontal
-   accordion, community is a grid of cards, and one big CTA closes it.
-   Motion: static/js/home-motion.js. Everything still reads correctly with
-   no JS and under prefers-reduced-motion. */
+/* Home: the hero (copy, "Right now", then the /about travel map), the
+   numbers bento, the timeline, projects and journal as plain lists,
+   communities as text links, and the closing call to action.
+   No scroll effects or entrance animations: everything is visible without
+   JavaScript, and nothing starts hidden. */
 
 /* Chapters -------------------------------------------------------------- */
 .chapter { padding: clamp(5rem, 11vw, 9rem) 0; position: relative; }
@@ -26,61 +25,68 @@
 
 /* .text-link, .btn-lg, .btn-ghost, .btn-cream, .visually-hidden: base.css */
 
-/* Attention: asymmetric hero ------------------------------------------- */
+/* Hero ------------------------------------------------------------------ */
 .hero {
   position: relative;
   overflow: hidden;
-  /* Pulled up under the floating nav pill so the water runs
-     behind it instead of leaving a flat band above the hero. */
-  margin-top: -5.25rem;
-  padding: calc(5.25rem + clamp(4rem, 9vw, 7.5rem)) 0 clamp(6rem, 12vw, 10rem);
+  padding: clamp(2.5rem, 6vw, 4.5rem) 0 clamp(4rem, 9vw, 7rem);
   isolation: isolate;
 }
-
-.hero-stage { position: relative; }
-.hero-copy { position: relative; z-index: 1; max-width: 100%; }
-/* 2-line rule: full-width column and a capped size keep "I've shipped code
-   from Manila to Japan to Hong Kong." on one line at desktop widths. */
+.hero-top {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 320px);
+  gap: clamp(1.5rem, 4vw, 3.5rem); align-items: end;
+}
+.hero-copy { min-width: 0; }
 .hero-headline {
-  font-size: clamp(2.2rem, 3.8vw, 2.75rem);
+  font-size: clamp(2rem, 3.8vw, 2.75rem);
   letter-spacing: -0.03em;
-  line-height: 1.05;
-  margin-bottom: 1.5rem;
+  line-height: 1.08;
+  margin-bottom: 1.25rem;
 }
 .hero-line { display: block; }
 .hero-headline .script-accent {
   font-size: 1.35em; letter-spacing: 0; line-height: 1.1; color: var(--navy); margin-top: 0.1em;
 }
 .hero-lede { font-size: clamp(1.05rem, 1.4vw, 1.2rem); max-width: 48ch; color: var(--navy); }
-.hero-actions { display: flex; gap: 0.85rem; flex-wrap: wrap; margin-top: 2.25rem; }
+.hero-actions { display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 1.75rem; }
 .hero-actions .btn svg { transition: transform var(--transition-base); }
 .hero-actions .btn:hover svg { transform: translate(2px, 2px); }
 
-/* NOW card floats in from the bottom right, overlapping the copy. */
+/* "Right now": a plain note beside the intro. */
 .now-card {
-  position: absolute; right: var(--space-md); bottom: -7.5rem; z-index: 2;
-  width: min(340px, 34%);
-  background: rgba(255, 255, 255, 0.82);
-  backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  border-radius: 18px;
-  box-shadow: 0 14px 30px -10px rgba(var(--navy-rgb), 0.25);
-  padding: 1.4rem 1.5rem;
-  transform: rotate(2deg);
+  background: rgba(255, 255, 255, 0.9);
+  border-radius: 14px;
+  padding: 1.15rem 1.25rem;
 }
-.now-card-head { display: flex; align-items: center; gap: 0.55rem; margin-bottom: 1rem; }
-.now-card-head h2 { font-size: 0.95rem; margin: 0; letter-spacing: 0.02em; }
+.now-card-title { display: flex; align-items: center; gap: 0.55rem; font-size: 0.95rem; margin: 0 0 0.85rem; letter-spacing: 0.02em; }
 .now-pulse { width: 9px; height: 9px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 0 rgba(59, 165, 93, 0.6); animation: now-pulse 2.2s infinite; }
 @keyframes now-pulse { 70% { box-shadow: 0 0 0 9px rgba(59, 165, 93, 0); } 100% { box-shadow: 0 0 0 0 rgba(59, 165, 93, 0); } }
-.now-card dl { margin: 0; display: flex; flex-direction: column; gap: 0.75rem; }
-.now-card dt { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(var(--navy-rgb), 0.5); }
+.now-card dl { margin: 0; display: flex; flex-direction: column; gap: 0.6rem; }
+.now-card dt { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(var(--navy-rgb), 0.72); }
 .now-card dd { margin: 0.1rem 0 0; font-weight: 500; font-size: 0.92rem; line-height: 1.35; }
-.now-card-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
-.now-card .updated-at { margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid rgba(var(--navy-rgb), 0.08); font-size: 0.75rem; color: rgba(var(--navy-rgb), 0.5); }
+.now-card-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.now-card .updated-at { margin-top: 0.85rem; padding-top: 0.65rem; border-top: 1px solid rgba(var(--navy-rgb), 0.1); font-size: 0.75rem; color: rgba(var(--navy-rgb), 0.72); }
+@media (max-width: 900px) {
+  /* Phones and tablets: intro, buttons, map, then "Right now". */
+  .hero .container { display: flex; flex-direction: column; }
+  .hero-top { display: contents; }
+  .hero-map { order: 1; }
+  .now-card { order: 2; max-width: 420px; margin-top: 1.5rem; }
+}
 
-@media (min-width: 1001px) { .hero { padding-bottom: 10rem; } }  /* room for the card hanging below */
-@media (max-width: 1000px) {
-  .now-card { position: relative; right: auto; bottom: auto; width: 100%; max-width: 420px; margin-top: 3rem; transform: rotate(0); }
+/* The travel map: /about's map, cropped to the Pacific. */
+.hero-map { margin: clamp(1.5rem, 4vw, 2.5rem) 0 0; }
+.hero-map svg { display: block; width: 100%; height: auto; overflow: hidden; border-radius: 14px; }
+.hero-map-leg { fill: none; stroke: var(--navy); stroke-width: 4; stroke-linecap: round; }
+.hero-map-stop > circle { fill: #fff; stroke: var(--navy); stroke-width: 5; }
+.hero-map-mark { fill: #A51C30; stroke: #fff; stroke-width: 2.5; stroke-linejoin: round; paint-order: stroke; }
+.hero-map-mark circle { fill: #fff; stroke: none; }
+.hero-map-stop text { font: 700 34px var(--font-heading); fill: var(--navy); stroke: #fff; stroke-width: 7; paint-order: stroke; }
+@media (max-width: 700px) {
+  /* Same map, bigger labels so they stay readable on a phone. */
+  .hero-map-stop text { font-size: 64px; stroke-width: 12; }
+  .hero-map-stop > circle { r: 16; }
+  .hero-map-leg { stroke-width: 7; }
 }
 
 /* Interest: gapless bento ------------------------------------------------
@@ -110,8 +116,8 @@
 .bento-stats .stat-label { color: rgba(var(--navy-rgb), 0.85); font-size: 0.82rem; margin: 0; }
 .bento-learning { grid-column: span 2; }
 .bento-learning h3 { margin-bottom: 1rem; }
-.learning-list { display: flex; flex-direction: column; gap: 0.85rem; }
-.learning-item-label { display: flex; justify-content: space-between; font-size: 0.86rem; font-weight: 600; margin-bottom: 0.35rem; }
+.learning-list { list-style: disc; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.4rem; }
+.learning-list li { font-weight: 500; }
 .bento-github { grid-column: span 4; }
 .bento-repos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
 .bento-repo {
@@ -121,8 +127,8 @@
 }
 .bento-repo:hover { text-decoration: none; transform: translateY(-3px); background: rgba(var(--tint-rgb), 0.1); }
 .bento-repo strong { font-family: var(--font-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bento-repo-desc { font-size: 0.82rem; color: rgba(var(--navy-rgb), 0.68); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.bento-repo-meta { font-size: 0.74rem; color: rgba(var(--navy-rgb), 0.5); margin-top: auto; }
+.bento-repo-desc { font-size: 0.82rem; color: rgba(var(--navy-rgb), 0.78); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.bento-repo-meta { font-size: 0.74rem; color: rgba(var(--navy-rgb), 0.72); margin-top: auto; }
 @media (max-width: 900px) {
   .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .bento-metrics, .bento-stats, .bento-learning, .bento-github { grid-column: span 2; grid-row: auto; }
@@ -133,68 +139,33 @@
   .bento-metrics, .bento-stats, .bento-learning, .bento-github { grid-column: span 1; }
 }
 
-/* Desire: pinned split timeline ---------------------------------------- */
+/* Timeline: the title stays beside the months (CSS sticky) -------------- */
 .split { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: clamp(2rem, 6vw, 6rem); align-items: start; }
-.split-pin { position: sticky; top: 7rem; }  /* CSS fallback; GSAP pins it when motion is allowed */
+.split-pin { position: sticky; top: 6rem; }
 .split-pin .chapter-title { margin-bottom: 1rem; }
-.split-flow { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: clamp(2.5rem, 5vw, 4rem); }
-.timeline-month { position: relative; padding-left: 1.75rem; border-left: 2px solid rgba(var(--navy-rgb), 0.12); }
-.timeline-month::before { content: ""; position: absolute; left: -7px; top: 0.35rem; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 5px rgba(var(--tint-rgb), 0.15); }
-.timeline-month-label { display: block; font-family: var(--font-heading); font-weight: 700; font-size: clamp(1.3rem, 2.2vw, 1.75rem); margin-bottom: 1rem; letter-spacing: -0.01em; }
-.timeline-month ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.85rem; }
-.milestone { display: flex; gap: 0.75rem; align-items: flex-start; background: var(--card); border-radius: 14px; padding: 1rem 1.15rem; box-shadow: var(--shadow-card); }
-.milestone svg { flex-shrink: 0; margin-top: 0.1rem; }
+.split-flow { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: clamp(2rem, 4vw, 3rem); }
+.timeline-month { position: relative; padding-left: 1.75rem; border-left: 2px solid rgba(var(--navy-rgb), 0.15); }
+.timeline-month::before { content: ""; position: absolute; left: -7px; top: 0.35rem; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); }
+.timeline-month-label { display: block; font-family: var(--font-heading); font-weight: 700; font-size: clamp(1.3rem, 2.2vw, 1.75rem); margin-bottom: 0.75rem; letter-spacing: -0.01em; }
+.timeline-month ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1rem; }
+.milestone { display: flex; gap: 0.75rem; align-items: flex-start; }
+.milestone svg { flex-shrink: 0; margin-top: 0.15rem; }
+.milestone > div { min-width: 0; }
 .milestone--done svg { color: var(--success); }
-.milestone--pending svg { color: rgba(var(--navy-rgb), 0.35); }
+.milestone--pending svg { color: rgba(var(--navy-rgb), 0.45); }
 .milestone-title { font-weight: 600; }
-.milestone-desc { color: rgba(var(--navy-rgb), 0.65); font-size: 0.88rem; margin-top: 0.15rem; }
+/* Line breaks typed in admin show as line breaks. */
+.milestone-desc { color: rgba(var(--navy-rgb), 0.78); font-size: 0.92rem; margin-top: 0.15rem; white-space: pre-line; overflow-wrap: anywhere; }
 @media (max-width: 900px) {
-  .split { grid-template-columns: minmax(0, 1fr); }
+  .split { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
   .split-pin { position: static; }
 }
 
-/* Desire: projects horizontal accordion -------------------------------- */
-.accordion { display: flex; gap: 0.85rem; min-height: 360px; }
-.accordion-slice {
-  position: relative; flex: 1 1 0; min-width: 0; overflow: hidden;
-  display: flex; flex-direction: column; gap: 0.75rem;
-  padding: 1.5rem; border-radius: 18px;
-  background: linear-gradient(160deg, #fff 0%, var(--sand) 100%);
-  box-shadow: var(--shadow-card);
-  transition: flex-grow 700ms cubic-bezier(0.2, 0.65, 0.3, 0.9), box-shadow 400ms ease;
-  outline: none;
-}
-.accordion-slice:hover, .accordion-slice:focus-within, .accordion-slice:focus { flex-grow: 2.6; box-shadow: var(--shadow-card-hover); }
-.accordion-slice:focus-visible { box-shadow: 0 0 0 3px var(--aqua), var(--shadow-card-hover); }
-.accordion-top { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
-.accordion-icon { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: var(--aqua-soft); color: var(--navy); flex-shrink: 0; }
-.accordion-slice h3 { font-size: clamp(1.15rem, 1.8vw, 1.45rem); margin: 0; }
-.accordion-body { display: flex; flex-direction: column; gap: 0.9rem; margin-top: auto; opacity: 0.85; min-width: 220px; }
-.accordion-body p { margin: 0; font-size: 0.92rem; color: rgba(var(--navy-rgb), 0.72); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.accordion-slice:hover .accordion-body p, .accordion-slice:focus-within .accordion-body p { -webkit-line-clamp: 8; }
-@media (max-width: 900px) {
-  .accordion { flex-direction: column; min-height: 0; }
-  .accordion-slice { flex: none; }
-  .accordion-body { min-width: 0; opacity: 1; margin-top: 0.25rem; }
-}
-
-/* Journal (cards come from _macros.journal_card) ------------------------ */
-.chapter .journal-grid { gap: 1rem; }
-.chapter .journal-card { border-radius: 18px; padding: 1.5rem; }
-
-/* Community: still cards ------------------------------------------------- */
-.community-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1rem; }
-.community-card {
-  display: flex; align-items: center; gap: 0.85rem;
-  padding: 1.15rem 1.25rem; border-radius: 18px;
-  background: var(--card); box-shadow: var(--shadow-card); color: var(--navy);
-  transition: transform 500ms cubic-bezier(0.2, 0.65, 0.3, 0.9), box-shadow 500ms cubic-bezier(0.2, 0.65, 0.3, 0.9);
-}
-.community-card:hover { text-decoration: none; transform: translateY(-4px); box-shadow: var(--shadow-card-hover); }
-.community-card-icon { width: 44px; height: 44px; border-radius: 13px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: var(--aqua-soft); color: var(--navy); }
-.community-card-name { flex: 1; min-width: 0; font-family: var(--font-heading); font-weight: 600; font-size: 1.02rem; line-height: 1.25; }
-.community-card-arrow { color: rgba(var(--navy-rgb), 0.35); flex-shrink: 0; transition: transform 400ms cubic-bezier(0.2, 0.65, 0.3, 0.9), color 300ms ease; }
-.community-card:hover .community-card-arrow { color: var(--ocean); transform: translate(2px, -2px); }
+/* Communities: plain text links ------------------------------------------ */
+.chapter--short { padding: clamp(3.5rem, 7vw, 5.5rem) 0; }
+.community-list { display: flex; flex-wrap: wrap; gap: 0.5rem 2rem; font-family: var(--font-heading); font-size: clamp(1.1rem, 1.8vw, 1.35rem); font-weight: 600; }
+.community-list a { color: var(--navy); text-decoration: underline; text-decoration-color: rgba(var(--navy-rgb), 0.3); text-underline-offset: 0.2em; }
+.community-list a:hover { text-decoration-color: var(--navy); }
 
 /* Action: closing CTA ------------------------------------------------------ */
 .cta-chapter {
@@ -232,8 +203,8 @@
 /* Reduced motion: final states, no loops ---------------------------------- */
 @media (prefers-reduced-motion: reduce) {
   .now-pulse { animation: none; }
-  .accordion-slice, .bento-card, .bento-repo, .community-card { transition: none; }
-  .bento-metrics:hover, .bento-repo:hover, .community-card:hover { transform: none; }
+  .bento-card, .bento-repo { transition: none; }
+  .bento-metrics:hover, .bento-repo:hover { transform: none; }
 }
 
 /* Shared with projects.html: project + journal cards -------------------- */

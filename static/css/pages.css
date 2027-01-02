@@ -1,29 +1,21 @@
 /* Shared chrome for interior pages (journal, projects, events, links,
    resume, about, resources) — anything not specific to the home page. */
 
-/* Page hero: same water as the home hero (base.css), pulled up under
-   the floating nav pill, with a wide balanced title (2-3 lines max at
-   desktop) and a gentle CSS entrance. .hero-fade elements (resume)
-   keep their own JS stagger, so they're excluded from the CSS one. */
+/* Page header: a short, straight aqua band with the page title and one
+   line under it. No wave (that is the home page's), no entrance motion. */
 .page-hero {
   position: relative;
-  overflow: hidden;
-  isolation: isolate;
-  margin-top: -5.25rem;
-  padding: calc(5.25rem + clamp(3.5rem, 8vw, 6.5rem)) 0 clamp(5.5rem, 12vw, 10rem);
+  padding: clamp(2.25rem, 5vw, 3.5rem) 0 clamp(2rem, 4vw, 3rem);
 }
 .page-hero h1 {
-  font-size: clamp(2.3rem, 5vw, 4.2rem);
-  letter-spacing: -0.03em;
-  line-height: 1.05;
+  font-size: clamp(2rem, 4vw, 3rem);
+  letter-spacing: -0.02em;
+  line-height: 1.1;
   max-width: 28ch;
-  margin-bottom: 1.25rem;
+  margin-bottom: 0.6rem;
   text-wrap: balance;
 }
-.page-hero p { color: var(--navy); font-size: clamp(1.05rem, 1.4vw, 1.2rem); }
-.page-hero h1:not(.hero-fade), .page-hero p:not(.hero-fade) { animation: page-rise 900ms cubic-bezier(0.2, 0.65, 0.3, 0.9) both; }
-.page-hero p:not(.hero-fade) { animation-delay: 120ms; }
-@keyframes page-rise { from { opacity: 0; transform: translateY(24px); } }
+.page-hero p { color: var(--navy); font-size: clamp(1rem, 1.3vw, 1.1rem); max-width: 60ch; margin: 0; }
 
 /* Interior chapters: roomier sections, bigger balanced headings, softer
    cards with a slower, deeper hover lift. */
@@ -32,26 +24,20 @@
 .section .card { border-radius: 18px; }
 .section .card--hover { transition: transform 600ms cubic-bezier(0.2, 0.65, 0.3, 0.9), box-shadow 600ms cubic-bezier(0.2, 0.65, 0.3, 0.9); }
 .section .card--hover:hover { transform: translateY(-6px); box-shadow: 0 24px 48px -18px rgba(var(--navy-rgb), 0.3); }
-.accordion + .accordion { margin-top: 0.85rem; }
-.section .accordion { min-height: 280px; }
 .dashboard-bento .beta-card { display: flex; flex-direction: column; justify-content: center; }
 
-/* Journal: newest post as a wide feature card ------------------------------ */
-.journal-feature {
-  position: relative; overflow: hidden; isolation: isolate;
-  display: flex; flex-direction: column; gap: 0.75rem;
-  padding: clamp(1.75rem, 4vw, 3rem); margin-bottom: 1.25rem;
-  border-radius: 22px; background: var(--aqua); color: var(--navy);
-  transition: transform 600ms cubic-bezier(0.2, 0.65, 0.3, 0.9), box-shadow 600ms ease;
+/* Projects: the first project large, then the plain list (base.css). */
+.project-feature {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem;
+  padding: clamp(1.75rem, 4vw, 3rem); margin-bottom: clamp(2.5rem, 5vw, 3.5rem);
+  background: var(--sand); border-left: 6px solid var(--aqua);
 }
-.journal-feature:hover { text-decoration: none; transform: translateY(-4px); box-shadow: 0 30px 60px -24px rgba(var(--navy-rgb), 0.35); }
-.journal-feature-meta { display: flex; gap: 1rem; font-size: 0.8rem; }
-.journal-feature-meta span:first-child { font-weight: 600; }
-.journal-feature h2 { font-size: clamp(1.6rem, 3.4vw, 2.6rem); letter-spacing: -0.02em; margin: 0; max-width: 26ch; text-wrap: balance; }
-.journal-feature p { max-width: 62ch; margin: 0; }
-.journal-feature-cta { display: inline-flex; align-items: center; gap: 0.4rem; margin-top: 0.5rem; font-family: var(--font-heading); font-weight: 600; color: var(--navy); }
-.journal-feature-cta svg { transition: transform var(--transition-base); }
-.journal-feature:hover .journal-feature-cta svg { transform: translateX(4px); }
+.project-feature h2 { font-size: clamp(1.8rem, 3.6vw, 2.75rem); letter-spacing: -0.02em; margin: 0.5rem 0 0.75rem; overflow-wrap: anywhere; }
+.project-feature p { font-size: 1.1rem; max-width: 60ch; }
+.project-feature .btn { margin-top: 0.5rem; }
+.project-feature-shot { margin: 0; }
+.project-feature-shot img { width: 100%; height: auto; border: 1px solid rgba(var(--navy-rgb), 0.12); }
+.list-heading { font-size: 1.1rem; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 0.75rem; }
 
 /* Dashboard: aqua stats tile + gapless 2-col chart bento ------------------- */
 .stats-strip--tile {
@@ -126,8 +112,7 @@
 .closing-cta-actions .btn:hover svg { transform: translateX(3px); }
 
 @media (prefers-reduced-motion: reduce) {
-  .page-hero h1:not(.hero-fade), .page-hero p:not(.hero-fade) { animation: none; }
-  .section .card--hover:hover, .journal-feature:hover { transform: none; }
+  .section .card--hover:hover { transform: none; }
 }
 /* One-sentence subtitle under a page title. Sized so the whole sentence
    fits on a single line inside the container on desktop; wraps normally on
@@ -443,10 +428,7 @@
 .story-stat-label { font-size: 0.88rem; color: rgba(var(--navy-rgb), 0.72); }
 @media (max-width: 600px) { .story-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem 1rem; } }
 .trip { position: relative; background: var(--aqua); padding-bottom: clamp(48px, 8vw, 120px); isolation: isolate; }
-.trip::after {
-  content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: clamp(48px, 8vw, 120px);
-  background: var(--shore) center / 100% 100% no-repeat;
-}
+/* No wave under the map: the wave is only on the home page. */
 .trip-stage { position: relative; overflow: hidden; }
 .trip-map { position: relative; width: 100%; aspect-ratio: 2450 / 920; }
 .trip-map img, .trip-map svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }

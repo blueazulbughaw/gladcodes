@@ -20,7 +20,7 @@
     <div class="stats-strip stats-strip--tile">
       {% for stat in stats %}
       <div class="stat-tile">
-        <span class="stat-value reveal" data-count-to="{{ stat.value }}" data-count-suffix="{{ stat.suffix }}">0{{ stat.suffix }}</span>
+        <span class="stat-value">{{ stat.value }}{{ stat.suffix }}</span>
         <div class="stat-label">{{ stat.label }}</div>
       </div>
       {% endfor %}
@@ -31,25 +31,25 @@
     {% if show.coding_hours or show.features or show.learning or github_activity or show.beta %}
     <div class="charts-grid dashboard-bento">
       {% if show.coding_hours %}
-      <div class="card chart-card reveal">
+      <div class="card chart-card">
         <h3>Coding hours per week</h3>
         <canvas id="codingHoursChart" height="220"></canvas>
       </div>
       {% endif %}
       {% if show.features %}
-      <div class="card chart-card reveal">
+      <div class="card chart-card">
         <h3>Features shipped per month</h3>
         <canvas id="featuresChart" height="220"></canvas>
       </div>
       {% endif %}
       {% if show.learning %}
-      <div class="card chart-card reveal">
+      <div class="card chart-card">
         <h3>Learning hours by skill</h3>
         <canvas id="learningChart" height="220"></canvas>
       </div>
       {% endif %}
       {% if github_activity %}
-      <div class="card chart-card reveal">
+      <div class="card chart-card">
         <h3>GitHub pushes per week</h3>
         <canvas id="githubActivityChart" height="220"></canvas>
         <p class="stat-label">
@@ -58,11 +58,11 @@
       </div>
       {% endif %}
       {% if show.beta %}
-      <div class="card chart-card beta-card reveal">
+      <div class="card chart-card beta-card">
         <h3>Beta users</h3>
         <div class="beta-progress-numbers">{{ beta_current|int }} <span>/ {{ beta_target|int }} target</span></div>
         <div class="progress-track">
-          <div class="progress-fill reveal" data-progress="{{ beta_pct }}"></div>
+          <div class="progress-fill" style="width: {{ beta_pct }}%"></div>
         </div>
         <p class="stat-label">{{ beta_pct }}% of the way to the beta target</p>
       </div>

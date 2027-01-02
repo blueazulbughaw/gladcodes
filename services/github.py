@@ -211,17 +211,15 @@ def compute_streak(days, today) -> int:
     return streak
 
 
-# `year` gives this calendar year's commit totals. `recent` (no from/to = the
-# past year) is only for the streak, so a streak running over New Year's Day
-# isn't cut off on Jan 1.
+# `recent` (no from/to) is the last 12 months: its commit totals are the
+# "GitHub commits in the last 12 months" counter, so the number doesn't drop
+# to zero every Jan 1, and its calendar gives the streak.
 CONTRIBUTIONS_QUERY = """
-query($login: String!, $from: DateTime!, $to: DateTime!) {
+query($login: String!) {
   user(login: $login) {
-    year: contributionsCollection(from: $from, to: $to) {
+    recent: contributionsCollection {
       totalCommitContributions
       restrictedContributionsCount
-    }
-    recent: contributionsCollection {
       contributionCalendar { weeks { contributionDays { date contributionCount } } }
     }
   }
@@ -233,10 +231,12 @@ def get_contribution_stats(username: str):
     """Return {"commits_this_year": int, "streak_days": int}, or None on any
     failure (callers keep their stored fallback numbers).
 
-    Uses the GraphQL API, which always needs a token: without GITHUB_TOKEN
-    this returns None without calling GitHub. commits_this_year adds
+    commits_this_year keeps its old key name but now counts the last 12
+    months (Glad, Jan 2027), so it doesn't reset on Jan 1. It adds
     restrictedContributionsCount, the private-repo activity GitHub only
-    reports as a count. Cached under stats:<username> like everything else.
+    reports as a count. Uses the GraphQL API, which always needs a token:
+    without GITHUB_TOKEN this returns None without calling GitHub. Cached
+    under stats:<username> like everything else.
     """
     if not username or not current_app.config.get("GITHUB_TOKEN"):
         return None
@@ -247,12 +247,7 @@ def get_contribution_stats(username: str):
         return cached
 
     now = datetime.now(timezone.utc)
-    start = datetime(now.year, 1, 1, tzinfo=timezone.utc)
-    variables = {
-        "login": username,
-        "from": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "to": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
-    }
+    variables = {"login": username}
     try:
         resp = requests.post(
             GITHUB_GRAPHQL_URL,
@@ -264,15 +259,14 @@ def get_contribution_stats(username: str):
         body = resp.json()
         if body.get("errors"):
             return None
-        user = body["data"]["user"]
-        year = user["year"]
+        recent = body["data"]["user"]["recent"]
         days = [
             day
-            for week in user["recent"]["contributionCalendar"]["weeks"]
+            for week in recent["contributionCalendar"]["weeks"]
             for day in week["contributionDays"]
         ]
         payload = {
-            "commits_this_year": int(year["totalCommitContributions"]) + int(year["restrictedContributionsCount"]),
+            "commits_this_year": int(recent["totalCommitContributions"]) + int(recent["restrictedContributionsCount"]),
             "streak_days": compute_streak(days, now.date()),
         }
     except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError):
