@@ -559,6 +559,54 @@ def change_task(task_id, year: int, day_text=None, text=None, minutes=None, remo
     return dict(target)
 
 
+POST_PREFIX = "GladCodes: "
+MAX_CAPTION = 4000
+POST_STEPS = ("Fill in anything between [ ] and change every line that isn't true for you.",
+              "Reply to the comments you get. None yet? Leave 5 kind ones on other people's posts.")
+
+
+def save_post(task_id, year: int, text, hook, show, caption=None, tags=None, pin=None) -> dict:
+    """Rewrite one planned GladCodes post (words, first line, what to film,
+    caption, hashtags, pinned comment) in planner_tasks itself, so the Planner
+    shows it as planned, not as an edit. Only tasks that are GladCodes posts.
+    Glad's ticks and own edits are left as they are."""
+    if not isinstance(task_id, str) or not KEY_RE.match(task_id):
+        raise PlannerError("id must be a task id from get_planner_tasks")
+    text = _text(text, "text")
+    if not text.startswith(POST_PREFIX):
+        text = POST_PREFIX + text
+    hook, show = _text(hook, "hook"), _text(show, "show")
+    caption = "" if caption is None else _text(caption, "caption", MAX_CAPTION)
+    tags = None if tags is None else _text(tags, "tags")
+    pin = None if pin is None else _text(pin, "pin")
+    rows = query("SELECT variant, data FROM planner_tasks WHERE plan_year = %s AND task_id = %s", (year, task_id))
+    if not rows:
+        raise PlannerError(f"No planner task with id {task_id}")
+    changed = []
+    for row in rows:
+        data = json.loads(row["data"])
+        if data.get("a") != "N" or not str(data.get("t", "")).startswith(POST_PREFIX):
+            raise PlannerError("only GladCodes posts can be changed this way")
+        cap = {"topic": text[len(POST_PREFIX):], "hook": hook, "show": show, "cap": caption}
+        if pin:
+            cap["pin"] = pin
+        data.update(t=text, cap=cap)
+        if tags is not None:
+            data["tags"] = tags
+        where = data.get("where") or "GladCodes"
+        data["how"] = ["Make it: " + show, 'Put this on the first slide or first second: "' + hook + '"',
+                       POST_STEPS[0], "Tap Copy, paste, and post it here: " + where + "."] + \
+                      (["Pin this as your first comment: " + pin] if pin else []) + [POST_STEPS[1]]
+        stored = json.dumps(data, ensure_ascii=False, sort_keys=True)
+        if len(stored.encode("utf-8")) > MAX_TASK_BYTES:
+            raise PlannerError("the post is too big")
+        changed.append((stored, year, task_id, row["variant"]))
+    with transaction() as cursor:
+        cursor.executemany("UPDATE planner_tasks SET data = %s WHERE plan_year = %s AND task_id = %s AND variant = %s",
+                           changed)
+    return {"text": text}
+
+
 def days_between(start: date, end: date):
     day = start
     while day <= end:

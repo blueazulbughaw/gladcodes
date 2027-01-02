@@ -454,6 +454,66 @@ class ConnectorTests(unittest.TestCase):
             self.call("save_planner_task", {"remove": True})
 
 
+class PostTests(unittest.TestCase):
+    """save_gladcodes_post, with made-up posts only."""
+    POST = {"a": "N", "t": "GladCodes: Old words", "m": 20, "where": "@Made on Insta", "tags": "#old",
+            "cap": {"topic": "Old", "hook": "Old hook", "show": "Old show", "cap": "Old caption"}}
+
+    def save(self, rows, **kw):
+        from contextlib import contextmanager
+        cursor = FakeCursor()
+        cursor.executemany = lambda sql, rows: cursor.rows.extend(rows) or cursor.sql.append(sql)
+
+        @contextmanager
+        def tx():
+            yield cursor
+        with patch("services.planner.query", return_value=rows), patch("services.planner.transaction", tx):
+            got = planner.save_post("e0104", 2027, **kw)
+        return got, cursor
+
+    def test_rewrites_every_side_of_a_post(self):
+        rows = [{"variant": "W", "data": json.dumps(self.POST)}, {"variant": "S", "data": json.dumps(self.POST)}]
+        got, cursor = self.save(rows, text="New words", hook="New hook", show="A screen recording",
+                                caption="Hi there", tags="#gladcodes", pin="Say hi")
+        self.assertEqual(got, {"text": "GladCodes: New words"})
+        self.assertEqual([r[3] for r in cursor.rows], ["W", "S"])
+        data = json.loads(cursor.rows[0][0])
+        self.assertEqual(data["t"], "GladCodes: New words")
+        self.assertEqual(data["cap"], {"topic": "New words", "hook": "New hook", "show": "A screen recording",
+                                       "cap": "Hi there", "pin": "Say hi"})
+        self.assertEqual(data["tags"], "#gladcodes")
+        self.assertIn('"New hook"', data["how"][1])
+        self.assertIn("@Made on Insta", data["how"][3])
+        self.assertEqual(data["m"], 20)
+        self.assertIn("UPDATE planner_tasks", cursor.sql[0])
+
+    def test_no_caption_keeps_tags(self):
+        got, cursor = self.save([{"variant": "", "data": json.dumps(self.POST)}],
+                                text="GladCodes: Topic", hook="Hook", show="Show")
+        data = json.loads(cursor.rows[0][0])
+        self.assertEqual(data["cap"]["cap"], "")
+        self.assertNotIn("pin", data["cap"])
+        self.assertEqual(data["tags"], "#old")
+
+    def test_only_gladcodes_posts(self):
+        other = dict(self.POST, t="Genri Labs: tip")
+        for rows in ([], [{"variant": "", "data": json.dumps(other)}],
+                     [{"variant": "", "data": json.dumps(dict(self.POST, a="M"))}]):
+            with self.assertRaises(planner.PlannerError):
+                self.save(rows, text="x", hook="y", show="z")
+        with self.assertRaises(planner.PlannerError):
+            planner.save_post("../x", 2027, "x", "y", "z")
+
+    def test_connector_tool(self):
+        from services import mcp_server
+        with patch("services.planner.save_post", return_value={"text": "GladCodes: x"}) as save:
+            got = mcp_server.call_tool("save_gladcodes_post", {"id": "i0101", "text": "x", "hook": "h", "show": "s"},
+                                       date(2027, 1, 2))
+        self.assertEqual(got, {"saved": True, "id": "i0101", "text": "GladCodes: x"})
+        save.assert_called_once_with("i0101", 2027, "x", "h", "s", None, None, None)
+        self.assertIn("save_gladcodes_post", [t["name"] for t in mcp_server.TOOLS])
+
+
 # ---------- goals, repeating tasks and declarations (made-up content only) ----------
 
 def _setup(**changes):

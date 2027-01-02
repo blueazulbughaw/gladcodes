@@ -276,9 +276,12 @@
         h += '<span class="where"><b>Why this post:</b> ' + esc(t.aim[0]) + ". " + esc(t.aim[1]) + "." +
           (t.cap ? "<br><b>Topic:</b> " + esc(t.cap.topic) + "<br><b>First line on screen:</b> " + esc(t.cap.hook) + "<br><b>What to show:</b> " + esc(t.cap.show) : "") + "</span>";
       }
-      if (t.cap && !t.ed) {
+      if (t.cap && t.cap.cap && !t.ed) {
         h += '<details class="how" open><summary>Caption</summary><p class="capt">' + esc(t.cap.cap) +
           '</p><button type="button" class="txt" data-tags="' + esc(t.cap.cap + "\n\n" + t.tags) + '">Copy caption and hashtags</button></details>';
+      }
+      if (t.cap && t.cap.pin && !t.ed) {
+        h += '<span class="where"><b>First comment, pin it:</b> ' + esc(t.cap.pin) + ' <button type="button" class="txt" data-tags="' + esc(t.cap.pin) + '">Copy</button></span>';
       }
       if (t.tags && !t.ed) {
         h += '<span class="where"><b>Hashtags:</b> <span class="tg">' + esc(t.tags) + '</span> <button type="button" class="txt" data-tags="' + esc(t.tags) + '">Copy</button></span>';
