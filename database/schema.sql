@@ -1268,3 +1268,18 @@ CREATE TABLE IF NOT EXISTS declarations (
     created_at DATETIME NOT NULL,
     updated_at DATETIME NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Shoot plans ("How to film it") on GladCodes and Genri Labs posts in the
+-- Planner (services/shoot_plans.py, by request Jan 2027). Content, so nothing
+-- is seeded here: plans arrive through the connector or scripts/load_shoot_plans.py.
+-- plan_key = "YYYY-MM-DD|brand", or "id:<task_id>" for a day with two posts.
+CREATE TABLE IF NOT EXISTS planner_shoot_plans (
+    plan_year SMALLINT NOT NULL,
+    plan_key VARCHAR(80) NOT NULL,
+    post_day DATE NOT NULL,
+    brand VARCHAR(12) NOT NULL,
+    task_id VARCHAR(64) NULL,
+    data MEDIUMTEXT NOT NULL,
+    updated_at DATETIME NOT NULL,
+    PRIMARY KEY (plan_year, plan_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

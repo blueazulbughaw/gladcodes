@@ -10,7 +10,7 @@ import json
 
 from flask import Response, jsonify, redirect, render_template, request, url_for
 
-from services import planner, planner_goals
+from services import planner, planner_goals, shoot_plans
 
 from . import admin_bp
 from .checkin import local_today
@@ -140,7 +140,8 @@ def planner_tasks():
     year = _year()
     goals = planner_goals.goals(year)
     return _no_store(jsonify({"year": year, "tasks": planner.load_tasks(year), "extra": planner_goals.extras(year),
-                              "goals": goals, "areas": planner_goals.areas(goals)}))
+                              "goals": goals, "areas": planner_goals.areas(goals),
+                              "shoot": shoot_plans.plans_for(year)}))
 
 
 @admin_bp.route("/planner/tasks", methods=["POST"])

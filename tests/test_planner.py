@@ -378,9 +378,11 @@ class TaskPageTests(unittest.TestCase):
 
     def test_tasks_endpoints(self):
         with patch("services.planner.load_tasks", return_value=[{"id": "a1", "v": "", "d": "2027-01-01", "t": {"t": "x"}}]), \
-             patch("services.planner_goals.extras", return_value={"add": [], "over": {}}):
+             patch("services.planner_goals.extras", return_value={"add": [], "over": {}}), \
+             patch("services.shoot_plans.plans_for", return_value={"2027-01-01|gladcodes": {"date": "2027-01-01"}}):
             got = self.client.get("/gc-admin/planner/tasks").get_json()
         self.assertEqual(got["tasks"][0]["id"], "a1")
+        self.assertEqual(got["shoot"], {"2027-01-01|gladcodes": {"date": "2027-01-01"}})
         self.assertEqual((got["year"], got["goals"], got["extra"]), (2027, [], {"add": [], "over": {}}))
         payload = json.dumps({"working": {}, "search": {}}).encode()
         with patch("services.planner.import_tasks", return_value=7) as imp:

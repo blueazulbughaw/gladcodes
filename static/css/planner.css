@@ -96,6 +96,42 @@
 .pl .how summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: 0.9rem; padding: 0.55rem 0; }
 .pl .how ol { margin: 0 0 0.4rem; font-size: 0.95rem; }
 .pl .fin { font-size: 0.9rem; color: var(--pl-soft); }
+/* "How to film it" (shoot plans): closed until tapped; tables turn into cards on phones. */
+.pl .film h4 { font-size: 0.95rem; margin: 0.8rem 0 0.3rem; }
+.pl .film .fmeta { font-size: 0.9rem; color: var(--pl-soft); margin: 0 0 0.2rem; }
+.pl .film p, .pl .film ul { font-size: 0.95rem; }
+.pl div.t .film strong.kw { display: inline; color: var(--ocean); font-weight: 700; }
+.pl .film code { background: var(--aqua-soft); border-radius: 4px; padding: 0 4px; font-size: 0.9em; overflow-wrap: anywhere; }
+.pl .ft { font-size: 0.9rem; }
+.pl .ft th, .pl .ft td { text-align: left; vertical-align: top; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--aqua-soft); }
+.pl .ft th { font-weight: 600; background: var(--sand); }
+.pl .ft td small { display: block; color: var(--pl-soft); font-size: 0.8rem; }
+.pl .gp { background: var(--sand); border-radius: 8px; padding: 0.5rem 0.65rem; margin: 0.4rem 0; font-size: 0.9rem; }
+.pl .gp pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; font-size: 0.9rem; margin: 0.35rem 0; user-select: all; }
+@media (max-width: 640px) {
+  .pl .ft thead { display: none; }
+  .pl .ft, .pl .ft tbody, .pl .ft tr, .pl .ft td { display: block; width: 100%; }
+  .pl .ft tr { background: var(--card); border: 1px solid var(--aqua-soft); border-radius: 10px; padding: 0.35rem 0.6rem; margin: 0 0 0.5rem; }
+  .pl .ft td { border: 0; padding: 0.2rem 0; }
+  .pl .ft td.e { display: none; }
+  .pl .ft td::before { content: attr(data-h); display: block; font-size: 0.75rem; font-weight: 600; color: var(--pl-soft); }
+  /* The timed table: time, part and clip on one line, then the words, voice and sound. */
+  .pl .ft.timed tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 45%); column-gap: 0.6rem; }
+  .pl .ft.timed .tm { white-space: nowrap; }
+  .pl .ft.timed td { grid-column: 1 / -1; }
+  .pl .ft.timed td:first-child { grid-column: 1; font-weight: 700; color: var(--accent); }
+  .pl .ft.timed td:first-child small { display: inline; margin-left: 0.4rem; font-weight: 600; }
+  .pl .ft.timed td:nth-child(2) { grid-column: 2; font-weight: 600; text-align: right; }
+  .pl .ft.timed td:first-child::before { content: none; }
+  .pl .ft.timed td:nth-child(2)::before { content: attr(data-h) " "; display: inline; font-size: inherit; }
+  /* Clips, photos and slides: the letter as a badge, then what to film, then the angle, no labels. */
+  .pl .ft.clips tr { display: grid; grid-template-columns: 1.3rem minmax(0, 1fr); column-gap: 0.5rem; }
+  .pl .ft.clips td::before { content: none; }
+  .pl .ft.clips td:first-child { grid-row: span 2; font-weight: 700; color: var(--accent); }
+  .pl .ft.clips td:nth-child(3) { color: var(--pl-soft); font-size: 0.85rem; }
+  .pl .ft.words td:nth-child(3) { color: inherit; font-size: 0.9rem; }
+  .pl .ft.clips td:nth-child(3)::before { content: attr(data-h) ": "; display: inline; font-size: inherit; color: inherit; }
+}
 .pl .ed { display: grid; gap: 0.6rem; grid-column: 1 / -1; }
 .pl .bar { height: 12px; background: var(--aqua-soft); border-radius: 6px; overflow: hidden; }
 .pl .bar i { display: block; height: 100%; background: var(--accent); }

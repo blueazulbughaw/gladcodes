@@ -12,7 +12,8 @@ save_praise_report, save_grateful, link_answer, update_desire, close_door.
 Prayer Cards tools (services/prayer_cards.py): get_prayer_cards,
 save_card_verses, save_prayer_card, mark_cards_prayed (no tool deletes a card).
 Planner tools (services/planner.py): get_planner_tasks, save_planner_task,
-save_gladcodes_post (rewrites a planned GladCodes post in planner_tasks itself)
+save_gladcodes_post (rewrites a planned GladCodes post in planner_tasks itself),
+save_shoot_plans (services/shoot_plans.py: "How to film it" on GladCodes and Genri Labs posts)
 (changes go in the planner's own "edits" document, like its edit box, so a
 removed planned task can always be put back with restore).
 
@@ -33,10 +34,10 @@ from datetime import date
 from flask import current_app
 
 from config import Config
-from services import devotion, faithfulness, jobs, planner, planner_goals, prayer_cards, reminders, resume_sources, trivia
+from services import devotion, faithfulness, jobs, planner, planner_goals, prayer_cards, reminders, resume_sources, shoot_plans, trivia
 
 SERVER_NAME = "glad-codes-devotions"
-SERVER_VERSION = "1.7.0"
+SERVER_VERSION = "1.8.0"
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 
 PRAISE_VS_THANKS = (
@@ -104,7 +105,9 @@ INSTRUCTIONS = (
     "get_planner_tasks reads a day or a range; save_planner_task adds one of her own, or changes a task's words, "
     "minutes or day, or removes it. Change only what she asks, keep her wording, and for many changes at once "
     "(like every Saturday) say what you'll change and wait for her yes. save_gladcodes_post rewrites a planned "
-    "GladCodes post (first line, what to film, caption, hashtags) when she changes her posting plan."
+    "GladCodes post (first line, what to film, caption, hashtags) when she changes her posting plan. "
+    "save_shoot_plans saves the \"How to film it\" plan shown on a GladCodes or Genri Labs post (set up, clips, the "
+    "timed edit table, slides or photos, Gemini prompts, posting steps), by the post's date and brand."
 )
 
 _DATE = {"type": "string", "format": "date",
@@ -716,7 +719,37 @@ TOOLS += [
                         "idempotentHint": True, "openWorldHint": False},
     },
 ]
-PLANNER_TOOLS = ("get_planner_tasks", "save_planner_task", "save_gladcodes_post")
+_ROWS = {"type": "array", "maxItems": shoot_plans.MAX_ITEMS, "items": {"type": "object"}}
+_LINES = {"type": "array", "maxItems": shoot_plans.MAX_ITEMS, "items": {"type": "string"}}
+TOOLS += [
+    {
+        "name": "save_shoot_plans",
+        "title": "Save \"How to film it\" plans on Planner posts",
+        "description": "Add or replace the shoot plan shown as \"How to film it\" on GladCodes and Genri Labs posts in "
+                       "the Planner, one object per post, matched by date + brand (or task_id when a day has two posts "
+                       "of one brand). Same shape as the video guide's month files: clips [{clip, film, angle}], edit "
+                       "[{section, time, clip, words, voice, sound}] (the timed table), photos [{n, shoot, words}], "
+                       "slides [{n, picture, words}], gemini [{id, title, prompt}] (full prompt text). In words, "
+                       "**bold** is the key word, \" / \" a new line, `backticks` code. All are checked first; one bad "
+                       "plan saves none. Only plans Glad asked for.",
+        "inputSchema": {"type": "object", "properties": {
+            "plans": {"type": "array", "minItems": 1, "maxItems": shoot_plans.MAX_PLANS, "items": {
+                "type": "object", "properties": {
+                    "date": {"type": "string", "format": "date"},
+                    "brand": {"type": "string", "enum": list(shoot_plans.BRANDS)},
+                    "task_id": {"type": "string"},
+                    "type": {"type": "string"}, "format": {"type": "string"}, "hook": {"type": "string"},
+                    "length": {"type": "string"}, "build": {"type": "string"}, "face": {"type": ["string", "null"]},
+                    "setup": _LINES, "endings": _LINES, "notes": _LINES, "post": _LINES,
+                    "clips": _ROWS, "edit": _ROWS, "photos": _ROWS, "slides": _ROWS,
+                    "gemini": {"type": "array", "maxItems": shoot_plans.MAX_ITEMS, "items": {"type": ["object", "string"]}},
+                }, "required": ["date", "brand"]}},
+        }, "required": ["plans"], "additionalProperties": False},
+        "annotations": {"title": "Save shoot plans", "readOnlyHint": False, "destructiveHint": False,
+                        "idempotentHint": True, "openWorldHint": False},
+    },
+]
+PLANNER_TOOLS = ("get_planner_tasks", "save_planner_task", "save_gladcodes_post", "save_shoot_plans")
 
 
 class RpcError(Exception):
@@ -1011,7 +1044,9 @@ def _plan_day(value, default, name="date"):
 
 
 def _planner_tool(name, args, today):
-    """Planner tools; all data access is services/planner.py."""
+    """Planner tools; all data access is services/planner.py (shoot plans: services/shoot_plans.py)."""
+    if name == "save_shoot_plans":
+        return shoot_plans.save_plans(args.get("plans"))
     if name == "get_planner_tasks":
         start = _plan_day(args.get("date"), max(today, date(planner.FIRST_YEAR, 1, 1)))
         end = _plan_day(args.get("end_date"), start, "end_date")
@@ -1080,7 +1115,7 @@ def _dispatch(method, params, today_fn):
             return _tool_result(call_tool(name, params.get("arguments") or {}, today_fn()))
         except (devotion.DevotionError, trivia.TriviaError, jobs.JobError,
                 faithfulness.FaithError, resume_sources.SourceError, prayer_cards.CardError,
-                planner.PlannerError) as err:
+                planner.PlannerError, shoot_plans.PlanError) as err:
             return _tool_result(str(err), is_error=True)
     raise RpcError(-32601, f"Method not found: {method}")
 
