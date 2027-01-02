@@ -130,22 +130,32 @@ main { overflow-x: clip; max-width: 100%; }  /* no sideways scroll from off-scre
 .badge--experimental { background: rgba(231, 169, 60, 0.16); color: #9a6c14; }
 .badge--launched { background: rgba(59, 165, 93, 0.16); color: var(--success); }
 
-/* Header: a plain full-width bar that stays at the top. On phones the
-   links drop down as a full-width panel under it. */
+/* Nav: floating glass pill ---------------------------------------------
+   Sticky a little below the top edge, detached from the page. On phones
+   the links drop down as a rounded panel under the pill. */
 .nav {
   position: sticky;
-  top: 0;
+  top: 0.75rem;
   z-index: 50;
-  background: var(--cream);
-  border-bottom: 1px solid rgba(var(--navy-rgb), 0.1);
+  padding: 0 var(--space-sm);
+  margin-top: 0.75rem;
+  pointer-events: none;  /* only the pill itself is clickable */
 }
 .nav .container {
   position: relative;
+  pointer-events: auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-md);
-  min-height: 4.25rem;
+  max-width: calc(var(--container-max) - 2 * var(--space-md));
+  padding: 0.5rem 0.5rem 0.5rem 1.25rem;
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(16px) saturate(1.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: var(--radius-pill);
+  box-shadow: 0 10px 30px -12px rgba(var(--navy-rgb), 0.25), inset 0 0 0 1px rgba(var(--navy-rgb), 0.04);
 }
 .nav-logo {
   font-family: var(--font-heading);
@@ -175,12 +185,12 @@ main { overflow-x: clip; max-width: 100%; }  /* no sideways scroll from off-scre
   color: var(--navy);
   font-weight: 500;
   font-size: 0.92rem;
-  padding: 0.45rem 0.7rem;
-  border-bottom: 2px solid transparent;
-  transition: color var(--transition-fast), border-color var(--transition-fast);
+  padding: 0.45rem 0.8rem;
+  border-radius: var(--radius-pill);
+  transition: background var(--transition-fast), color var(--transition-fast);
 }
-.nav-links a:hover { color: var(--ocean); text-decoration: none; }
-.nav-links a[aria-current="page"] { border-bottom-color: var(--navy); font-weight: 600; }
+.nav-links a:hover { color: var(--ocean); background: rgba(var(--tint-rgb), 0.08); text-decoration: none; }
+.nav-links a[aria-current="page"] { background: rgba(var(--tint-rgb), 0.12); font-weight: 600; }
 .nav-right {
   display: flex;
   align-items: center;
@@ -213,20 +223,21 @@ main { overflow-x: clip; max-width: 100%; }  /* no sideways scroll from off-scre
     flex-direction: column;
     align-items: stretch;
     position: absolute;
-    top: 100%;
+    top: calc(100% + 0.5rem);
     left: 0;
     right: 0;
-    background: var(--cream);
-    padding: 0.5rem var(--space-md) 1rem;
-    gap: 0;
-    border-bottom: 1px solid rgba(var(--navy-rgb), 0.1);
-    box-shadow: 0 16px 24px -16px rgba(var(--navy-rgb), 0.25);
+    background: rgba(255, 253, 248, 0.97);
+    backdrop-filter: blur(16px);
+    padding: 0.5rem;
+    gap: 0.15rem;
+    border-radius: 20px;
+    border: 1px solid rgba(var(--navy-rgb), 0.08);
+    box-shadow: 0 20px 40px -12px rgba(var(--navy-rgb), 0.3);
   }
-  .nav.is-open .nav-links a { padding: 0.8rem 0; border-bottom: 1px solid rgba(var(--navy-rgb), 0.08); }
-  .nav.is-open .nav-links a[aria-current="page"] { border-bottom-color: rgba(var(--navy-rgb), 0.08); box-shadow: inset 3px 0 0 var(--navy); padding-left: 0.75rem; }
+  .nav.is-open .nav-links a { padding: 0.75rem 1rem; }
 }
 @media (max-width: 420px) {
-  .nav .container { padding: 0 1rem; gap: 0.5rem; }
+  .nav .container { padding-left: 1rem; gap: 0.5rem; }
   .nav-right .btn { padding: 0.55rem 0.95rem; font-size: 0.85rem; }
 }
 
