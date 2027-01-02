@@ -1,9 +1,11 @@
-/* 2027 Planner in the site's colours (by request: "the same colours as
-   glad.codes", not the planner's burgundy and cream). Loaded inside the
-   planner's shadow root after the planner's own styles, so these win. The
-   site tokens (--navy, --aqua, ...) reach in from the page; the planner's own
-   variable names are mapped onto them here. Beach look, never dark: aqua is
-   a background with navy text, buttons and accents are dark blue. */
+/* The Planner's colours (by request: "the same colours as glad.codes"; the
+   planner file was made in burgundy and cream). planner-host.js takes the
+   file's own colours out and puts this in its shadow root before anything is
+   drawn, so this file is the only place the planner's colours come from and
+   no other colour ever shows first. The site tokens (--navy, --aqua, ...)
+   reach in from the page; the planner's own variable names are set here.
+   Beach look, never dark: aqua is a background with navy text, buttons and
+   accents are dark blue. */
 :host {
   --bg: var(--sand);
   --card: #FFFFFF;
@@ -41,8 +43,19 @@ button, .btn { border-color: #B9D3D6; }
 input, select, textarea { border-color: #B9D3D6; }
 .card, .day { box-shadow: 0 4px 20px rgba(26, 46, 68, .06); }
 .bar { background: var(--aqua-soft); }
+
+/* Goal tags: one soft colour per area, always with navy text. Areas added on
+   the site (planner_goals) bring their own colour, set by planner-host.js. */
+.tag { background: var(--aqua-soft); color: var(--navy); }
+.tag.F { background: #FBEBC0; }
+.tag.M { background: #DDEFD9; }
+.tag.G { background: #DFE5EE; }
+.tag.L { background: #F9DCE6; }
+.tag.N { background: #BFE6E7; }
+.tag.V { background: #CFE4F7; }
 .tag.W, .tag.R { background: #E6ECEF; }
 .tag.C { background: #E3E6F2; }
+
 .mg a.p { background: var(--aqua-soft); }
 .mg a.f { background: var(--aqua); }
 

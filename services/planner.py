@@ -1,4 +1,4 @@
-"""2027 Planner (/gc-admin/planner): storage for the planner page.
+"""The yearly Planner (/gc-admin/planner): storage for the planner page.
 
 The planner itself is one HTML file Glad uploads (it holds private details,
 and this repo is public, so it never lives in the repo). This module only
@@ -21,6 +21,11 @@ ticks in "ticks", all keyed by task id, so the planner page, Today and
 Claude always agree. Uploading a new file clears the rows, so the next open
 sends the new file's tasks (edits and ticks stay).
 
+Years (by request Jan 2027, so 2028 reuses this build): the file, tasks, ticks
+and edits are kept per year (plan_year), because task ids only hold the month
+and day. Each year's key dates are in planner_years (year_info). Goals and
+repeating tasks added on top are services/planner_goals.py.
+
 Never log planner text.
 """
 import json
@@ -38,7 +43,8 @@ KEY_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 DEVOTION_TICK_RE = re.compile(r"^c\d{4}$")
 TICKS_KEY = "ticks"
 EDITS_KEY = "edits"
-YEAR = 2027
+FIRST_YEAR = 2027
+LAST_YEAR = 2100
 # The planner's job switch: which side of it a task belongs to.
 VARIANTS = {"working": "W", "search": "S"}
 FIELD_RE = re.compile(r"^[A-Za-z_]{1,16}$")
@@ -51,12 +57,33 @@ class PlannerError(ValueError):
     """Bad input; the message is safe to show."""
 
 
-def get_file():
-    """The uploaded planner as {"body", "updated_at"}, or None."""
-    return query_one("SELECT body, updated_at FROM planner_files WHERE name = %s", (FILE_NAME,))
+def clean_year(value, default: int) -> int:
+    """A planner year from a link or form, else the default."""
+    try:
+        year = int(value)
+    except (TypeError, ValueError):
+        return default
+    return year if FIRST_YEAR <= year <= LAST_YEAR else default
 
 
-def save_file(raw: bytes) -> None:
+def default_week2(year: int) -> date:
+    """Week 2 starts on the first Monday from January 8 (week 1 is every day before it)."""
+    day = date(year, 1, 8)
+    return day + timedelta(days=-day.weekday() % 7)
+
+
+def year_info(year: int) -> dict:
+    """{"week2_start", "job_start"} for a year."""
+    rows = query("SELECT week2_start, job_start FROM planner_years WHERE plan_year = %s", (year,))
+    return rows[0] if rows else {"week2_start": default_week2(year), "job_start": None}
+
+
+def get_file(year: int):
+    """The year's uploaded planner as {"body", "updated_at"}, or None."""
+    return query_one("SELECT body, updated_at FROM planner_files WHERE plan_year = %s AND name = %s", (year, FILE_NAME))
+
+
+def save_file(raw: bytes, year: int) -> None:
     if not raw:
         raise PlannerError("The file is empty.")
     if len(raw) > MAX_FILE_BYTES:
@@ -68,9 +95,9 @@ def save_file(raw: bytes) -> None:
     if "<script" not in text.lower() or "<html" not in text.lower():
         raise PlannerError("That doesn't look like the planner's .html file.")
     execute(
-        "INSERT INTO planner_files (name, body, updated_at) VALUES (%s, %s, %s) "
+        "INSERT INTO planner_files (plan_year, name, body, updated_at) VALUES (%s, %s, %s, %s) "
         "ON DUPLICATE KEY UPDATE body = VALUES(body), updated_at = VALUES(updated_at)",
-        (FILE_NAME, text, utc_now()),
+        (year, FILE_NAME, text, utc_now()),
     )
 
 
@@ -93,18 +120,18 @@ def clean_doc(key: str, data):
     return data
 
 
-def save_doc(key: str, data) -> None:
+def save_doc(key: str, data, year: int) -> None:
     data = clean_doc(key, data)
     execute(
-        "INSERT INTO planner_state (doc_key, data, updated_at) VALUES (%s, %s, %s) "
+        "INSERT INTO planner_state (plan_year, doc_key, data, updated_at) VALUES (%s, %s, %s, %s) "
         "ON DUPLICATE KEY UPDATE data = VALUES(data), updated_at = VALUES(updated_at)",
-        (key, json.dumps(data), utc_now()),
+        (year, key, json.dumps(data), utc_now()),
     )
 
 
-def load_docs() -> dict:
+def load_docs(year: int) -> dict:
     docs = {}
-    for row in query("SELECT doc_key, data FROM planner_state"):
+    for row in query("SELECT doc_key, data FROM planner_state WHERE plan_year = %s", (year,)):
         try:
             value = json.loads(row["data"])
         except ValueError:
@@ -138,7 +165,7 @@ def applied_by_day(year: int) -> dict:
 
 def merged_docs(year: int) -> dict:
     """Saved documents, with the devotion ticks filled in from the Devotions page."""
-    docs = load_docs()
+    docs = load_docs(year)
     ticks = {k: v for k, v in docs.get(TICKS_KEY, {}).items() if not DEVOTION_TICK_RE.match(k)}
     for day in devotion_days(year):
         ticks["c" + day[5:7] + day[8:10]] = 1
@@ -148,21 +175,30 @@ def merged_docs(year: int) -> dict:
 
 # ---------- tasks ----------
 
-def _year_day(value):
-    """A YYYY-MM-DD in the planner's year, or None."""
+def _year_day(value, year: int):
+    """A YYYY-MM-DD in that year, or None."""
     try:
         day = date.fromisoformat(str(value))
     except ValueError:
         return None
-    return day if day.year == YEAR else None
+    return day if day.year == year else None
 
 
-def tasks_ready() -> bool:
-    return query_one("SELECT task_id FROM planner_tasks LIMIT 1") is not None
+def plan_day(value):
+    """A YYYY-MM-DD in any planner year, or None."""
+    try:
+        day = date.fromisoformat(str(value))
+    except ValueError:
+        return None
+    return day if FIRST_YEAR <= day.year <= LAST_YEAR else None
 
 
-def clear_tasks() -> None:
-    execute("DELETE FROM planner_tasks")
+def tasks_ready(year: int) -> bool:
+    return query_one("SELECT task_id FROM planner_tasks WHERE plan_year = %s LIMIT 1", (year,)) is not None
+
+
+def clear_tasks(year: int) -> None:
+    execute("DELETE FROM planner_tasks WHERE plan_year = %s", (year,))
 
 
 def _clean_task(task):
@@ -183,7 +219,7 @@ def _clean_task(task):
     return task_id, text
 
 
-def import_tasks(payload) -> int:
+def import_tasks(payload, year: int) -> int:
     """Store the year the planner file worked out: {"working": {day: [task,
     ...]}, "search": {...}}, one list per day in the planner's order.
     Replaces whatever was there. Returns how many rows were stored."""
@@ -195,7 +231,7 @@ def import_tasks(payload) -> int:
             raise PlannerError("days must be an object")
         found = {}
         for day_text, tasks in days.items():
-            day = _year_day(day_text)
+            day = _year_day(day_text, year)
             if day is None or not isinstance(tasks, list):
                 raise PlannerError("bad day")
             for pos, task in enumerate(tasks):
@@ -219,16 +255,18 @@ def import_tasks(payload) -> int:
     if len(rows) > MAX_TASKS:
         raise PlannerError("too many tasks")
     with transaction() as cursor:
-        cursor.execute("DELETE FROM planner_tasks")
+        cursor.execute("DELETE FROM planner_tasks WHERE plan_year = %s", (year,))
         cursor.executemany(
-            "INSERT INTO planner_tasks (task_id, variant, day, pos, data) VALUES (%s, %s, %s, %s, %s)", rows)
+            "INSERT INTO planner_tasks (plan_year, task_id, variant, day, pos, data) VALUES (%s, %s, %s, %s, %s, %s)",
+            [(year,) + row for row in rows])
     return len(rows)
 
 
-def load_tasks() -> list:
+def load_tasks(year: int) -> list:
     """Every stored task for the planner page: {"id", "v", "d", "t"}."""
     out = []
-    for row in query("SELECT task_id, variant, day, pos, data FROM planner_tasks ORDER BY day, pos, variant"):
+    for row in query("SELECT task_id, variant, day, pos, data FROM planner_tasks WHERE plan_year = %s "
+                     "ORDER BY day, pos, variant", (year,)):
         try:
             data = json.loads(row["data"])
         except ValueError:
@@ -253,15 +291,15 @@ def _rank(task_id):
     return 4
 
 
-def week_of(day: date) -> int:
-    if day < date(YEAR, 1, 11):
+def week_of(day: date, week2_start: date) -> int:
+    if day < week2_start:
         return 1
-    return min(52, 2 + ((day - date(YEAR, 1, 1)).days - 10) // 7)
+    return min(52, 2 + (day - week2_start).days // 7)
 
 
-def is_working(day: date, docs: dict) -> bool:
+def is_working(day: date, docs: dict, job_start) -> bool:
     job = (docs.get("set") or {}).get("job") or "plan"
-    return job == "working" or (job == "plan" and day >= date(YEAR, 3, 1))
+    return job == "working" or (job == "plan" and job_start is not None and day >= job_start)
 
 
 def _number(value, default):
@@ -272,64 +310,81 @@ def _number(value, default):
     return int(number) if number else default
 
 
-def day_tasks(day: date, docs=None) -> list:
+def _stored_rows(day, moved_here):
+    sql = "SELECT task_id, variant, day, pos, data FROM planner_tasks WHERE plan_year = %s AND (day = %s"
+    params = [day.year, day]
+    if moved_here:
+        sql += " OR task_id IN (" + ", ".join(["%s"] * len(moved_here)) + ")"
+        params += moved_here
+    for row in query(sql + ") ORDER BY day, pos", tuple(params)):
+        try:
+            yield row["task_id"], row["variant"], row["day"], json.loads(row["data"])
+        except ValueError:
+            continue
+
+
+def _planned(day, docs, extra, job_start, moved_here) -> list:
+    """[(id, its own day, task)]: the planner's tasks for the right side of
+    the job switch (with replaced words) and the repeating ones."""
+    found = []
+    for task_id, variant, its_day, task in _stored_rows(day, moved_here):
+        side = "W" if is_working(its_day, docs, job_start) else "S"
+        if not variant or variant == side:
+            found.append((task_id, its_day, {**task, **extra["over"].get(task_id, {})}))
+    return found + [(x["id"], date.fromisoformat(x["d"]), x["t"]) for x in extra["add"]
+                    if x["d"] == day.isoformat() or x["id"] in moved_here]
+
+
+def day_tasks(day: date, docs=None, extra=None, info=None) -> list:
     """One day's tasks as the planner page shows them (edits, added tasks,
-    light weeks and the job switch applied), each with "done"."""
-    if day.year != YEAR:
-        return []
-    docs = merged_docs(YEAR) if docs is None else docs
+    repeating tasks, light weeks and the job switch applied), each with
+    "done". Pass docs, extra and info when asking for several days."""
+    from services import planner_goals
+
+    docs = merged_docs(day.year) if docs is None else docs
+    extra = planner_goals.extras(day.year) if extra is None else extra
+    info = year_info(day.year) if info is None else info
     edits = docs.get(EDITS_KEY) or {}
     changed = edits.get("e") if isinstance(edits.get("e"), dict) else {}
     added = edits.get("a") if isinstance(edits.get("a"), dict) else {}
     ticks = docs.get(TICKS_KEY) or {}
     iso = day.isoformat()
     moved_here = [k for k, e in changed.items() if isinstance(e, dict) and e.get("d") == iso and KEY_RE.match(k)]
-    sql = "SELECT task_id, variant, day, pos, data FROM planner_tasks WHERE day = %s"
-    params = [day]
-    if moved_here:
-        sql += " OR task_id IN (" + ", ".join(["%s"] * len(moved_here)) + ")"
-        params += moved_here
-    rows = query(sql + " ORDER BY day, pos", tuple(params))
 
     tasks = []
-    for row in rows:
-        side = "W" if is_working(row["day"], docs) else "S"
-        if row["variant"] and row["variant"] != side:
-            continue
-        try:
-            task = json.loads(row["data"])
-        except ValueError:
-            continue
-        target = row["day"]
-        edit = changed.get(row["task_id"])
+    for task_id, target, task in _planned(day, docs, extra, info["job_start"], moved_here):
+        edit = changed.get(task_id)
         if isinstance(edit, dict):
             if edit.get("h"):
                 continue
             task = dict(task, t=edit.get("t") or task.get("t"), m=edit.get("m") or task.get("m"), ed=1)
-            target = _year_day(edit.get("d")) or target
+            target = _year_day(edit.get("d"), day.year) or target
         if target == day:
-            tasks.append(dict(task, id=row["task_id"]))
-    for task_id, extra in added.items():
-        if isinstance(extra, dict) and extra.get("d") == iso:
-            tasks.append(dict(extra, m=_number(extra.get("m"), 15), f=extra.get("f") or "Done", id=task_id, mine=1))
+            tasks.append(dict(task, id=task_id))
+    for task_id, own in added.items():
+        if isinstance(own, dict) and own.get("d") == iso:
+            tasks.append(dict(own, m=_number(own.get("m"), 15), f=own.get("f") or "Done", id=task_id, mine=1))
     tasks.sort(key=lambda t: (-1 if t.get("faith") else 0, _rank(t["id"])))
-    for task in tasks:
-        task["done"] = bool(ticks.get(task["id"]))
-    if (docs.get("w%d" % week_of(day)) or {}).get("light"):
+    tasks = [dict(t, done=bool(ticks.get(t["id"]))) for t in tasks]
+    if (docs.get("w%d" % week_of(day, info["week2_start"])) or {}).get("light"):
         tasks = [t for t in tasks if t.get("key") or t.get("mine") or t["done"]]
     return tasks
 
 
-def set_tick(task_id: str, done: bool) -> None:
+def is_ticked(task_id: str, year: int) -> bool:
+    return bool((load_docs(year).get(TICKS_KEY) or {}).get(task_id))
+
+
+def set_tick(task_id: str, done: bool, year: int) -> None:
     """Tick or untick one task, the same tick the planner page shows."""
     if not isinstance(task_id, str) or not KEY_RE.match(task_id):
         raise PlannerError("bad task id")
-    ticks = load_docs().get(TICKS_KEY, {})
+    ticks = load_docs(year).get(TICKS_KEY, {})
     if done:
         ticks[task_id] = 1
     else:
         ticks.pop(task_id, None)
-    save_doc(TICKS_KEY, ticks)
+    save_doc(TICKS_KEY, ticks, year)
 
 
 # ---------- changes from the connector (same "edits" document as the page) ----------
@@ -349,8 +404,8 @@ def _minutes(value):
     return int(value)
 
 
-def _edits():
-    edits = load_docs().get(EDITS_KEY) or {}
+def _edits(year):
+    edits = load_docs(year).get(EDITS_KEY) or {}
     edits["e"] = edits.get("e") if isinstance(edits.get("e"), dict) else {}
     edits["a"] = edits.get("a") if isinstance(edits.get("a"), dict) else {}
     return edits
@@ -358,9 +413,9 @@ def _edits():
 
 def add_task(day_text, text, minutes=None, finish=None, area=None) -> str:
     """Add a task of Glad's own, like the planner's "Add a task". Returns its id."""
-    day = _year_day(day_text)
+    day = plan_day(day_text)
     if day is None:
-        raise PlannerError(f"date must be a day in {YEAR}, YYYY-MM-DD")
+        raise PlannerError(f"date must be a day from {FIRST_YEAR} on, YYYY-MM-DD")
     task = {"d": day.isoformat(), "t": _text(text, "text"), "m": _minutes(minutes) if minutes is not None else 15}
     if finish is not None:
         task["f"] = _text(finish, "finish")
@@ -368,12 +423,12 @@ def add_task(day_text, text, minutes=None, finish=None, area=None) -> str:
         if not isinstance(area, str) or not re.match(r"^[A-Z]$", area):
             raise PlannerError("area must be one capital letter, copied from a task of the same kind")
         task["a"] = area
-    edits = _edits()
+    edits = _edits(day.year)
     task_id = "u" + _base36(int(time.time() * 1000))
     while task_id in edits["a"]:
         task_id += "x"
     edits["a"][task_id] = task
-    save_doc(EDITS_KEY, edits)
+    save_doc(EDITS_KEY, edits, day.year)
     return task_id
 
 
@@ -386,28 +441,36 @@ def _base36(n):
     return out or "0"
 
 
-def change_task(task_id, day_text=None, text=None, minutes=None, remove=False, restore=False) -> dict:
+def _is_planned(task_id, year) -> bool:
+    """One of the planner's own tasks, or one of the repeating ones."""
+    from services import planner_goals
+
+    if query_one("SELECT task_id FROM planner_tasks WHERE plan_year = %s AND task_id = %s LIMIT 1", (year, task_id)):
+        return True
+    return any(x["id"] == task_id for x in planner_goals.extras(year)["add"])
+
+
+def change_task(task_id, year: int, day_text=None, text=None, minutes=None, remove=False, restore=False) -> dict:
     """Change one task's words, minutes or day, remove it, or put a planned
     task back the way the planner had it. Returns what is saved for it."""
     if not isinstance(task_id, str) or not KEY_RE.match(task_id):
         raise PlannerError("id must be a task id from get_planner_tasks")
-    edits = _edits()
+    edits = _edits(year)
     own = edits["a"].get(task_id)
-    planned = query_one("SELECT task_id FROM planner_tasks WHERE task_id = %s LIMIT 1", (task_id,))
-    if own is None and planned is None:
+    if own is None and not _is_planned(task_id, year):
         raise PlannerError(f"No planner task with id {task_id}")
     if remove:
         if own is not None:
             del edits["a"][task_id]
         else:
             edits["e"].setdefault(task_id, {})["h"] = 1
-        save_doc(EDITS_KEY, edits)
+        save_doc(EDITS_KEY, edits, year)
         return {"removed": True}
     if restore:
         if own is not None:
             raise PlannerError("restore is only for planned tasks; this one is Glad's own")
         edits["e"].pop(task_id, None)
-        save_doc(EDITS_KEY, edits)
+        save_doc(EDITS_KEY, edits, year)
         return {"restored": True}
     fields = {}
     if text is not None:
@@ -415,15 +478,15 @@ def change_task(task_id, day_text=None, text=None, minutes=None, remove=False, r
     if minutes is not None:
         fields["m"] = _minutes(minutes)
     if day_text is not None:
-        day = _year_day(day_text)
+        day = _year_day(day_text, year)
         if day is None:
-            raise PlannerError(f"date must be a day in {YEAR}, YYYY-MM-DD")
+            raise PlannerError(f"date must be a day in {year}, YYYY-MM-DD")
         fields["d"] = day.isoformat()
     if not fields:
         raise PlannerError("say what to change: text, minutes or date")
     target = own if own is not None else edits["e"].setdefault(task_id, {})
     target.update(fields)
-    save_doc(EDITS_KEY, edits)
+    save_doc(EDITS_KEY, edits, year)
     return dict(target)
 
 

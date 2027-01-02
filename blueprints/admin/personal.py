@@ -1,7 +1,7 @@
 """Personal dashboard (/gc-admin/me): the landing page after login. "Today"
-on top: shortcut tiles to each daily page, then today's 2027 Planner tasks as
-a plain list (by request Jan 2027: the Planner is the one list, Today is where
-the tasks get done; tapping a task is the planner's own tick),
+on top: shortcut tiles to each daily page, today's declarations
+(services/declarations.py), then today's Planner tasks as a plain list (by
+request Jan 2027: the Planner is the one list, Today is where the tasks get done; tapping a task is the planner's own tick),
 then collapsible sections matching the sidebar groups: Prayer & devotion
 (prayer streak, Bible progress), Mental wellbeing, Health & fitness, Growth,
 and App & reminders. Weekly (Sunday-Saturday) or monthly emoji/check grids
@@ -19,7 +19,7 @@ from flask import abort, current_app, jsonify, redirect, render_template, reques
 import pymysql
 
 from database.db import execute, query, query_one
-from services import devotion, planner, streaks, tracking
+from services import declarations, devotion, planner, streaks, tracking
 from services.github import configured_username, get_weekly_activity
 
 from . import admin_bp
@@ -179,10 +179,10 @@ def today_strip():
 def today_cards(today):
     """Today's planner tasks for the list, or None when the planner's
     tasks aren't on the site yet (the Planner page sends them once)."""
-    if today.year != planner.YEAR or not planner.tasks_ready():
+    if today.year < planner.FIRST_YEAR or not planner.tasks_ready(today.year):
         return None
-    docs = planner.merged_docs(planner.YEAR)
-    tasks = planner.day_tasks(today, docs)
+    # The declarations have their own card above the list (declaration_card).
+    tasks = [t for t in planner.day_tasks(today) if t["id"] != declarations.tick_id(today)]
     cards = [{
         "id": t["id"], "text": t.get("t") or "", "finish": t.get("f") or "", "minutes": t.get("m"),
         "done": t["done"],
@@ -190,6 +190,16 @@ def today_cards(today):
         "devotion": bool(planner.DEVOTION_TICK_RE.match(t["id"])),
     } for t in tasks]
     return {"cards": cards, "done": sum(1 for c in cards if c["done"]), "total": len(cards)}
+
+
+def declaration_card(today):
+    """Today's 3 declarations and their one "I read them" tick, or None when
+    the list is empty. Shown even before the planner's tasks are here."""
+    items = declarations.for_day(today)
+    if not items:
+        return None
+    tick_id = declarations.tick_id(today)
+    return {"title": declarations.TITLE, "items": items, "id": tick_id, "done": planner.is_ticked(tick_id, today.year)}
 
 
 @admin_bp.route("/me")
@@ -236,6 +246,7 @@ def personal_dashboard():
         grid=grid,
         today_items=today_strip(),
         today_cards=today_cards(today),
+        declaration_card=declaration_card(today),
         year_streaks=streaks.year_streaks(today),
         streak_categories=streaks.CATEGORIES,
         bible=devotion.bible_progress(),

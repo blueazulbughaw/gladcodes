@@ -31,5 +31,6 @@ from . import jobs_tailor  # noqa: E402,F401
 from . import trivia  # noqa: E402,F401
 from . import faithfulness  # noqa: E402,F401
 from . import planner  # noqa: E402,F401
+from . import declarations  # noqa: E402,F401
 from . import deploy  # noqa: E402,F401
 from . import prayer_cards  # noqa: E402,F401
