@@ -60,14 +60,17 @@ runs this only through Passenger (`passenger_wsgi.py`).
 - **Beach look, never dark** (by request, public site and admin): aqua water
   and white sand. No navy or dark sections. Aqua is a background only: put
   navy text on it, never white; buttons, links and accents are dark blue
-  (`--accent`), never green. Page
-  heroes end in the `--shore` wave (base.css), the footer in its own wave.
+  (`--accent`), never green. Only the home
+  hero ends in the `--shore` wave (base.css); inner pages have a short,
+  straight aqua header (by request, Jan 2027). The footer keeps its own wave.
   One exception, by request (Dec 2026): the **admin menu** (sidebar and phone
   drawer) is navy with white text, like WordPress's dark menu, and the current
   page is marked in aqua. Admin pages themselves stay light.
 - Cards: soft shadows, 12–16px radius.
-- Respect `prefers-reduced-motion`: disable fade-ins, hover lifts,
-  progress-bar fills, and count-up animations when set.
+- Public pages have **no scroll reveals, count-ups or entrance animations**
+  (by request, Jan 2027): content must show without JavaScript and nothing
+  may start hidden. Small hover effects and the About map stay. Respect
+  `prefers-reduced-motion` (no hover lifts when set).
 - Positioning: every page should quietly answer "why hire Glad" — software
   engineer, TPM, MBA-MIS, founder who ships, community leader.
 
@@ -166,7 +169,9 @@ Never link it or add it to the sitemap.
 and order, then calculates the value by label (case-insensitive): "project"
 = in_progress + experimental projects, "journal" = published posts,
 "commit" / "streak" = `github.get_contribution_stats()` (GraphQL, needs
-`GITHUB_TOKEN`; commits this calendar year incl. private-repo count; streak
+`GITHUB_TOKEN`; commits in the last 12 months incl. private-repo count, by
+request Jan 2027, so it doesn't reset on Jan 1; the key is still named
+`commits_this_year`; streak
 from the past year's calendar so it survives New Year, counting from
 yesterday when today has nothing yet, `compute_streak`, cached as
 `stats:<username>`). When GitHub returns None the stored values are shown;
@@ -414,35 +419,34 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   `history.back()`: that lands on just-saved forms, and the installed app
   has no browser back button. Sidebar "View site" opens `/` in a new tab
   (admin may link to the public site, never the reverse).
-- **Home is an AIDA landing page** (gpt-taste principles, adapted to this
-  stack: no React/Tailwind, brand fonts kept, no stock photos). Asymmetric
-  hero with the NOW card floating over it (pulled up under the nav so the
-  ambient mesh runs behind the pill); a gapless 4-col bento (metrics 2x2 +
-  stats 2x1 + learning 2x1, GitHub 4x1 only when it loads,
-  `grid-auto-flow: dense`); pinned-split timeline; projects horizontal
-  accordion; journal; community as still cards (no marquee, by request);
-  one aqua CTA. The "why hire me" scrub statement and the toolbox were
-  removed from home by request: toolbox_items is no longer shown on any
-  public page (its admin editor still exists). No eyebrow meta-labels on
-  home. Motion = `static/js/home-motion.js` (GSAP 3.12.5 + ScrollTrigger
-  from cdnjs, same as resume) and must stay a progressive enhancement:
-  every section reads fully with no JS and under reduced motion. Don't
-  GSAP-animate elements that also carry `.reveal` (they fight over opacity).
-- Public nav is a floating glass pill (`base.css`); `main` has
-  `overflow-x: clip` (not `hidden`, which would break sticky/pinning).
-- **Interior pages share the landing-page treatment** (pages.css): page-hero
-  with the same aqua water, pulled up under the nav, big balanced H1 and a
-  CSS rise-in (`.hero-fade` elements on resume keep their own JS
-  stagger); roomier sections; no eyebrow meta-labels anywhere public; a
+- **Home** (redesigned by request, Jan 2027, "personal, not an AI
+  template"): hero = headline, intro, buttons and the "Right now" card
+  (no "Goal this week", which stays private), then the /about world map
+  cropped to the Pacific as the main visual (`routes.HERO_STOPS`: Manila,
+  Japan, Hong Kong, Los Angeles; static SVG, no JS). Then the numbers bento
+  (real numbers in the HTML; "Currently learning" a plain list, no
+  percentages), the timeline (CSS sticky title; descriptions keep their line
+  breaks, `white-space: pre-line`), projects and journal as plain lists
+  (`_macros.project_row` / `journal_row`), communities as plain text links,
+  one CTA. The old GSAP `home-motion.js` and `animations.js` were removed:
+  GSAP's entrance hid the hero text and it sometimes never came back. Don't
+  add JS entrance or scroll effects back. toolbox_items is not shown on any
+  public page (its admin editor still exists). No eyebrow meta-labels.
+- Public header is a plain full-width sticky bar (`base.css` `.nav`, a
+  `<header>`), current page marked with `aria-current`; `main` has
+  `overflow-x: clip` (not `hidden`, which would break sticky).
+- **Journal shows only when a post is published** (by request, Jan 2027):
+  `has_journal` (`routes.inject_site_globals`) hides the nav and footer links,
+  and Home's section hides when there are no posts. /journal itself still works.
+- **Interior pages** (pages.css): a short, straight aqua `page-hero` (no
+  wave, no entrance animation); roomier sections; no eyebrow meta-labels; a
   shared closing CTA (`_closing_cta.html` via the `closing_cta` block in
   base_public, overridden empty on home/contact/resume, which have their own
-  endings). Projects = accordion rows (`project_slice` macro, `|batch(4)`),
-  Journal = newest post as a feature card, Dashboard = aqua stats tile + 2-col
-  chart bento (odd last chart spans both). Shared button variants, text
-  links and journal/tutorial card styles live in base.css, not home.css.
-- `animations.js` count-up only fires on elements that are **both**
-  `.reveal` and `data-count-to` — put `.reveal` on the number itself, not
-  its wrapper (the dashboard showed 0s for this reason).
+  endings). Projects = the first project large (`.project-feature`), then a
+  plain list with status words, no percentage bars (no screenshots in the repo
+  yet: never use fake images). Journal = a plain list (date, title, one line).
+  Dashboard = aqua stats tile + 2-col chart bento (odd last chart spans both).
+  Shared list, status and button styles live in base.css, not home.css.
 - **About is one trip over a world map** telling Glad's own story (by
   request, Dec 2026: "not a resume"). The cards live in
   `services/about_story.py` (`ABOUT_STORY`: title, story, chapter), not in
