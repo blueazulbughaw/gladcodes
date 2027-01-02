@@ -432,9 +432,11 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   GSAP's entrance hid the hero text and it sometimes never came back. Don't
   add JS entrance or scroll effects back. toolbox_items is not shown on any
   public page (its admin editor still exists). No eyebrow meta-labels.
-- Public header is a plain full-width sticky bar (`base.css` `.nav`, a
-  `<header>`), current page marked with `aria-current`; `main` has
-  `overflow-x: clip` (not `hidden`, which would break sticky).
+- Public header is the floating glass pill (`base.css` `.nav`, a
+  `<header>`; kept by request, Jan 2027, after a full-width bar was tried),
+  current page marked with `aria-current` (a soft tint). `.hero` and
+  `.page-hero` are pulled up 5.25rem so the water runs behind the pill;
+  `main` has `overflow-x: clip` (not `hidden`, which would break sticky).
 - **Journal shows only when a post is published** (by request, Jan 2027):
   `has_journal` (`routes.inject_site_globals`) hides the nav and footer links,
   and Home's section hides when there are no posts. /journal itself still works.
