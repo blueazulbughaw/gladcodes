@@ -110,33 +110,43 @@ class CheckCardTests(unittest.TestCase):
         self.broken("stem", body=BODY.replace("\n- **The idea:**", "\n\n- **The idea:**"))   # empty line
         self.broken("stem", body=BODY.replace("- **Where it went:**", "  - **Where it went:**"))  # nested
         self.broken("stem", body=BODY.replace("- **Where it went:** The", "The"))  # a paragraph line
-        self.broken("stem", body=BODY.replace("- **Today:**", "- **Try saying:**"))
 
-    def test_no_line_suggests_words_to_say(self):
+    def test_say_lines_are_deleted(self):
         last = "- **Today:** The same idea helps Wi-Fi and Bluetooth work."
         for line in ("- **You can say:** Wi-Fi started with a movie star.",
+                     "- **YOU CAN SAY:** Wi-Fi started with a movie star.",
                      "- **Say this:** Wi-Fi started with a movie star.",
+                     "- **As a friend:** Do you know who invented Wi-Fi?",
                      "- **Ask a friend:** Do you know who invented Wi-Fi?",
-                     "- **Tell your friends:** Wi-Fi started with a movie star.",
-                     "- **Try it:** Ask people who invented Wi-Fi.",
+                     "- **Tell a friend:** Wi-Fi started with a movie star.",
+                     "- **Try it:** Ask someone who invented Wi-Fi.",
                      "- **Conversation starter:** Who invented Wi-Fi?",
                      "- **Today:** You could say that Wi-Fi started with a movie star.",
                      "- **Today:** Next time someone uses Bluetooth, mention Hedy.",
                      "- **Today:** Try asking, \"Who invented Wi-Fi?\""):
             with self.subTest(line=line):
-                self.broken("stem", body=BODY.replace(last, line))
-        # Inside the "Did you know?" line too: this exact line got through once.
-        first = BODY.split("\n")[0]
-        for opener in ("- **Did you know?** You can say: Did you know that the book of James was likely the "
-                       "very first letter written in the New Testament?",
-                       "- **Did you know?** Try saying this: Wi-Fi started with a movie star.",
-                       "- **Did you know?** Ask a friend who invented Wi-Fi."):
-            with self.subTest(opener=opener):
-                self.broken("stem", body=BODY.replace(first, opener))
-        # Ordinary words are fine: "say" about what people or scholars said.
+                card, removed = agent.strip_say_lines(dict(CARDS["stem"], body=BODY.replace(last, line)))
+                self.assertEqual(removed, 1)
+                self.assertEqual(card["body"], "\n".join(BODY.split("\n")[:5]))
+        # Ordinary words stay: "say" about what people or scholars said.
         for line in ("- **Today:** Many people say Hedy was ahead of her time.",
                      "- **Today:** Scholars say it took years to be used."):
-            agent.check_card(dict(CARDS["stem"], body=BODY.replace(last, line)), "stem", [])
+            card, removed = agent.strip_say_lines(dict(CARDS["stem"], body=BODY.replace(last, line)))
+            self.assertEqual(removed, 0)
+            self.assertIn(line, card["body"])
+
+    def test_opener_keeps_its_line_but_loses_the_lead_in(self):
+        first = BODY.split("\n")[0]
+        for opener, expected in (
+                ("- **Did you know?** You can say: Did you know that James wrote first?",
+                 "- **Did you know?** Did you know that James wrote first?"),
+                ("- **Did you know?** Try saying this: Wi-Fi started with a movie star.",
+                 "- **Did you know?** Wi-Fi started with a movie star."),
+                (first, first)):
+            with self.subTest(opener=opener):
+                card, removed = agent.strip_say_lines(dict(CARDS["stem"], body=BODY.replace(first, opener)))
+                self.assertEqual(card["body"].split("\n")[0], expected)
+                self.assertEqual(removed, 0)
 
     def test_bible_rules(self):
         no_verses = "\n".join(line.split(" (")[0] for line in BIBLE_BODY.split("\n"))
@@ -182,12 +192,21 @@ class PromptTests(unittest.TestCase):
         for call in http.gemini_calls():
             self.assertIn("suggests words for her to say", call[3]["systemInstruction"]["parts"][0]["text"])
 
-    def test_say_line_uses_the_retry(self):
+    def test_say_line_is_deleted_and_the_card_saved_without_retry(self):
         bad = dict(CARDS["money"], body=BODY.replace("- **Today:**", "- **You can say:**"))
+        http = FakeHttp([gemini_reply(bad)])
+        card, _, note = agent.make_card(SETTINGS, "money", [], "x", http, NO_PAUSE)
+        self.assertEqual(len(http.gemini_calls()), 1)
+        self.assertEqual(card["body"], "\n".join(BODY.split("\n")[:5]))  # 5 lines left: saved
+        self.assertEqual(note, "money (deleted 1 say line)")
+
+    def test_retry_only_when_fewer_than_five_lines_are_left(self):
+        lines = BODY.split("\n")
+        bad = dict(CARDS["money"], body="\n".join(lines[:4] + ["- **Say this:** One.", "- **Ask a friend:** Two."]))
         http = FakeHttp([gemini_reply(bad), gemini_reply(CARDS["money"])])
         card, _, note = agent.make_card(SETTINGS, "money", [], "x", http, NO_PAUSE)
         self.assertEqual((card, note), (CARDS["money"], "money (retry)"))
-        self.assertIn("suggests words to say", prompt_text(http.gemini_calls()[1]))
+        self.assertIn("5 to 8 lines", prompt_text(http.gemini_calls()[1]))
 
     def test_date_rule_for_stem_and_money_only(self):
         for topic in ("stem", "money"):

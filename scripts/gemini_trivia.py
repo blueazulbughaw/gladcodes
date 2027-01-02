@@ -48,6 +48,7 @@ SITE_TIMEOUT_SECONDS = 30
 MAX_TITLE = 200                 # same limits the site enforces (services/trivia.py)
 MAX_BODY = 3000
 MIN_LINES, MAX_LINES = 6, 8
+MIN_LINES_AFTER_CLEANUP = 5     # a card that lost say-lines is still saved with 5+ lines
 
 
 class AgentError(Exception):
@@ -180,15 +181,26 @@ def build_prompt(topic, titles, today, grounded=False, last_error=None):
 FIRST_LINE = re.compile(r"^- \*\*Did you know\?\*\* \S")
 HEADLINE = re.compile(r"^- \*\*[^*\n]{1,80}:\*\* \S")
 # A line that suggests words for Glad to say, in any wording (by request: the
-# "Did you know?" line is the only opener). Checked on every line, the first
-# included: a headline that starts like "Say this" / "Ask a friend" / "Try it"
-# (lines after the first), or text with one of these phrases (any line).
-SAY_HEADLINE = re.compile(r"^- \*\*(say|ask|tell|try|share|quote|repeat|use this)\b[^*\n]*:\*\*", re.IGNORECASE)
+# "Did you know?" line is the only opener). Such lines are deleted before the
+# card is saved (strip_say_lines): a headline that starts like "You can say",
+# "Say this", "As a friend", "Ask a friend", "Try it", or text with one of
+# these phrases.
+SAY_HEADLINE = re.compile(
+    r"^- \*\*(say|ask|tell|try|share|quote|repeat|use this|you (can|could|might|may)|as a friend|"
+    r"conversation)\b[^*\n]*:\*\*", re.IGNORECASE)
 SAY_PHRASE = re.compile(
     r"\b(try (saying|asking|telling|this)|you (can|could|might|may) (say|ask|tell|mention|share)|"
     r"say something like|say this|ask (a|your) (friend|friends|colleague|coworker|family|partner)|"
     r"tell (a|your) (friend|friends|colleague|coworker|family)|conversation (starters?|openers?)|"
-    r"talking points?|next time (someone|you)|in your own words|out loud)\b", re.IGNORECASE)
+    r"ask someone|tell someone|talking points?|next time (someone|you)|in your own words|out loud)\b",
+    re.IGNORECASE)
+# Lead-in words at the start of the "Did you know?" text, e.g.
+# "- **Did you know?** You can say: ...": only these words are cut; the line stays.
+OPENER_LEAD_IN = re.compile(
+    r"^(you (can|could|might|may) (say|ask)( this)?|try (saying|asking)( this)?|say this|"
+    r"(ask|tell) (a|your) friends?|as a friend|ask someone|conversation (starter|opener))\s*[:,\-\u2013\u2014]?\s*",
+    re.IGNORECASE)
+OPENER = "- **Did you know?** "
 VERSE = re.compile(r"\b\d{1,3}:\d{1,3}\b")
 CHURCH_WORDS = re.compile(
     r"\b(feast days?|saints?'? days?|advent|lenten|liturgical|church (calendar|seasons?|traditions?)|"
@@ -210,8 +222,23 @@ def parse_card(text):
     return {"title": card["title"].strip(), "body": card["body"].strip().replace("\r\n", "\n")}
 
 
-def check_card(card, topic, titles):
-    """Raise CardError naming the first broken rule."""
+def strip_say_lines(card):
+    """Delete every line after the first that suggests words for Glad to say,
+    and cut such lead-in words at the start of the "Did you know?" line
+    (which is otherwise kept as it is). -> (cleaned card, lines deleted)."""
+    lines = card["body"].split("\n")
+    first, rest = lines[0], lines[1:]
+    if first.startswith(OPENER):
+        text = OPENER_LEAD_IN.sub("", first[len(OPENER):], count=1)
+        if text:
+            first = OPENER + text[0].upper() + text[1:]
+    kept = [line for line in rest if not (SAY_HEADLINE.match(line) or SAY_PHRASE.search(line))]
+    return dict(card, body="\n".join([first] + kept)), len(rest) - len(kept)
+
+
+def check_card(card, topic, titles, min_lines=MIN_LINES):
+    """Raise CardError naming the first broken rule. min_lines drops to
+    MIN_LINES_AFTER_CLEANUP when say-lines were deleted from the card."""
     prefix = TOPICS[topic]["prefix"] + ": "
     title, body = card["title"], card["body"]
     if not title.startswith(prefix) or len(title) <= len(prefix):
@@ -223,19 +250,13 @@ def check_card(card, topic, titles):
     if len(body) > MAX_BODY:
         raise CardError(f"body is longer than {MAX_BODY} characters")
     lines = body.split("\n")
-    if not MIN_LINES <= len(lines) <= MAX_LINES:
-        raise CardError(f"body must be {MIN_LINES} to {MAX_LINES} lines (it had {len(lines)})")
+    if not min_lines <= len(lines) <= MAX_LINES:
+        raise CardError(f"body must be {min_lines} to {MAX_LINES} lines (it had {len(lines)})")
     if not FIRST_LINE.match(lines[0]):
         raise CardError('line 1 must start with "- **Did you know?** "')
     for number, line in enumerate(lines[1:], start=2):
         if not HEADLINE.match(line):
             raise CardError(f'line {number} must be "- **Headline:** text" with no empty lines or nesting')
-    # Every line, the "Did you know?" line too (a card once had
-    # "- **Did you know?** You can say: ...").
-    for number, line in enumerate(lines, start=1):
-        if (number > 1 and SAY_HEADLINE.match(line)) or SAY_PHRASE.search(line):
-            raise CardError(f'line {number} suggests words to say ("You can say", "Try saying", "Ask a friend"...); '
-                            'only the "Did you know?" line is an opener')
     if topic == "bible":
         if len(VERSE.findall(body)) < 2:
             raise CardError("Bible card must cite chapter and verse for its claims")
@@ -318,14 +339,16 @@ def make_card(settings, topic, titles, today, http=http_json, pause=time.sleep):
         try:
             text, used = ask_gemini(settings, system, user, grounded, http)
             tokens += used
-            card = parse_card(text)
-            check_card(card, topic, titles)
+            card, removed = strip_say_lines(parse_card(text))
+            check_card(card, topic, titles, MIN_LINES_AFTER_CLEANUP if removed else MIN_LINES)
             if grounded:
                 note = "stem+search"
             elif search_error:
                 note = f"stem (no search; search failed: {search_error[:80]})"
             else:
                 note = f"{topic}{' (retry)' if attempt else ''}"
+            if removed:
+                note += f" (deleted {removed} say line{'s' if removed > 1 else ''})"
             return card, tokens, note
         except AgentError as exc:
             last_error = str(exc)
