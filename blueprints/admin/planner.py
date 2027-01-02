@@ -10,7 +10,7 @@ import json
 
 from flask import Response, jsonify, redirect, render_template, request, url_for
 
-from services import planner, planner_goals, shoot_plans
+from services import day_summaries, planner, planner_goals, shoot_plans
 
 from . import admin_bp
 from .checkin import local_today
@@ -121,7 +121,9 @@ def planner_next_year():
 @admin_bp.route("/planner/state")
 def planner_state():
     year = _year()
-    return _no_store(jsonify({"docs": planner.merged_docs(year), "applied": planner.applied_by_day(year)}))
+    # summaries: Today's summary tab (newest first), saved by Duet through the connector.
+    return _no_store(jsonify({"docs": planner.merged_docs(year), "applied": planner.applied_by_day(year),
+                              "summaries": day_summaries.for_year(year)}))
 
 
 @admin_bp.route("/planner/state/<key>", methods=["POST"])
