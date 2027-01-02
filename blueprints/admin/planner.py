@@ -1,11 +1,11 @@
 """The yearly Planner (/gc-admin/planner?year=, by request Dec 2026; per year
-since Jan 2027). The page shows the planner file Glad uploaded for that year
-(services/planner.py keeps it in the DB, never in this public repo) inside a
-shadow root, in the site's colours from the first paint
-(static/css/planner-theme.css); static/js/planner-host.js gives it what the
-Claude artifact used to give it: saving ticks and edits, and the job tracker.
-Its tasks come from planner_tasks once the page has sent them, and the goals
-and repeating tasks added on top from services/planner_goals.py."""
+and part of the site since Jan 2027). static/js/planner.js draws it in the
+admin with the site's own look. A year's words live in the DB (planner_files
+"content"), its tasks in planner_tasks, ticks, edits and answers in
+planner_state, goals and repeating tasks in services/planner_goals.py, never
+in this public repo. The first open of a year moves the words out of that
+year's uploaded file once (static/js/planner-import.js). ?classic=1 still
+shows the old file (planner-host.js) as a way back; both share saved state."""
 import json
 
 from flask import Response, jsonify, redirect, render_template, request, url_for
@@ -30,8 +30,14 @@ def _no_store(response):
 def planner_page(error=None, status=200):
     year = _year()
     row = planner.get_file(year)
+    has_content = planner.get_content(year) is not None
+    info = planner.year_info(year)
+    classic = bool(row) and request.args.get("classic") == "1"
     return render_template("planner.html", year=year, first_year=planner.FIRST_YEAR, last_year=planner.LAST_YEAR,
-                           has_file=bool(row), updated_at=row["updated_at"] if row else None,
+                           has_file=bool(row), has_content=has_content, updated_at=row["updated_at"] if row else None,
+                           classic=classic, live=(has_content or bool(row)) and not classic,
+                           week2=info["week2_start"].isoformat(),
+                           job_start=info["job_start"].isoformat() if info["job_start"] else "",
                            goal_titles=[g["title"] for g in planner_goals.goals(year)],
                            saved=request.args.get("saved") == "goals", error=error), status
 
@@ -58,9 +64,34 @@ def planner_upload():
         planner.save_file(upload.stream.read(planner.MAX_FILE_BYTES + 1), year)
     except planner.PlannerError as e:
         return planner_page(error=str(e), status=400)
-    # The next open sends the new file's tasks; edits and ticks are kept.
+    # The next open moves the new file's words and tasks; edits and ticks are kept.
     planner.clear_tasks(year)
+    planner.clear_content(year)
     return redirect(url_for("admin.planner_page", year=year))
+
+
+@admin_bp.route("/planner/content")
+def planner_content():
+    year = _year()
+    # Not jsonify: it sorts keys, and the order of the words (areas, tools...) is the planner's own.
+    body = json.dumps({"content": planner.get_content(year), "has_file": planner.get_file(year) is not None},
+                      ensure_ascii=False)
+    return _no_store(Response(body, mimetype="application/json"))
+
+
+@admin_bp.route("/planner/content", methods=["POST"])
+def planner_content_save():
+    """A year's planner words, moved out of its file once by planner-import.js
+    (a file part: bigger than a form field may be)."""
+    upload = request.files.get("data")
+    try:
+        raw = upload.stream.read(planner.MAX_FILE_BYTES + 1) if upload else b""
+        if not raw or len(raw) > planner.MAX_FILE_BYTES:
+            raise planner.PlannerError("bad size")
+        planner.save_content(raw, _year())
+    except planner.PlannerError:
+        return jsonify({"ok": False}), 400
+    return jsonify({"ok": True})
 
 
 @admin_bp.route("/planner/setup", methods=["POST"])
