@@ -777,33 +777,41 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   request). The admin never loads Caveat, so faith pages use Space Grotesk /
   Inter, never `--font-script` (it fell back to Comic Sans on Windows).
 - **Yearly Planner** ("2027 Planner"; `/gc-admin/planner`, top-level menu item under My
-  dashboard, by request Dec 2026). The planner is one HTML file first built as
-  a Claude artifact; it holds private details, so **it is never in this public
-  repo**: Glad uploads it on the page ("Replace the planner file", .html, 3 MB
-  max, read in memory) and it lives in `planner_files` (name `planner`). To
-  change a task, use the planner's edit box or the connector (see Tasks
-  below); upload again only for the design or rules; nothing in the repo
-  changes. `static/js/planner-host.js` draws it inside a shadow
-  root (its CSS and the admin's never touch; `:root`/`html`/`body` rules are
-  rescoped to `:host`/`.pl-body`) and stands in for what the artifact got from
-  `window.claude`: `db` = `planner_state` (one JSON object per key, e.g.
-  `ticks`, `edits`, `set`, same keys as in the artifact; GET
-  `/planner/state`, POST `/planner/state/<key>` with `csrf_token`), `user` =
-  a fixed id, `mcp` `list_applications` = per-day counts of
-  `job_applications.applied_on`. **Colours** (by request Jan 2027: no burgundy,
-  not even for a moment): the file was made in burgundy and cream, so
-  `stripColors()` takes its own colours out (only white stays) and
-  `static/css/planner-theme.css`, fetched together with the file, goes in before
-  anything is drawn. The theme is the only source of the planner's colours
-  (aqua header with navy text, never dark); never load it as a late `<link>`.
+  dashboard, by request Dec 2026). **Part of the site since Jan 2027** (by
+  request: "integrate the planner in the whole site" with nothing lost):
+  `static/js/planner.js` draws it in the admin shell with the site's own CSS
+  (`static/css/planner.css`, site tokens only, so there are no planner colours
+  and nothing can flash burgundy). It was first built as one HTML file (a
+  Claude artifact) that holds private details, so **its words are never in
+  this public repo**: a year's file is uploaded once on the page (.html, 3 MB
+  max, read in memory, `planner_files` name `planner`), and the first open
+  runs `static/js/planner-import.js`, which runs the file hidden (no styles,
+  no saves) and moves its words (title, weekly themes, areas, tools, Private,
+  goal cards, events, the Year plan / Goals / Free tickets / Ideas / Tools /
+  Private pages as HTML with `data-slot`/`data-live` marks) into
+  `planner_files` name `content` (JSON, `planner.clean_content`; GET/POST
+  `/planner/content`, served without jsonify because key order matters).
+  planner.js sanitizes those pages (no script/iframe/on*) and fills the slots
+  live. Uploading a file again clears `content` and `planner_tasks` so the
+  next open moves the new file. The file row is kept: `?classic=1` shows it
+  the old way (`planner-host.js` in a shadow root + `planner-theme.css`) as a
+  way back; both read and write the same `planner_state` documents (`ticks`,
+  `edits`, `set`, `w<N>`, same keys as the artifact; GET `/planner/state`,
+  POST `/planner/state/<key>` with `csrf_token`). Tabs: This week, Calendar,
+  Year plan, **Plans**, Goals, Check-in, Free tickets, Ideas, Tools, Private.
+  **Plans** (by request Jan 2027, "all the category"): one whole-year page per
+  category, GladCodes posts and Genri Labs posts (area N split by a task's
+  `where` starting "@GenriLabs") then every other area with tasks (Papers
+  stays behind "Show private steps"): the area's goal card ("Where it's
+  going"), then every task by month with working ticks and "Open day".
   **Tasks live in the DB** (by request Jan 2027, so Glad changes tasks with
   no upload and Today/Claude see them): `planner_tasks`, one row per task
   (`variant` '' / `W` "I have the job" / `S` "still looking", the planner's
-  job switch). The first open after an empty table, `planner-host.js` sends
-  the file's own year (`GC.base`) to POST `/planner/tasks` (file part, not a
-  form field); after that `patchPlanner()` swaps only the file's task
-  generation for the stored rows (four exact anchors in `plan()`; if any is
-  missing the file runs untouched). Changes never edit those rows: the page's
+  job switch). The first open after an empty table, `planner-import.js` (or
+  `planner-host.js` in classic) sends the file's own year (`GC.base`) to POST
+  `/planner/tasks` (file part, not a form field); planner.js draws from the
+  stored rows (classic's `patchPlanner()` swaps the file's task generation
+  for them, four exact anchors in `plan()`). Changes never edit those rows: the page's
   edit box and the connector both write the `edits` document (`e` changed /
   hidden, `a` added) and `ticks`, keyed by task id. `planner.day_tasks`
   mirrors the planner's rules (edits, moves, job switch, light weeks, faith

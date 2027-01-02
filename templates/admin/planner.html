@@ -4,12 +4,11 @@
 
 {% block content %}
 <div class="planner-page">
-  {% if error %}<p class="admin-error planner-error">{{ error }}</p>{% endif %}
+  {% if error %}<div class="container"><p class="admin-error planner-error">{{ error }}</p></div>{% endif %}
   {% if saved %}<div class="container"><p class="card" role="status">Your goals are saved. They're in your planner and in Today.</p></div>{% endif %}
 
-  {% if has_file %}
-  {# The planner draws itself inside a shadow root, so its own styles and the
-     admin's never touch. Everything it saves goes to this site's database. #}
+  {% if classic %}
+  {# The old uploaded file, kept as a way back. Same saved ticks and answers. #}
   <div id="planner-root"
        data-file-url="{{ url_for('admin.planner_file', year=year) }}"
        data-state-url="{{ url_for('admin.planner_state', year=year) }}"
@@ -19,38 +18,56 @@
        data-csrf="{{ csrf_token }}">
     <p class="planner-loading">Opening your planner...</p>
   </div>
-  <noscript><p class="card">The planner needs JavaScript.</p></noscript>
+  <div class="container"><p class="admin-meta"><a href="{{ url_for('admin.planner_page', year=year) }}">Back to the planner</a></p></div>
+
+  {% elif live %}
+  <div id="planner-app" class="pl"
+       data-year="{{ year }}" data-week2="{{ week2 }}" data-job-start="{{ job_start }}"
+       data-content-url="{{ url_for('admin.planner_content', year=year) }}"
+       data-file-url="{{ url_for('admin.planner_file', year=year) }}"
+       data-state-url="{{ url_for('admin.planner_state', year=year) }}"
+       data-save-url="{{ url_for('admin.planner_save', key='KEY', year=year) }}"
+       data-tasks-url="{{ url_for('admin.planner_tasks', year=year) }}"
+       data-jobs-url="{{ url_for('admin.jobs_index') }}"
+       data-devotion-url="{{ url_for('admin.checkin_devotion') }}"
+       data-csrf="{{ csrf_token }}">
+    <header class="pl-head">
+      <div class="pl-in">
+        <h1><i data-lucide="calendar-check" class="checkin-title-icon"></i> <span id="pl-title">{{ year }} Planner</span></h1>
+        <p id="pl-lead"></p>
+        <div id="pl-dots" role="img" aria-label="One dot for each day of {{ year }}. Dark means the day is finished."></div>
+        <div class="pl-mo" aria-hidden="true"><span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span><span>Dec</span></div>
+        <p id="pl-save" role="status"></p>
+      </div>
+    </header>
+    <nav class="pl-nav" aria-label="Planner pages"><div class="pl-in" id="pl-nav"></div></nav>
+    <p id="pl-loading" class="pl-in pl-loading">Opening your planner...</p>
+    <main class="pl-in pl-main"><section id="pl-view"></section></main>
+  </div>
+  <noscript><div class="container"><p class="card">The planner needs JavaScript.</p></div></noscript>
+
   {% else %}
   <div class="container">
     <div class="admin-page-header"><div><h1><i data-lucide="calendar-check" class="checkin-title-icon"></i> {{ year }} Planner</h1></div></div>
-    <p class="card">Your {{ year }} planner isn't here yet. Upload its .html file below. It's kept only in this site's database, never in the code on GitHub.</p>
+    <p class="card">Your {{ year }} planner isn't set up yet. Upload its .html file once: its words move into this site's database (never the code on GitHub), and after that the planner is part of the site.</p>
+    <form method="post" action="{{ url_for('admin.planner_upload', year=year) }}" enctype="multipart/form-data" class="admin-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label class="admin-field"><span>{{ year }} planner (.html)</span><input type="file" name="file" accept=".html,.htm,text/html" required></label>
+      <button type="submit" class="btn btn-primary">Upload</button>
+    </form>
   </div>
   {% endif %}
 
   <div class="container">
-    <details class="jobs-import planner-upload" {{ 'open' if not has_file }}>
-      <summary>{{ 'Replace the planner file' if has_file else 'Upload the planner file' }}</summary>
-      <form method="post" action="{{ url_for('admin.planner_upload', year=year) }}" enctype="multipart/form-data" class="admin-form">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <label class="admin-field"><span>{{ year }} planner (.html)</span><input type="file" name="file" accept=".html,.htm,text/html" required>
-          <small>Your ticks, edits and Private answers are kept separately, so replacing the file never loses them. Its tasks are read again the next time the planner opens.{% if updated_at %} Last uploaded {{ updated_at|human_date }}.{% endif %}</small></label>
-        <button type="submit" class="btn btn-primary">Upload</button>
-      </form>
-    </details>
-
     <details class="jobs-import planner-upload">
-      <summary>Add goals from a file</summary>
-      {% if goal_titles %}<p class="admin-meta">Added for {{ year }}: {{ goal_titles|join('; ') }}</p>{% endif %}
+      <summary>Goals and other years</summary>
+      {% if goal_titles %}<p class="admin-meta">Goals added for {{ year }}: {{ goal_titles|join('; ') }}</p>{% endif %}
       <form method="post" action="{{ url_for('admin.planner_setup', year=year) }}" enctype="multipart/form-data" class="admin-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <label class="admin-field"><span>Goals (.json)</span><input type="file" name="file" accept=".json,application/json" required>
           <small>Goals, workouts and declarations. Uploading it again updates the goals and workouts, and never doubles your declarations.</small></label>
         <button type="submit" class="btn btn-primary">Add</button>
       </form>
-    </details>
-
-    <details class="jobs-import planner-upload">
-      <summary>Other years</summary>
       {% if year > first_year %}<p><a href="{{ url_for('admin.planner_page', year=year - 1) }}">Open {{ year - 1 }}</a></p>{% endif %}
       {% if year < last_year %}
       <p><a href="{{ url_for('admin.planner_page', year=year + 1) }}">Open {{ year + 1 }}</a></p>
@@ -60,11 +77,18 @@
         <button type="submit" class="btn btn-outline">Copy my goals to {{ year + 1 }}</button>
       </form>
       {% endif %}
+      {% if has_file and not classic %}<p class="admin-meta"><a href="{{ url_for('admin.planner_page', year=year, classic=1) }}">Open the old planner file</a> (same ticks and answers, in case something looks wrong).</p>{% endif %}
     </details>
   </div>
 </div>
 {% endblock %}
 
+{% block extra_css %}{% if live %}<link rel="stylesheet" href="{{ url_for('static', filename='css/planner.css') }}">{% endif %}{% endblock %}
+
 {% block extra_scripts %}
-{% if has_file %}<script src="{{ url_for('static', filename='js/planner-host.js') }}" defer></script>{% endif %}
+{% if classic %}<script src="{{ url_for('static', filename='js/planner-host.js') }}" defer></script>
+{% elif live %}
+{% if not has_content %}<script src="{{ url_for('static', filename='js/planner-import.js') }}" defer></script>{% endif %}
+<script src="{{ url_for('static', filename='js/planner.js') }}" defer></script>
+{% endif %}
 {% endblock %}

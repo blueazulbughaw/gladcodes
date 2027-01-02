@@ -101,6 +101,75 @@ def save_file(raw: bytes, year: int) -> None:
     )
 
 
+# ---------- the planner's words (Jan 2027) ----------
+# The Planner is part of the site now (static/js/planner.js). A year's words
+# (weekly themes, goals, tools, tickets, ideas, Private...) are moved out of
+# that year's uploaded file once by planner-import.js and kept here, in
+# planner_files under this name, never in the repo. The file stays in its own
+# row, untouched, as the way back (?classic=1).
+CONTENT_NAME = "content"
+CONTENT_LISTS = ("milestones", "months", "accts", "main", "jobn", "strip", "goals", "hours")
+CONTENT_MAPS = ("areas", "days", "tools", "priv", "weeks", "events", "pages")
+
+
+def clean_content(data) -> str:
+    """Validate a year's planner words; returns the JSON text to store."""
+    if isinstance(data, (bytes, bytearray)):
+        try:
+            data = data.decode("utf-8")
+        except UnicodeDecodeError:
+            raise PlannerError("not UTF-8") from None
+    if isinstance(data, str):
+        try:
+            data = json.loads(data)
+        except ValueError:
+            raise PlannerError("not JSON") from None
+    if not isinstance(data, dict):
+        raise PlannerError("content must be an object")
+    for key in CONTENT_LISTS:
+        if not isinstance(data.get(key, []), list):
+            raise PlannerError("bad " + key)
+    for key in CONTENT_MAPS:
+        if not isinstance(data.get(key, {}), dict):
+            raise PlannerError("bad " + key)
+    for name, html in data.get("pages", {}).items():
+        if not isinstance(html, str) or not KEY_RE.match(str(name)):
+            raise PlannerError("bad page")
+    for key in ("title", "lead"):
+        if not isinstance(data.get(key, ""), str):
+            raise PlannerError("bad " + key)
+    if not data.get("weeks") or not data.get("areas"):
+        raise PlannerError("the planner's words are missing")
+    text = json.dumps(data, ensure_ascii=False)
+    if len(text.encode("utf-8")) > MAX_FILE_BYTES:
+        raise PlannerError("content is too big")
+    return text
+
+
+def save_content(data, year: int) -> None:
+    execute(
+        "INSERT INTO planner_files (plan_year, name, body, updated_at) VALUES (%s, %s, %s, %s) "
+        "ON DUPLICATE KEY UPDATE body = VALUES(body), updated_at = VALUES(updated_at)",
+        (year, CONTENT_NAME, clean_content(data), utc_now()),
+    )
+
+
+def clear_content(year: int) -> None:
+    execute("DELETE FROM planner_files WHERE plan_year = %s AND name = %s", (year, CONTENT_NAME))
+
+
+def get_content(year: int):
+    """A year's planner words as a dict, or None before they were moved."""
+    row = query_one("SELECT body FROM planner_files WHERE plan_year = %s AND name = %s", (year, CONTENT_NAME))
+    if not row:
+        return None
+    try:
+        value = json.loads(row["body"])
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) else None
+
+
 def clean_doc(key: str, data):
     """Validate one saved document. Returns the dict to store."""
     if not isinstance(key, str) or not KEY_RE.match(key):

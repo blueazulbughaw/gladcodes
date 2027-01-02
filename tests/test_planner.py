@@ -73,7 +73,10 @@ class ServiceTests(unittest.TestCase):
 class PageTests(unittest.TestCase):
     def setUp(self):
         for target, value in (("blueprints.admin.planner.local_today", date(2027, 1, 4)),
-                              ("services.planner_goals.goals", [])):
+                              ("services.planner_goals.goals", []),
+                              ("services.planner.get_content", None),
+                              ("services.planner.year_info", {"week2_start": date(2027, 1, 11),
+                                                              "job_start": date(2027, 3, 1)})):
             patcher = patch(target, return_value=value)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -91,32 +94,77 @@ class PageTests(unittest.TestCase):
     def test_empty_page_asks_for_the_file(self):
         with patch("services.planner.get_file", return_value=None):
             body = self.client.get("/gc-admin/planner").get_data(as_text=True)
-        self.assertIn("Upload the planner file", body)
+        self.assertIn("planner (.html)", body)
         self.assertNotIn("planner-host.js", body)
         self.assertIn(" Planner</span>", body)  # menu link
         self.assertIn("Your 2027 planner isn", body)
         self.assertIn('class="admin-back" href="/gc-admin/me"', body)
 
-    def test_page_with_file_loads_the_host(self):
+    def test_page_with_file_draws_the_planner_in_the_site(self):
         row = {"body": PAGE, "updated_at": datetime(2026, 12, 31)}
         with patch("services.planner.get_file", return_value=row):
             body = self.client.get("/gc-admin/planner").get_data(as_text=True)
             raw = self.client.get("/gc-admin/planner/file")
-        self.assertIn("planner-host.js", body)
+        self.assertIn("js/planner.js", body)
+        self.assertIn("css/planner.css", body)
+        self.assertIn("js/planner-import.js", body)  # words not moved out of the file yet
+        self.assertNotIn("planner-host.js", body)
+        self.assertNotIn("planner-theme.css", body)
         self.assertIn('data-state-url="/gc-admin/planner/state?year=2027"', body)
-        self.assertNotIn(":root{--b:red}", body)  # the file is fetched, not inlined
+        self.assertIn('data-week2="2027-01-11"', body)
+        self.assertIn('data-job-start="2027-03-01"', body)
+        self.assertIn("classic=1", body)  # the way back
+        self.assertNotIn(":root{--b:red}", body)  # the file is never inlined
         self.assertEqual(raw.mimetype, "text/plain")
         self.assertEqual(raw.get_data(as_text=True), PAGE)
         self.assertEqual(raw.headers["Cache-Control"], "no-store")
 
+    def test_moved_words_need_no_import(self):
+        row = {"body": PAGE, "updated_at": datetime(2026, 12, 31)}
+        with patch("services.planner.get_file", return_value=row), \
+             patch("services.planner.get_content", return_value={"weeks": {"1": ["x", "y"]}, "areas": {"N": "Posts"}}):
+            body = self.client.get("/gc-admin/planner").get_data(as_text=True)
+        self.assertIn("js/planner.js", body)
+        self.assertNotIn("planner-import.js", body)
+
+    def test_classic_keeps_the_old_file(self):
+        row = {"body": PAGE, "updated_at": datetime(2026, 12, 31)}
+        with patch("services.planner.get_file", return_value=row):
+            body = self.client.get("/gc-admin/planner?classic=1").get_data(as_text=True)
+        self.assertIn("planner-host.js", body)
+        self.assertNotIn("js/planner.js", body)
+        self.assertIn("Back to the planner", body)
+
+    def test_content_endpoints(self):
+        words = {"weeks": {"1": ["Theme", "Top"]}, "areas": {"N": "Posts", "C": "Review", "F": "Faith"}}
+        with patch("services.planner.get_content", return_value=words), \
+             patch("services.planner.get_file", return_value=None):
+            got = self.client.get("/gc-admin/planner/content")
+        self.assertEqual(list(got.get_json()["content"]["areas"]), ["N", "C", "F"])  # the planner's own order
+        self.assertEqual(got.headers["Cache-Control"], "no-store")
+        with patch("services.planner.execute") as execute:
+            ok = self.client.post("/gc-admin/planner/content", data={
+                "csrf_token": "tok", "data": (io.BytesIO(json.dumps(words).encode()), "c.json")},
+                content_type="multipart/form-data")
+            bad = self.client.post("/gc-admin/planner/content", data={
+                "csrf_token": "tok", "data": (io.BytesIO(b"{}"), "c.json")}, content_type="multipart/form-data")
+            no_csrf = self.client.post("/gc-admin/planner/content", data={
+                "data": (io.BytesIO(json.dumps(words).encode()), "c.json")}, content_type="multipart/form-data")
+        self.assertEqual(ok.get_json(), {"ok": True})
+        self.assertEqual(execute.call_count, 1)
+        self.assertEqual(execute.call_args[0][1][:2], (2027, "content"))
+        self.assertEqual((bad.status_code, no_csrf.status_code), (400, 400))
+
     def test_upload(self):
-        with patch("services.planner.save_file") as save, patch("services.planner.clear_tasks") as clear:
+        with patch("services.planner.save_file") as save, patch("services.planner.clear_tasks") as clear, \
+             patch("services.planner.clear_content") as clear_words:
             resp = self.client.post("/gc-admin/planner/file", data={
                 "csrf_token": "tok", "file": (io.BytesIO(PAGE.encode()), "planner.html")},
                 content_type="multipart/form-data")
         self.assertEqual(resp.status_code, 302)
         save.assert_called_once()
         clear.assert_called_once_with(2027)  # the next open sends the new file's tasks
+        clear_words.assert_called_once_with(2027)  # ...and moves its words again
 
     def test_upload_refuses_other_files(self):
         with patch("services.planner.save_file") as save, \
@@ -304,6 +352,25 @@ class TaskTests(unittest.TestCase):
                         lambda: planner.add_task("2027-05-01", "x", minutes=0), lambda: planner.add_task("2027-05-01", "x", area="faith")):
                 with self.assertRaises(planner.PlannerError):
                     bad()
+
+
+class ContentTests(unittest.TestCase):
+    def test_clean_content(self):
+        good = {"weeks": {"1": ["a", "b"]}, "areas": {"N": "Posts"}, "pages": {"tools": "<p>x</p>"}, "goals": []}
+        self.assertEqual(json.loads(planner.clean_content(json.dumps(good).encode())), good)
+        for bad in (b"not json", b"[]", json.dumps({"areas": {"N": "x"}}),
+                    json.dumps(dict(good, goals={})), json.dumps(dict(good, pages={"bad name!": "x"})),
+                    json.dumps(dict(good, title=5))):
+            with self.assertRaises(planner.PlannerError):
+                planner.clean_content(bad)
+
+    def test_get_content(self):
+        with patch("services.planner.query_one", return_value={"body": '{"weeks": {"1": []}}'}):
+            self.assertEqual(planner.get_content(2027), {"weeks": {"1": []}})
+        with patch("services.planner.query_one", return_value={"body": "oops"}):
+            self.assertIsNone(planner.get_content(2027))
+        with patch("services.planner.query_one", return_value=None):
+            self.assertIsNone(planner.get_content(2027))
 
 
 class TaskPageTests(unittest.TestCase):
