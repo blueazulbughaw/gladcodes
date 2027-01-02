@@ -41,13 +41,17 @@ class ServiceTests(unittest.TestCase):
 
     def test_a_card_is_just_the_prayer(self):
         out = pc.clean_card({"ask": "  Peace  in\nher job "})
-        self.assertEqual((out["title"], out["ask"], out["day_key"]), ("", "Peace in her job", "daily"))
+        self.assertEqual((out["title"], out["ask"], out["day_key"]), ("", "Peace in\nher job", "daily"))
         with self.assertRaises(pc.CardError):
             pc.clean_card({"ask": ""})
         with self.assertRaises(pc.CardError):
             pc.clean_card({"ask": "x" * (pc.ASK_MAX + 1)})
         with self.assertRaises(pc.CardError):
             pc.clean_card({"ask": "x", "day": "someday"})
+
+    def test_line_breaks_stay_as_typed(self):
+        out = pc.clean_card({"ask": "One\r\nTwo  words\r\n\r\n\r\n\r\nThree\r\n"})
+        self.assertEqual(out["ask"], "One\nTwo words\n\nThree")
 
     def test_old_titles_fold_into_the_prayer(self):
         self.assertEqual(pc.merged_prayer({"title": "Mom", "ask": "Peace"}), "Mom: Peace")

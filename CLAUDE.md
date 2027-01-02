@@ -876,7 +876,7 @@ yet to gate access to (`blueprints/api/` is still just stubs).
 - **Prayer Cards** (Faith nav under Prayers, `/gc-admin/prayer-cards`, by
   request Jan 2027): Paul E. Miller's *A Praying Life* cards, **kept very
   simple** (Glad, Jan 1 2027: "too many things to fill up"). A card is one
-  box, the prayer (`ask`): no title, no "who", no verse to type, no kind, no
+  box, the prayer (`ask`, line breaks kept and shown as typed): no title, no "who", no verse to type, no kind, no
   His Promises link (`title`, `kind`, `desire_id`, `verse_ref/_text` stay in
   the table for older cards; editing an older card folds its title into the
   prayer, `prayer_cards.merged_prayer`). Tabs are Monday to Sunday, opening

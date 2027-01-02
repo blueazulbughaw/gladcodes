@@ -631,7 +631,7 @@ TOOLS += [
                        "ONLY after Glad says so; it can be brought back on the page. This tool can't delete a card.",
         "inputSchema": {"type": "object", "properties": {
             "id": {"type": "integer"},
-            "prayer": {"type": "string", "maxLength": prayer_cards.ASK_MAX, "description": "Her prayer, her words."},
+            "prayer": {"type": "string", "maxLength": prayer_cards.ASK_MAX, "description": "Her prayer, her words, with her line breaks kept."},
             "day": _CARD_DAY,
             "retire": {"type": "boolean", "description": "Only after Glad says to retire it."},
             "retired_note": {"type": "string", "maxLength": prayer_cards.NOTE_MAX,

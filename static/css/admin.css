@@ -1734,6 +1734,7 @@ body.faith-panel-open { overflow: hidden; }
 /* Prayer Cards, simple version (Jan 2027): one prayer box, Mon-Sun tabs. */
 .pc-card .pc-group { margin-left: 0; align-self: flex-start; background: var(--aqua-soft); color: var(--navy); padding: 0.1rem 0.6rem; border-radius: var(--radius-pill); }
 .pc-card .pc-ask { font-size: 1.05rem; }
+.pc-ask, .pc-pray-prayer { white-space: pre-line; overflow-wrap: anywhere; }  /* line breaks as she typed them */
 .pc-bottom { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; }
 .pc-shelf { font-size: 0.9rem; color: rgba(var(--navy-rgb), 0.7); }
 .pc-form-card { display: flex; flex-direction: column; gap: 1rem; }

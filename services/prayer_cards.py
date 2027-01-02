@@ -21,6 +21,7 @@ Private like all of /gc-admin; nothing public reads these tables. The card
 text is Glad's: never log it. Claude Duet reaches it only through the
 get_prayer_cards / save_prayer_card / mark_cards_prayed connector tools.
 """
+import re
 from datetime import date
 
 from database.db import execute, query, query_one, utc_now
@@ -88,10 +89,20 @@ def made_label(made_on) -> str:
     return f"{made_on.month}/{made_on.strftime('%y')}" if made_on else ""
 
 
-def _text(value, limit, label, required=False):
+def _keep_lines(value: str) -> str:
+    """Tidy the spaces in each line but keep the line breaks as typed (at most
+    one blank line in a row)."""
+    lines = [" ".join(line.split()) for line in value.splitlines()]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+
+
+def _text(value, limit, label, required=False, lines=False):
     if value is not None and not isinstance(value, str):
         raise CardError(f"{label} must be text")
-    value = " ".join((value or "").split()) if label != "Verse" else (value or "").strip()
+    if lines:
+        value = _keep_lines(value or "")
+    else:
+        value = " ".join((value or "").split()) if label != "Verse" else (value or "").strip()
     if required and not value:
         raise CardError(f"{label} is empty. Write a few words.")
     if len(value) > limit:
@@ -112,7 +123,7 @@ def clean_card(data: dict, partial=False) -> dict:
     if sent("title"):
         out["title"] = _text(data.get("title"), TITLE_MAX, "Name")
     if sent("ask"):
-        out["ask"] = _text(data.get("ask"), ASK_MAX, "The prayer")
+        out["ask"] = _text(data.get("ask"), ASK_MAX, "The prayer", lines=True)
     if not partial and not (out.get("title") or out.get("ask")):
         raise CardError("The prayer is empty. Write a few words.")
     if sent("verse_ref"):
