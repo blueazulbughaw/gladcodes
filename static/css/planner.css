@@ -183,3 +183,8 @@
 @media (prefers-reduced-motion: reduce) {
   .pl * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
+
+/* Today's summary: one read-only card per day, newest first. */
+.pl .sum { display: grid; gap: 0.35rem; }
+.pl .sum h4 { font: 600 0.8rem/1.3 var(--font-heading); text-transform: uppercase; letter-spacing: 0.04em; color: var(--pl-soft); margin: 0.6rem 0 0; }
+.pl .sum p { white-space: pre-line; }

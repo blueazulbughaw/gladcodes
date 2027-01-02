@@ -1283,3 +1283,18 @@ CREATE TABLE IF NOT EXISTS planner_shoot_plans (
     updated_at DATETIME NOT NULL,
     PRIMARY KEY (plan_year, plan_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Today's summary (by request, Jan 2027): one short note per day about what
+-- Glad did, saved by Claude Duet through the connector after a nightly voice
+-- note (services/day_summaries.py). Shown in the Planner's "Today's summary"
+-- tab. Private words: never in the repo, never logged. Feelings stay in the
+-- emotions summary, not here.
+CREATE TABLE IF NOT EXISTS day_summaries (
+    summary_day DATE NOT NULL,
+    did TEXT NOT NULL,
+    in_the_way TEXT NULL,
+    tomorrow TEXT NULL,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL,
+    PRIMARY KEY (summary_day)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

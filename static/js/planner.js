@@ -86,7 +86,7 @@
     var a = document.activeElement;
     return a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.type !== "checkbox";
   }
-  var APPS = null, appsWait = true;
+  var APPS = null, appsWait = true, SUMS = null;
   function load() {
     return fetch(cfg.stateUrl, { credentials: "same-origin", cache: "no-store" }).then(function (r) {
       if (!r.ok) throw new Error("state " + r.status);
@@ -98,7 +98,7 @@
         for (var p in P[id] || {}) at(o, p, P[id][p]);
         S[id] = o;
       });
-      APPS = st.applied || {}; appsWait = false;
+      APPS = st.applied || {}; appsWait = false; SUMS = st.summaries || [];
       var first = !ready; ready = true; memo = null; keep();
       if (first) { status("Saved."); Object.keys(P).forEach(queue); }
     });
@@ -237,7 +237,7 @@
   // ---------- pieces ----------
   var view = "week", wk = cur(), mon = now() < FIRST || now() > LAST ? 0 : D(now()).getMonth(),
     find = "", edit = null, priv = false, openDay = {}, ciw = cur(), openTool = null, planCat = "gladcodes";
-  var TABS = [["week", "This week"], ["calendar", "Calendar"], ["year", "Year plan"], ["plans", "Plans"], ["goals", "Goals"],
+  var TABS = [["week", "This week"], ["summary", "Today's summary"], ["calendar", "Calendar"], ["year", "Year plan"], ["plans", "Plans"], ["goals", "Goals"],
     ["checkin", "Check-in"], ["doors", "Free tickets"], ["ideas", "Ideas"], ["tools", "Tools"], ["private", "Private"]];
 
   function applied(t) {
@@ -607,6 +607,19 @@
           rows.map(function (r) { return '<tr><td><button type="button" class="txt" data-cw="' + r + '">' + r + "</button></td>" + NUM.map(function (n) { return "<td>" + val(r, n[0]) + "</td>"; }).join("") + "</tr>"; }).join("") +
           "<tr><td><b>All</b></td>" + NUM.map(function (n) { var l = last(n[0]); return "<td><b>" + (TOTAL.indexOf(n[0]) >= 0 ? (l == null ? 0 : l) : sum(n[0], 1, 52)) + "</b></td>"; }).join("") + "</tr></tbody></table></div>" :
           "<p>Your first numbers will show here after the January 9 check-in. Tap a week number to fix it later.</p>") + "</div>";
+    },
+    // Today's summary: what Duet saved after Glad's nightly note (services/day_summaries.py).
+    // Read only, newest first; nothing to fill in here.
+    summary: function () {
+      if (SUMS === null) return '<h2>Today\'s summary</h2><p class="sm">Loading...</p>';
+      if (!SUMS.length) return '<h2>Today\'s summary</h2><div class="card"><p>Nothing here yet. At night, tell Duet how your day went. Its short summary shows up here.</p></div>';
+      var parts = [["did", "What I did"], ["in_the_way", "What got in the way"], ["tomorrow", "What changes tomorrow"]];
+      return '<h2>Today\'s summary</h2>' + SUMS.map(function (x) {
+        var when = x.date === now() ? "Today" : x.date === add(now(), -1) ? "Yesterday" : fmt(x.date, { weekday: "long", month: "long", day: "numeric" });
+        return '<article class="card sum"><h3>' + esc(when) + "</h3>" + parts.filter(function (p) { return x[p[0]]; }).map(function (p) {
+          return "<h4>" + p[1] + "</h4><p>" + esc(x[p[0]]) + "</p>";
+        }).join("") + "</article>";
+      }).join("");
     },
     doors: function () { return page("doors"); },
     ideas: function () { return page("ideas"); },

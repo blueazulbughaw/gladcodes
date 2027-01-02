@@ -860,6 +860,17 @@ yet to gate access to (`blueprints/api/` is still just stubs).
   fit), Today and the connector. Keep days uncrowded and Sundays as rest. No
   diet, calorie or weight targets unless Glad asks. Don't add writing or
   reflection tasks that repeat what the site already holds.
+- **Today's summary** (by request Jan 2027): a Planner tab (second, after This
+  week) listing one short note per day, newest first, read only, nothing to
+  fill in. At night Glad tells Claude Duet about the day (often a voice note);
+  Duet saves it with the connector's `save_day_summary` (1.9.0: `did`,
+  `in_the_way`, `tomorrow`; same ask/replace/add rule as prayers) and reads
+  back with `get_day_summaries` (up to 31 days, for tomorrow's plan and the
+  month-end review). It's about what Glad did, mostly career: feelings stay in
+  the emotions summary. Saving never changes tasks; Duet suggests and uses
+  `save_planner_task` only after Glad's yes. Table `day_summaries`, data access
+  `services/day_summaries.py`, served with `/planner/state` as `summaries`.
+  Never log the words or put them in this repo.
 - **Shoot plans** ("How to film it", by request Jan 2027): a closed `<details>`
   on each GladCodes and Genri Labs post in the Planner (area N; Genri = task
   `where` starting "@GenriLabs"), only when that post has a plan: set up, clips

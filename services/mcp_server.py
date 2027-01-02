@@ -34,10 +34,10 @@ from datetime import date
 from flask import current_app
 
 from config import Config
-from services import devotion, faithfulness, jobs, planner, planner_goals, prayer_cards, reminders, resume_sources, shoot_plans, trivia
+from services import day_summaries, devotion, faithfulness, jobs, planner, planner_goals, prayer_cards, reminders, resume_sources, shoot_plans, trivia
 
 SERVER_NAME = "glad-codes-devotions"
-SERVER_VERSION = "1.8.0"
+SERVER_VERSION = "1.9.0"
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 
 PRAISE_VS_THANKS = (
@@ -107,7 +107,14 @@ INSTRUCTIONS = (
     "(like every Saturday) say what you'll change and wait for her yes. save_gladcodes_post rewrites a planned "
     "GladCodes post (first line, what to film, caption, hashtags) when she changes her posting plan. "
     "save_shoot_plans saves the \"How to film it\" plan shown on a GladCodes or Genri Labs post (set up, clips, the "
-    "timed edit table, slides or photos, Gemini prompts, posting steps), by the post's date and brand."
+    "timed edit table, slides or photos, Gemini prompts, posting steps), by the post's date and brand. "
+    "It also keeps Today's summary, one short note a day (shown in the Planner's \"Today's summary\" tab). When Glad "
+    "tells you about her day at night (often a voice note), save it with save_day_summary in a few plain lines: did "
+    "(what she got done), in_the_way (what got in the way) and tomorrow (what should change tomorrow). It's about "
+    "what she did, mostly her career work: leave feelings out, they belong in her emotions summary. Then read "
+    "tomorrow with get_planner_tasks, suggest changes to tomorrow's tasks, and call save_planner_task only after she "
+    "says yes. On the last day of each month, read that month's notes with get_day_summaries to help her firm up "
+    "the next month (the current month is firm, later months are a draft)."
 )
 
 _DATE = {"type": "string", "format": "date",
@@ -750,6 +757,44 @@ TOOLS += [
     },
 ]
 PLANNER_TOOLS = ("get_planner_tasks", "save_planner_task", "save_gladcodes_post", "save_shoot_plans")
+_SUMMARY_PART = {"type": "string", "maxLength": day_summaries.MAX_TEXT}
+TOOLS += [
+    {
+        "name": "save_day_summary",
+        "title": "Save Today's summary",
+        "description": "Save a short summary of Glad's day, from what she told you at night (often a voice note), "
+                       "shown in the Planner's \"Today's summary\" tab. A few plain lines each, in her words where "
+                       "you can: did = what she got done; in_the_way = what got in the way; tomorrow = what should "
+                       "change tomorrow. About what she did, mostly career: leave feelings out (they belong in her "
+                       "emotions summary). A day that already has one returns needs_choice: ask her, then call again "
+                       "with if_exists replace or add. Saving never changes her tasks: suggest changes and use "
+                       "save_planner_task only after she says yes.",
+        "inputSchema": {"type": "object", "properties": {
+            "date": _DATE,
+            "did": _SUMMARY_PART,
+            "in_the_way": _SUMMARY_PART,
+            "tomorrow": _SUMMARY_PART,
+            "if_exists": _IF_EXISTS,
+        }, "required": ["did"], "additionalProperties": False},
+        "annotations": {"title": "Save Today's summary", "readOnlyHint": False, "destructiveHint": False,
+                        "idempotentHint": False, "openWorldHint": False},
+    },
+    {
+        "name": "get_day_summaries",
+        "title": "Get Today's summaries",
+        "description": "Read Glad's daily summaries for one day (date, default today) or a range up to 31 days "
+                       "(date to end_date), oldest first: date, did, in_the_way, tomorrow. Days without one are left "
+                       "out. Use it to plan tomorrow, and on the last day of a month to read that month before "
+                       "firming up the next one.",
+        "inputSchema": {"type": "object", "properties": {
+            "date": _DATE,
+            "end_date": {"type": "string", "format": "date", "description": "Last day of the range, YYYY-MM-DD."},
+        }, "additionalProperties": False},
+        "annotations": {"title": "Get Today's summaries", "readOnlyHint": True, "destructiveHint": False,
+                        "idempotentHint": True, "openWorldHint": False},
+    },
+]
+SUMMARY_TOOLS = ("save_day_summary", "get_day_summaries")
 
 
 class RpcError(Exception):
@@ -893,6 +938,8 @@ def call_tool(name, args, today: date) -> dict:
         return _card_tool(name, args, today)
     if name in PLANNER_TOOLS:
         return _planner_tool(name, args, today)
+    if name in SUMMARY_TOOLS:
+        return _summary_tool(name, args, today)
     raise RpcError(-32602, f"Unknown tool: {name}")
 
 
@@ -1088,6 +1135,23 @@ def _planner_tool(name, args, today):
     return {"saved": True, "id": task_id, **result}
 
 
+def _summary_tool(name, args, today):
+    """Today's summary tools; all data access is services/day_summaries.py."""
+    day = _day(args, today)
+    if name == "get_day_summaries":
+        end = _day({"date": args.get("end_date")}, today) if args.get("end_date") not in (None, "") else day
+        day_summaries.check_range(day, end)
+        return {"summaries": day_summaries.between(day, end)}
+    result = day_summaries.save(day, args.get("did"), args.get("in_the_way"), args.get("tomorrow"),
+                                args.get("if_exists") or "ask")
+    if result["needs_choice"]:
+        return {"saved": False, "needs_choice": True, "date": day.isoformat(), "existing_summary": result["existing"],
+                "message": _needs_choice_message("a summary")}
+    return {"saved": True, "date": day.isoformat(), "added_below_existing": result["added"],
+            "next_step": "Read tomorrow with get_planner_tasks and suggest changes. Change a task with "
+                         "save_planner_task only after Glad says yes."}
+
+
 def _tool_result(data, is_error=False):
     text = data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)
     result = {"content": [{"type": "text", "text": text}], "isError": is_error}
@@ -1115,7 +1179,7 @@ def _dispatch(method, params, today_fn):
             return _tool_result(call_tool(name, params.get("arguments") or {}, today_fn()))
         except (devotion.DevotionError, trivia.TriviaError, jobs.JobError,
                 faithfulness.FaithError, resume_sources.SourceError, prayer_cards.CardError,
-                planner.PlannerError, shoot_plans.PlanError) as err:
+                planner.PlannerError, shoot_plans.PlanError, day_summaries.SummaryError) as err:
             return _tool_result(str(err), is_error=True)
     raise RpcError(-32601, f"Method not found: {method}")
 

@@ -178,9 +178,12 @@ class PageTests(unittest.TestCase):
 
     def test_state_and_save(self):
         with patch("services.planner.merged_docs", return_value={"ticks": {"c0101": 1}}), \
-             patch("services.planner.applied_by_day", return_value={"2027-01-04": 3}):
-            state = self.client.get("/gc-admin/planner/state").get_json()
-        self.assertEqual(state, {"docs": {"ticks": {"c0101": 1}}, "applied": {"2027-01-04": 3}})
+             patch("services.planner.applied_by_day", return_value={"2027-01-04": 3}), \
+             patch("services.day_summaries.for_year", return_value=[{"date": "2027-01-04", "did": "x"}]) as sums:
+            state = self.client.get("/gc-admin/planner/state?year=2027").get_json()
+        self.assertEqual(state, {"docs": {"ticks": {"c0101": 1}}, "applied": {"2027-01-04": 3},
+                                 "summaries": [{"date": "2027-01-04", "did": "x"}]})
+        sums.assert_called_once_with(2027)
         with patch("services.planner.execute") as execute:
             ok = self.client.post("/gc-admin/planner/state/ticks",
                                   data={"csrf_token": "tok", "data": json.dumps({"c0101": 1, "y1_3": 1})})
